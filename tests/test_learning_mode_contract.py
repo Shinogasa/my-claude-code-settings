@@ -172,12 +172,18 @@ class TestLearningModeSplit(unittest.TestCase):
         predict = skill[skill.index("## 予測フェーズ"):skill.index("## 理由フェーズ")]
         for marker in (
             "### ユーザーの質問に先に答える",
-            "### 問いの前に、文脈と理由を書く",
+            "### 問いの前に、出題の経緯を書く",
+            "何を決める問いか",
+            "はっきり言えるときだけ",
             "### 有力な案が漏れていないか確かめる",
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, predict)
-        self.assertIn("文脈と、先に考えてもらう理由", RULE)
+        self.assertIn("出題の経緯", RULE)
+        self.assertIn(
+            "質問に答えると説明になる",
+            self.reference_text(RATIONALIZATIONS),
+        )
 
     def test_skill_fits_disclosure_limits(self):
         """compact後の再読に使える短いskillを保つ。"""
