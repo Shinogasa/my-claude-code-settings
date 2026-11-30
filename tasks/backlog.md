@@ -713,13 +713,13 @@ Codex を主ホストとして使う頻度が上がったとき。
 
 - **learning-store の operation 保存が `INVALID_OPERATION: operationのキー集合が不正です` で失敗した。**
   `{"kind": "operation", "capability_id", "end_reason": "started", "wait_count": 0}` を渡した。
-  正しいキー集合は `learning/code/README.md` にあるはずだが、`guard-secret-read.py` に読み込みを止められ確かめられなかった。
+  正しいキー集合は `learning/code/README.md` にあるはずだが、`guard-secret-read.py` に読み込みを止められ、確かめられなかった。
   `record --help` にも schema が出ない。
   **決めること**: エラーメッセージに期待するキー集合を出すか、`record --help` に schema を載せるか
 - **`guard-secret-read.py` の誤検知。** `python3 -c` 内の `int(u, 16)` やシェルの `16#$u` を「`/` を読む」と判定した。
   運用文書 `~/.claude/learning/code/README.md` も secret を含みうる場所として止めた。
   **決めること**: 判定式を直すか、運用文書を許可リストに入れるか（再現入力を先に作る）
-- **`code-learning-check.py` の差し戻しが続いた。** DB 名の確認や YAML・HCL を読んだだけのターンでも、
+- **`code-learning-check.py` の差し戻しが続いた。** DB 名を確かめたり YAML・HCL を読んだりしただけのターンでも、
   Go の repo にいるだけで判定の一行を求められ、3回差し戻された。
   **決めること**: 「重点学習中の領域のコードを読む・書く・実行した」を、拡張子などで絞るか
 
