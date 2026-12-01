@@ -35,7 +35,7 @@ issue は、推奨と問いの向きが逆だと、同意するのに「No、で
 数え方: AI の本文に `❓ **Q<n>**` があればラウンドとし、次にユーザーが打った発言を返答とした。
 返答は番号で問いごとに分けた。分けられなければ、返答全体を1つとした。
 理由の印は「なぜなら・ので・から・ため・理由・と思う・だと・なら・けど・が、」で、意味までは見ていない。
-集計のスクリプトは git 管理外の `tasks/todo/learning-usage-review/bin/grilling_reasons.py` にある。T6 で研究ノートと一緒に切り出す。
+集計のスクリプトは `docs/research/2026-11-13-learning-usage-observation/grilling_reasons.py` にある。
 
 この差は根拠としては弱い。
 
@@ -97,4 +97,4 @@ issue は、推奨と問いの向きが逆だと、同意するのに「No、で
 
 - 上流 `SKILL.md` の8行目と24行目（`4ae2317` の時点）
 - 上流のコミット `95249b0`、PR #1193、issue #706（2026-11-25 に `gh` で本文を読んだ）
-- 観測の元レポート（git 管理外の `tasks/todo/learning-usage-review.md`）。T6 で `docs/research/` に切り出す
+- 観測の研究ノート `docs/research/2026-11-13-learning-usage-observation.md`
