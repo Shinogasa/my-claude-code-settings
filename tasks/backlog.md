@@ -706,6 +706,23 @@ Codex を主ホストとして使う頻度が上がったとき。
 
 ## 学習モード
 
+### コンテナのセッションで見つかった付随の3件（2026-11-30）
+
+出典: CW ワークスペースのコンテナ内セッションの引き継ぎ資料（`tasks/handoff/learning-mode-predict-without-context.md`）。
+本題（問いを文脈なしに出す件）は `fix/learning-predict-context` で直した。次の3件は未着手。
+
+- **learning-store の operation 保存が `INVALID_OPERATION: operationのキー集合が不正です` で失敗した。**
+  `{"kind": "operation", "capability_id", "end_reason": "started", "wait_count": 0}` を渡した。
+  正しいキー集合は `learning/code/README.md` にあるはずだが、`guard-secret-read.py` に読み込みを止められ、確かめられなかった。
+  `record --help` にも schema が出ない。
+  **決めること**: エラーメッセージに期待するキー集合を出すか、`record --help` に schema を載せるか
+- **`guard-secret-read.py` の誤検知。** `python3 -c` 内の `int(u, 16)` やシェルの `16#$u` を「`/` を読む」と判定した。
+  運用文書 `~/.claude/learning/code/README.md` も secret を含みうる場所として止めた。
+  **決めること**: 判定式を直すか、運用文書を許可リストに入れるか（再現入力を先に作る）
+- **`code-learning-check.py` の差し戻しが続いた。** DB 名を確かめたり YAML・HCL を読んだりしただけのターンでも、
+  Go の repo にいるだけで判定の一行を求められ、3回差し戻された。
+  **決めること**: 「重点学習中の領域のコードを読む・書く・実行した」を、拡張子などで絞るか
+
 ### 利用実態の観測（2026-11-19）から決めた修正 T1〜T6
 
 2026-09〜11 の CW ワークスペースのセッション71件と学習storeを観測し、スキルの改善候補を6つ出した。
