@@ -29,9 +29,14 @@ from pathlib import Path
 SETTINGS_TEMPLATE = Path(__file__).resolve().parent.parent / "settings.json.template"
 DENY_READ_RULE = re.compile(r"^Read\((.+)\)$")
 
-# Claude Code 自身が作る600のファイルのうち、作業で読むものの置き場所。権限ではなく場所で例外にする
+# 権限ではなく場所で例外にする置き場所。
+# 前半は、Claude Code 自身が作る600のファイルのうち、作業で読むもの。
+# 後半は、設定リポジトリが管理する場所（setup.sh のリンク先）。ホストでは symlink で実体がリポジトリにあるので
+# もともと対象範囲の外だが、devcontainer ではコピーで置かれる。secret を置かない場所として扱う
 EXEMPT_DIRS = (
     ".claude/projects", ".claude/state", ".claude/plugins", ".claude/plans", ".claude/jobs", ".claude/tasks",
+    ".claude/rules", ".claude/agents", ".claude/skills", ".claude/hooks", ".claude/commands",
+    ".claude/output-styles", ".claude/bin",
 )
 # 解決前の文字列が対象範囲を指しているように見える書き方
 HOME_DOT_PREFIXES = ("~/.", "$HOME/.", "${HOME}/.")
@@ -769,7 +774,7 @@ def decide(data: dict, home: str):
 
 
 def block(reason: str) -> int:
-    print(f"ブロック: {reason}。中身を出さずに構造だけ見るなら show-config-structure <path> を使って。", file=sys.stderr)
+    print(f"ブロック: {reason}。中身を出さずに構造だけ見るなら ~/.claude/bin/show-config-structure <path> を使って。", file=sys.stderr)
     return BLOCK_EXIT
 
 

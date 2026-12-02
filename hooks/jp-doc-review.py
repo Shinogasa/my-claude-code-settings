@@ -871,13 +871,37 @@ def _decide(decision: str, reason: str) -> None:
     }})
 
 
+def _post_rejected(tool_response) -> bool:
+    """ツール呼び出しは成功したが、投稿先が更新を受け付けなかったか。
+
+    公式 Atlassian MCP は、版の競合（snapshot_stale）などを text に入れた JSON の
+    {"data": {"ok": false, ...}} で返す。is_error は付かないので PostToolUse が動く。
+    """
+    blocks = tool_response if isinstance(tool_response, list) else [{"type": "text", "text": tool_response}]
+    for block in blocks:
+        text = block.get("text") if isinstance(block, dict) else None
+        if not isinstance(text, str):
+            continue
+        try:
+            body = json.loads(text)
+        except ValueError:
+            continue
+        data = body.get("data") if isinstance(body, dict) else None
+        if isinstance(data, dict) and data.get("ok") is False:
+            return True
+    return False
+
+
 def handle_post_tool_use_confluence(payload: dict) -> None:
-    """投稿が成功したら、その投稿先の状態と下書きを消す。失敗したときはこのフックが呼ばれないので、状態が残る。"""
+    """投稿が成功したら、その投稿先の状態と下書きを消す。
+
+    失敗したとき（PostToolUseFailure、または応答の ok:false）は消さないので、同じ本文の再送はレビューし直さずに通る。
+    """
     tool_name = str(payload.get("tool_name", ""))
     tool_input = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
     post = _confluence_post(tool_name, tool_input)
     key = session_key(payload)
-    if post is None or not _confluence_path(key).exists():
+    if post is None or not _confluence_path(key).exists() or _post_rejected(payload.get("tool_response")):
         return
     target = _confluence_target(post)
     with session_lock(key):
