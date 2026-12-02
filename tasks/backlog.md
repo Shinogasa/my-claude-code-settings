@@ -1022,6 +1022,12 @@ Orca がsymlink先（リポジトリ）へ書き込まないようにする方�
 - **deny 一覧を読めないときに入力の見た目で通る経路**: 例外が出ても、入力に `~/.` などが無く cwd も対象範囲外なら exit 0 で通る。
   一覧を読めないなら、リポジトリ配下の `.env` のような deny 対象も判定できていない。一覧を読めないときだけは、入力に関係なく止めるか
   （2026-11-11、コンテナで `settings.json.template` が配られずに起きた不具合の調査で見つけた。同日の security-reviewer F3 も同じ指摘）
+- **例外の場所の中を symlink を辿って走査する経路**: ディレクトリは入口の実体パスだけで判定するので、`grep -R`・`rg -L`・`find -L ... -exec cat` は、
+  例外の場所の中から ~/.config の secret を指す symlink を辿って読める。`.claude/projects` などの既存の例外にもあった限界で、
+  2026-12-02 に設定リポジトリの7つの場所を例外に足して範囲が広がった（同日の security-reviewer F1、Low。コードを読んだだけで、実機では未確認）
+- **設定リポジトリの場所に secret を置かない前提**: 2026-12-02 に `~/.claude` の rules・agents・skills・hooks・commands・output-styles・bin を例外にした。
+  当日は `~/.claude/skills` 配下（リンク先を含む）に owner-only のファイルが0件だったが、skill が600の設定を置くようになっても気づく仕組みは無い。
+  ホストの `~/.claude/skills` は実体のディレクトリなので、ホストでも判定が緩んだ（同日の security-reviewer F2、Low。判定に迷った）
 
 **決めること**: Codex を再び使い始めたら、フックを `codex/hooks.json` にも登録するか。
 `ANTHROPIC_AUTH_TOKEN` を `apiKeyHelper` などで settings.json の外へ出すか。

@@ -60,3 +60,32 @@ Codex を対象から外すことは利用者が決めた（2026-10-29、今はC
   この扱いを secret 読み取りガードだけ変えるかは、backlog で見直す
 - `~/.claude/settings.json` を AI が直接読めなくなる。構造は `show-config-structure` で見る
 - Codex と MCP のファイル読み取りツールは対象外。backlog で扱う
+
+## 追記（2026-12-02）: 設定リポジトリが管理する場所を例外にし、読み口をフルパスで案内する
+
+devcontainer のセッションで、`~/.claude` の rules・agents・skills を再帰 grep すると止められた。
+ホストではこれらがリポジトリへの symlink なので、実体のパスで判定すると対象範囲の外になり、もともと通っていた。
+devcontainer ではコピーで置かれ、実体が `~/.claude` 配下になるので、ディレクトリとして止まる。
+ホストでも `~/.claude/skills` だけは実体のディレクトリ（中の skill が1つずつ symlink）なので止まっていた。
+
+決めたこと（利用者が2026-12-02に選んだ）:
+
+1. `EXEMPT_DIRS` に、`setup.sh` のリンク先にあたる `.claude` の rules・agents・skills・hooks・commands・output-styles・bin を足す。
+   コンテナと `~/.claude/skills` を、ホストのほかの場所と同じ扱いにそろえる。前提は、これらの場所に secret を置かないこと。
+   当日、`~/.claude/skills` 配下（リンク先を含む）に owner-only のファイルは0件だった。設定リポジトリで gitignore されたファイルは
+   `rules/persona.md`・`rules/default.rules`・`skills/synced/`（アプリが同期した公式 skill）だけだった
+2. 止めたときの案内を `~/.claude/bin/show-config-structure <path>` のフルパスにする。devcontainer（別リポジトリで構成）は
+   `~/.claude/bin` を PATH に入れず、フルパスで呼ぶ決まりになっている。同じ名前のランチャーが `/opt/cw-workspace-local/bin` にあり、
+   PATH に足すと名前がぶつかるため。ガードはコマンド名を basename で照合するので、フルパスで呼んでも止めない
+
+採らなかった案:
+
+| 案 | 採らなかった理由 |
+|---|---|
+| 例外にしない | ホストでは通るのに、コンテナと `~/.claude/skills` だけ止まる。ファイル名を指定すれば読めるので、止めても守れるものが無い |
+| `~/.claude/skills` だけ例外にする | コンテナの rules・agents などは止まったまま。事象の大半はコンテナで起きた |
+| コンテナの PATH に `~/.claude/bin` を足す | `ccp` などのランチャーと名前がぶつかる。変更先も別リポジトリになる |
+
+permissions.deny の一覧は例外の判定より先に動くので、例外の場所の中の `.env` などはこれまでどおり止まる。
+例外の場所から secret を指す symlink も、リンク先の実体で判定して止まる。どちらもテストで確かめた。
+security-reviewer（2026-12-02）の指摘のうち、symlink を辿る再帰走査と、前提が崩れても気づけない件は、backlog に積んだ。
