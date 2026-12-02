@@ -55,8 +55,10 @@ for path in args:
             continue
         arrow, numbers = pending
         pending = None
-        pieces = [p for p in NUMBERING.split(text) if p.strip()]
-        if len(pieces) < 2:
+        # 番号があれば、番号の後ろだけを答えにする。最初の番号より前の前置き（「回答します。」など）は答えに数えない
+        parts = NUMBERING.split(text)
+        pieces = [p for p in parts[1:] if p.strip()] if len(parts) > 1 else [text]
+        if not pieces:
             pieces = [text]
         c = counts[arrow]
         c["rounds"] += 1
