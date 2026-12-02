@@ -774,7 +774,7 @@ def decide(data: dict, home: str):
 
 
 def block(reason: str) -> int:
-    print(f"ブロック: {reason}。中身を出さずに構造だけ見るなら show-config-structure <path> を使って。", file=sys.stderr)
+    print(f"ブロック: {reason}。中身を出さずに構造だけ見るなら ~/.claude/bin/show-config-structure <path> を使って。", file=sys.stderr)
     return BLOCK_EXIT
 
 
