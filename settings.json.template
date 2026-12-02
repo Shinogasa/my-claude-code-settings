@@ -1,6 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "cleanupPeriodDays": 365,
+  "language": "japanese",
   "statusLine": {
     "type": "command",
     "command": "~/.claude/statusline.js"
