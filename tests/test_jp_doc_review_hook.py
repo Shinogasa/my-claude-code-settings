@@ -24,6 +24,8 @@ HOOK = REPO_ROOT / "hooks" / "jp-doc-review.py"
 LINT_WRAPPER = REPO_ROOT / "hooks" / "jp-doc-lint.py"
 JP_LONG = "日本語の文書をレビューするためのテスト用の文です。" * 6
 JP_HALF = "日本語の文書を少しずつ書き足すためのテスト用の文です。" * 2
+# 版の競合で更新が受け付けられなかったときの updateConfluenceContent の本文（2026-12-02 の事象の形）
+STALE_RESPONSE = json.dumps({"data": {"ok": False, "reason": "snapshot_stale"}})
 
 
 def agent_call(subagent_type, name="Agent", tool_use_id="toolu_1"):
@@ -966,11 +968,11 @@ class ConfluenceTests(HookCase):
         self.assertEqual(self.pre("あ" * 99, pageId="1"), (0, {}, ""))
         self.assertEqual(decision_of(self.pre("あ" * 100, pageId="2")), "deny")
 
-    def post(self, body, title="", tool=None, **tool_input):
-        """投稿が成功した後のPostToolUse。"""
+    def post(self, body, title="", tool=None, response="{}", **tool_input):
+        """ツール呼び出しが成功した後のPostToolUse。response は MCP が text に入れて返す本文。"""
         payload = {"session_id": "s1", "tool_name": tool or self.TOOL,
                    "tool_input": {"cloudId": "c", "spaceId": "1", "title": title, "body": body, **tool_input},
-                   "tool_response": [{"type": "text", "text": "{}"}]}
+                   "tool_response": [{"type": "text", "text": response}]}
         return self.run_hook("post-tool-use-confluence", payload)
 
     def blocked_then_reviewed(self, page_id="9", *review):
@@ -1084,6 +1086,21 @@ class ConfluenceTests(HookCase):
         self.assertEqual(list((self.state / "drafts").iterdir()), [])
         state = json.loads((self.state / "s1.confluence.json").read_text(encoding="utf-8"))
         self.assertNotIn(f"{self.TOOL}:pageId:9", state)
+
+    def test_rejected_post_keeps_state_and_draft(self):
+        # 公式 Atlassian MCP は版の競合を、ツールとしては成功させて本文の ok:false で返す
+        transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.pre(self.REVIEWED, pageId="9", transcript=transcript)
+        self.post(self.REVIEWED, pageId="9", response=STALE_RESPONSE)
+        self.assertEqual(len(list((self.state / "drafts").iterdir())), 1)
+        state = json.loads((self.state / "s1.confluence.json").read_text(encoding="utf-8"))
+        self.assertIn(f"{self.TOOL}:pageId:9", state)
+
+    def test_retry_with_same_body_after_rejected_post_passes_silently(self):
+        transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.pre(self.REVIEWED, pageId="9", transcript=transcript)
+        self.post(self.REVIEWED, pageId="9", response=STALE_RESPONSE)
+        self.assertEqual(self.pre(self.REVIEWED, pageId="9", transcript=transcript), (0, {}, ""))
 
     def test_after_successful_post_the_same_target_is_checked_again(self):
         transcript = self.blocked_then_reviewed("1", agent_call("jp-doc-reviewer"), agent_result("completed"))
