@@ -63,7 +63,8 @@ class ReadAndGrepTests(GuardSecretReadBase):
         result = self.run_hook("Read", {"file_path": str(token)})
         self.assert_exit(result, BLOCK)
         self.assertIn(str(token), result.stderr)
-        self.assertIn("show-config-structure", result.stderr)
+        # devcontainer では ~/.claude/bin が PATH に無いので、どこでも打てるフルパスで案内する
+        self.assertIn("~/.claude/bin/show-config-structure <path>", result.stderr)
 
     def test_world_readable_config_file_allowed(self):
         config = self.make_file(self.home / ".config" / "starship.toml", mode=0o644)
