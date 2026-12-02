@@ -356,6 +356,8 @@ _REMOVABLE_TOP_LEVEL_KEYS = (
     "idleCompaction",
     # 消すと /model が組み込みの一覧に戻るだけ（ADR 0056）
     "modelPicker",
+    # 消すと応答の言語の指定が外れ、既定に戻るだけ
+    "language",
 )
 _REMOVABLE_PERMISSION_KEYS = ("allow",)
 
