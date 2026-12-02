@@ -71,7 +71,7 @@ devcontainer ではコピーで置かれ、実体が `~/.claude` 配下になる
 決めたこと（利用者が2026-12-02に選んだ）:
 
 1. `EXEMPT_DIRS` に、`setup.sh` のリンク先にあたる `.claude` の rules・agents・skills・hooks・commands・output-styles・bin を足す。
-   コンテナと `~/.claude/skills` を、ホストのほかの場所と同じ扱いにそろえる。前提は、これらの場所に secret を置かないこと。
+   コンテナと `~/.claude/skills` をホストのほかの場所と同じ扱いにそろえる。前提はこれらの場所に secret を置かないこと。
    当日、`~/.claude/skills` 配下（リンク先を含む）に owner-only のファイルは0件だった。設定リポジトリで gitignore されたファイルは
    `rules/persona.md`・`rules/default.rules`・`skills/synced/`（アプリが同期した公式 skill）だけだった
 2. 止めたときの案内を `~/.claude/bin/show-config-structure <path>` のフルパスにする。devcontainer（別リポジトリで構成）は

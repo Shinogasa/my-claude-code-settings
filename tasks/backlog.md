@@ -1026,7 +1026,7 @@ Orca がsymlink先（リポジトリ）へ書き込まないようにする方�
   例外の場所の中から ~/.config の secret を指す symlink を辿って読める。`.claude/projects` などの既存の例外にもあった限界で、
   2026-12-02 に設定リポジトリの7つの場所を例外に足して範囲が広がった（同日の security-reviewer F1、Low。コードを読んだだけで、実機では未確認）
 - **設定リポジトリの場所に secret を置かない前提**: 2026-12-02 に `~/.claude` の rules・agents・skills・hooks・commands・output-styles・bin を例外にした。
-  当日は `~/.claude/skills` 配下（リンク先を含む）に owner-only のファイルが0件だったが、skill が600の設定を置くようになっても気づく仕組みは無い。
+  当日は `~/.claude/skills` 配下（リンク先を含む）に owner-only のファイルが0件だったが、skill が権限600（本人だけが読める）の設定ファイルを置くようになっても気づく仕組みは無い。
   ホストの `~/.claude/skills` は実体のディレクトリなので、ホストでも判定が緩んだ（同日の security-reviewer F2、Low。判定に迷った）
 
 **決めること**: Codex を再び使い始めたら、フックを `codex/hooks.json` にも登録するか。
