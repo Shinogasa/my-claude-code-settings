@@ -122,3 +122,19 @@ ADR 0024の決定2のうち「2回目は通す」と、決定6の「表示する
 - 2026-10-13の事象の会話記録。403の結果が `is_error: true` であること、4回目のレビュワーの通知が `<status>killed</status>` であること
 - jp-doc-reviewerを呼んだ会話記録19件での、結果の `status` と通知の `<status>` の集計
 - ADR 0024（決定2・6、却下した「ハッシュがある本文だけを通す」案）
+
+## 追記（2026-12-02）: 応答の ok:false でも状態を残す
+
+「既知のリスク」に書いた、エラーを `is_error` の無い通常の結果として返す場合が実際に起きた。
+公式 Atlassian MCP の `updateConfluenceContent` は、版の競合（`snapshot_stale`）のとき、ツールとしては成功し、
+text に `{"data":{"ok":false,"reason":"snapshot_stale",...}}` を入れて返す。PostToolUseが動いて記録を消すので、
+同じ本文を新しい `snapshotToken` で送り直すと1回目として止められ、同じ本文のレビューを3回やり直すことになった。
+
+PostToolUseで `tool_response` の text を JSON として読み、`data.ok` が `false` なら記録と下書きを消さずに戻る。
+再送の扱いは決定3のまま変えない。
+
+- 判定するのは `data.ok` が `false` と明示された場合だけにした。JSON でない応答や、`ok` の無い応答は、これまでどおり成功として記録を消す。
+  成功の応答（`data.ok: true`）が会話記録に1件あり、形が一致することは確かめた
+- `ok:false` の応答そのものは、ホストの会話記録に残っていなかった（事象はコンテナ内のセッションで起きた）。
+  形は、そのセッションの引き継ぎの記述と、ツールスキーマの `snapshotToken` の説明（`snapshot_stale` に触れている）に基づく
+- 他の Atlassian MCP ツール（createConfluenceContent、executeWrite のコメント）が同じ形で失敗を返すかは、確かめていない。返せば同じく記録が残る
