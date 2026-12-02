@@ -205,6 +205,15 @@ Stopの `decision: block` で作業を続けさせられる。ただし0.159.2�
 **決めること**: Claude Code用の `hooks/jp-doc-review.py` を共有するか、Codex用の入口を分けるか。
 `/hooks` で信頼されていないフックが通知なくスキップされる問題を、どう利用者に知らせるか。
 
+### P3: Confluence の投稿先のキーに cloudId などが入っていない
+
+`_confluence_target` は、最初に値のある項目（pageId など）だけで投稿先を決める。cloudId や、題名で作るときの親・スペースは入らない。
+同じセッションで、別のサイトの同じ pageId へ同じ本文を送ると、レビュー済みとして通る。
+PR #157 で `ok:false` の応答でも記録を残すようにしたので、記録が残る場面が増えた（CodeRabbit、Trivial。前からある問題）。
+起きてもレビュー済みの本文が通るだけで、secret は出ない。
+
+**決めること**: キーに cloudId（と、題名で作るときの親・スペース）を入れるか。入れるなら、今ある状態ファイルのキーとの互換をどう扱うか。
+
 ### P3: 日本語レビューの報告に出す「元 → 後」の対の上限を決め直す
 
 yomiyasu v2対応（`docs/superpowers/specs/2026-10-22-yomiyasu-v2-design.md`）では、重要な直しだけを選び、件数の上限は設けなかった。
@@ -1024,7 +1033,9 @@ Orca がsymlink先（リポジトリ）へ書き込まないようにする方�
   （2026-11-11、コンテナで `settings.json.template` が配られずに起きた不具合の調査で見つけた。同日の security-reviewer F3 も同じ指摘）
 - **例外の場所の中を symlink を辿って走査する経路**: ディレクトリは入口の実体パスだけで判定するので、`grep -R`・`rg -L`・`find -L ... -exec cat` は、
   例外の場所の中から ~/.config の secret を指す symlink を辿って読める。`.claude/projects` などの既存の例外にもあった限界で、
-  2026-12-02 に設定リポジトリの7つの場所を例外に足して範囲が広がった（同日の security-reviewer F1、Low。コードを読んだだけで、実機では未確認）
+  2026-12-02 に設定リポジトリの7つの場所を例外に足して範囲が広がった（同日の security-reviewer F1、Low。コードを読んだだけで、実機では未確認）。
+  symlink に限らず、deny 一覧に当たる子孫（例外の場所の中の `.env` など）も、`grep -r` で入口を指定すれば読める
+  （PR #157 の CodeRabbit、Minor。例外の場所に `.env` を置く形は普段の作業で起きないので見送った）
 - **設定リポジトリの場所に secret を置かない前提**: 2026-12-02 に `~/.claude` の rules・agents・skills・hooks・commands・output-styles・bin を例外にした。
   当日は `~/.claude/skills` 配下（リンク先を含む）に owner-only のファイルが0件だったが、skill が権限600（本人だけが読める）の設定ファイルを置くようになっても気づく仕組みは無い。
   ホストの `~/.claude/skills` は実体のディレクトリなので、ホストでも判定が緩んだ（同日の security-reviewer F2、Low。判定に迷った）
