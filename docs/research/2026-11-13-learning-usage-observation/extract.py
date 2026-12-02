@@ -16,7 +16,7 @@ def texts(cont):
 def run(path, out_dir, label):
     rows, ask = [], {}
     first = last = None
-    for line in open(path, errors='ignore'):
+    for line in open(path, encoding='utf-8', errors='ignore'):
         try: o = json.loads(line)
         except Exception: continue
         t, ts = o.get('type'), o.get('timestamp')
@@ -46,7 +46,7 @@ def run(path, out_dir, label):
                     if s: rows.append((ts, 'AI', s if LEARN.search(s) else s[:300] + ('…' if len(s)>300 else '')))
     if not any(r[1]=='USER' for r in rows): return 0
     name = f"{(first or 'x')[:10]}_{label}_{os.path.basename(path)[:8]}.md"
-    with open(os.path.join(out_dir, name), 'w') as f:
+    with open(os.path.join(out_dir, name), 'w', encoding='utf-8') as f:
         f.write(f"# session {os.path.basename(path)} ({label}) {first} – {last}\n\n")
         for ts, k, s in rows: f.write(f"[{(ts or '')[:16]}] {k}: {s}\n\n")
     return os.path.getsize(os.path.join(out_dir, name))

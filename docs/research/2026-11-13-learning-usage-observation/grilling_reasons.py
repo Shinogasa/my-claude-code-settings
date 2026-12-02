@@ -5,7 +5,7 @@
 番号が無ければ返答全体を1つとして数える。
 理由あり: 理由の印（なぜなら・ので・から・ため・理由・と思う・だと・なら）を含む。
 承認のみ: 理由の印が無く、20字以下。
-引数: jsonl のパス群"""
+引数: [--until=YYYY-MM-DD] jsonl のパス群。--until を付けると、その日より後のメッセージを見ない"""
 import json
 import re
 import sys
@@ -13,7 +13,9 @@ from collections import Counter
 
 QUESTION = re.compile(r"❓\s*\*\*Q(\d+)")
 REASON = re.compile(r"なぜなら|ので|から|ため|理由|と思う|だと|なら|けど|が、")
-SPLIT = re.compile(r"(?:^|\s)(?:Q)?(\d{1,2})\s*[.．、:：]?\s*(?=\S)")
+# 問いの番号。文中の「1.」「Q2：」のように記号が付いたものと、行頭の「1 」「Q2 」のように空白だけのもの。
+# 記号の無い数を文中で区切りにすると、「30 回」のような数まで割ってしまう
+NUMBERING = re.compile(r"(?:(?:^|\s)Q?\d{1,2}\s*[.．、:：]|(?:^|\n)[ \t]*Q?\d{1,2}[ \t]+)\s*")
 
 
 def human_text(o):
@@ -30,14 +32,18 @@ def human_text(o):
 
 
 counts = {True: Counter(), False: Counter()}
-for path in sys.argv[1:]:
+args = sys.argv[1:]
+until = "9999"
+if args and args[0].startswith("--until="):
+    until = args.pop(0).split("=", 1)[1] + "T99"
+for path in args:
     pending = None  # (arrow, question numbers)
-    for line in open(path, errors="replace"):
+    for line in open(path, encoding="utf-8", errors="replace"):
         try:
             o = json.loads(line)
         except ValueError:
             continue
-        if o.get("isSidechain"):
+        if o.get("isSidechain") or (o.get("timestamp") or "") > until:
             continue
         if o.get("type") == "assistant":
             for x in (o.get("message") or {}).get("content") or []:
@@ -49,7 +55,7 @@ for path in sys.argv[1:]:
             continue
         arrow, numbers = pending
         pending = None
-        pieces = [p for p in re.split(r"(?:^|\s)(?:Q)?\d{1,2}\s*[.．、:：]\s*", text) if p.strip()]
+        pieces = [p for p in NUMBERING.split(text) if p.strip()]
         if len(pieces) < 2:
             pieces = [text]
         c = counts[arrow]
