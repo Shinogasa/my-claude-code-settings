@@ -107,6 +107,20 @@ class ReadAndGrepTests(GuardSecretReadBase):
                 self.assert_exit(self.run_hook("Grep", {"pattern": "KEY", "path": str(directory)}), ALLOW)
                 self.assert_exit(self.run_hook("Bash", {"command": f"grep -rl KEY {directory}"}), ALLOW)
 
+    def test_denied_file_inside_exempt_dir_stays_blocked(self):
+        # permissions.deny の一覧は、例外の場所より先に判定する
+        env = self.make_file(self.home / ".claude" / "skills" / "x" / ".env", mode=0o644)
+        self.assert_exit(self.run_hook("Read", {"file_path": str(env)}), BLOCK)
+
+    def test_symlink_from_exempt_dir_to_secret_stays_blocked(self):
+        # deny 一覧の名前（*token* など）に当たらない名前にして、場所 × 権限の判定を通す
+        token = self.make_file(self.home / ".config" / "app" / "plain.conf")
+        link = self.home / ".claude" / "skills" / "x" / "link"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(token)
+        self.assert_exit(self.run_hook("Read", {"file_path": str(link)}), BLOCK)
+        self.assert_exit(self.run_hook("Bash", {"command": f"grep KEY {link}"}), BLOCK)
+
     def test_claude_root_and_lookalike_dirs_stay_blocked(self):
         for directory in (self.home / ".claude", self.home / ".claude" / "rules-backup",
                           self.home / ".codex" / "rules"):
