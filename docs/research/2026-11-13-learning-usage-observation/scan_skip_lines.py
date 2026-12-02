@@ -24,7 +24,7 @@ for path in sys.argv[2:]:
         for x in (o.get("message") or {}).get("content") or []:
             if isinstance(x, dict) and x.get("type") == "text":
                 for m in PAT.finditer(x["text"]):
-                    # 同じメッセージは、分割された記録や再開したセッションに重ねて出る。メッセージのIDで1件にまとめる
+                    # 同じメッセージは分割された記録や再開したセッションに重ねて出る。メッセージのIDで1件にまとめる
                     message_id = (o.get("message") or {}).get("id") or f"{path}:{lineno}"
                     key = (message_id, m.group(1))
                     if key not in seen:
