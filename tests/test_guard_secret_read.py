@@ -95,6 +95,24 @@ class ReadAndGrepTests(GuardSecretReadBase):
         diff = self.make_file(self.home / ".claude" / "state" / "jp-doc-review" / "diffs" / "a.diff")
         self.assert_exit(self.run_hook("Read", {"file_path": str(diff)}), ALLOW)
 
+    CONFIG_REPO_DIRS = ("rules", "agents", "skills", "hooks", "commands", "output-styles", "bin")
+
+    def test_config_repo_dirs_copied_into_home_are_exempt(self):
+        # devcontainer では symlink ではなくコピーで置かれ、実体が ~/.claude 配下になる
+        for name in self.CONFIG_REPO_DIRS:
+            with self.subTest(name=name):
+                directory = self.home / ".claude" / name
+                self.make_file(directory / "x.md", mode=0o644)
+                self.assert_exit(self.run_hook("Grep", {"pattern": "KEY", "path": str(directory)}), ALLOW)
+                self.assert_exit(self.run_hook("Bash", {"command": f"grep -rl KEY {directory}"}), ALLOW)
+
+    def test_claude_root_and_lookalike_dirs_stay_blocked(self):
+        for directory in (self.home / ".claude", self.home / ".claude" / "rules-backup",
+                          self.home / ".codex" / "rules"):
+            with self.subTest(directory=directory.name):
+                self.make_file(directory / "x.md", mode=0o644)
+                self.assert_exit(self.run_hook("Grep", {"pattern": "KEY", "path": str(directory)}), BLOCK)
+
     def test_grep_directory_in_range_blocked(self):
         self.make_file(self.home / ".config" / "app" / "token")
         result = self.run_hook("Grep", {"pattern": "KEY", "path": str(self.home / ".config")})
