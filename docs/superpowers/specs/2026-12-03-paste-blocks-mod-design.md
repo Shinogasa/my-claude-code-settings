@@ -29,7 +29,7 @@ Claude Code が「ほかの AI のチャットに貼る依頼文」を1つの返
 
 ## mod が効かないとき
 
-版を上げて `CodeBlock` などが効かなくなっても、元のブロックと、その上の `▶ <AI> ／ <いつ>` の行がそのまま画面に出る。
+バージョンを上げて `CodeBlock` などが効かなくなっても、元のブロックと、その上の `▶ <AI> ／ <いつ>` の行がそのまま画面に出る。
 見た目は書式の決まりだけの形に戻るが、貼る先と時期の情報は消えない。
 **見出しの行が枠の外に見えたら、mod が効いていない合図である。** そのときは `claude plugin test mods/paste-blocks` を走らせて原因を調べる。
 
@@ -49,7 +49,7 @@ Claude Code が「ほかの AI のチャットに貼る依頼文」を1つの返
 - `ui.render` の `AssistantMessage` で、`▶ <AI> ／ <いつ>` の行がフェンスの直前（空行1つまでははさんでよい）にあれば、描画用の text の中だけで、その行をそのままフェンスの1行目へ移し、見えない印を付ける。書き換えるのはターミナルだけ（`CodeBlock` がターミナル専用のため）。対象は `paste-muse` / `paste-claudeai` の2つだけ。
   印は見えないので、`CodeBlock` の hook が効かなくても、移した行はブロックの1行目に読める形で残る。
   型定義によると、書き換わるのは描画だけで、保存された本文は変わらない（`A rewrite changes the drawing and leaves the stored message alone`）
-- `ui.render` の `CodeBlock` を、言語名の matcher で `paste-muse` / `paste-claudeai` に絞る。閉じたブロックを、色付きの枠と見出しに描き替える。見出しは、印付きの1行目（移した `▶` 行）を書かれたとおりに出す。AI 名がフェンスと食い違っても、そのまま見える
+- `ui.render` の `CodeBlock` を、言語名の matcher で `paste-muse` / `paste-claudeai` に絞る。閉じたブロックを色付きの枠と見出しに描き替える。見出しは、印付きの1行目（移した `▶` 行）を書かれたとおりに出す。AI 名がフェンスと食い違っても、そのまま見える
 - `/copy` は保存された本文を使う。上の行はフェンスの外に残るので、コピーされるのは本文だけになる
 - `CodeBlock` はターミナル専用。描画の差し込み口の一覧（reference）には載っておらず、型定義（2.1.334）にだけある。2026-12-03 に試作で動くことを確かめた
 
@@ -73,7 +73,7 @@ Claude Code が「ほかの AI のチャットに貼る依頼文」を1つの返
 
 - `mods/paste-blocks/`（`.claude-plugin/plugin.json`、`hooks/hooks.json`、`hooks/register.tsx`、テスト）
 - リポジトリ直下の `.claude-plugin/marketplace.json`。`source` は相対パス `./mods/paste-blocks`
-- 入れるのは一度だけで、ユーザーが手で打つ。`claude plugin marketplace add <本体のパス>` と `/plugin install paste-blocks`。
+- 入れるのは一度だけで、ユーザーが手で打つ。セッションで `/plugin marketplace add <本体のパス>` と `/plugin install paste-blocks`。
   フォルダのマーケットプレイスで `source` が相対パスなら、install で作られたコピーではなく、フォルダそのものが読まれる。直したら `/reload-plugins` で反映される
 - `rules/parallel-worktree.md` の「本体で作業するパス」に `mods/` と `.claude-plugin/` を足す
 

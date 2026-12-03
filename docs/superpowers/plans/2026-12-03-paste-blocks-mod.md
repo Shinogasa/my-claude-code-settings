@@ -17,7 +17,7 @@
 - 見出しの形は `▶ <表示名> ／ <いつ>`。「いつ」が無ければ `▶ <表示名>`。「貼る先：」「いつ：」の文字は出さない
 - 保存された本文と `/copy` に、見出し・印を混ぜない
 - ES module。import は `claude-code` と、プラグイン内の相対パスだけ
-- CLI は `claude` ではなく `claude-headless` で呼ぶ（`hooks/guard-dangerous-bash.sh` が素の `claude` を止める）
+- `plugin test` / `plugin validate` は素の `claude` で呼ぶ。`claude-headless` では `--settings` が `plugin` の前に入って断られるため、`hooks/guard-agent-profile.py` の許可リストにこの2つを足す（実装中にユーザーが承認）
 
 ## Review Focus
 
@@ -53,13 +53,13 @@
 - `AssistantMessage`（`text: '前置き\n▶ Claude.ai ／ 今すぐ\n```paste-claudeai\nX\n```'`）→ スタブに渡った text が `'前置き\n```paste-claudeai\n' + MARK + '今すぐ\nX\n```'`
 - `AssistantMessage` にブロックが3つ → 3つとも移る（Review Focus 2）
 - `AssistantMessage` で `▶` の行とフェンスの間に空行1つ → 移る。空行2つ → text が変わらない（Review Focus 1）
+- `AssistantMessage` に `paste-` が無い → text が変わらない（Review Focus 3）
 
 保存された本文と `/copy` に印が混ざらないことは、ここでは固定しない。保存された本文を変えないのは mod ではなくエンジンの約束で（型定義: `A rewrite changes the drawing and leaves the stored message alone`）、テスト環境では `/copy` を動かせない。確かめるのは Task 4 Step 3 の実画面である。
-- `AssistantMessage` に `paste-` が無い → text が変わらない（Review Focus 3）
 
 - [ ] **Step 2: 失敗を確かめる**
 
-Run: `claude-headless plugin test mods/paste-blocks`
+Run: `claude plugin test mods/paste-blocks`
 先に、何も描き替えない空の `register`（`export const register: Register = () => {}`）を置く。
 Expected: 振る舞いのテスト（見出し・text の書き換え）が FAIL し、素通りのテスト（`bash`、開いたフェンス、`paste-` なし）は PASS する。「ファイルが無い」で落ちるだけの RED にしない
 
@@ -69,8 +69,8 @@ Expected: 振る舞いのテスト（見出し・text の書き換え）が FAIL
 
 - [ ] **Step 4: 通ることを確かめる**
 
-Run: `claude-headless plugin test mods/paste-blocks` → 全件 PASS
-Run: `claude-headless plugin validate mods/paste-blocks` → `Validation passed`
+Run: `claude plugin test mods/paste-blocks` → 全件 PASS
+Run: `claude plugin validate mods/paste-blocks` → `Validation passed`
 
 - [ ] **Step 5: コミット**（RED と GREEN をそれぞれコミットする。CLAUDE.md の TDD の決まり）
 
@@ -81,7 +81,7 @@ Run: `claude-headless plugin validate mods/paste-blocks` → `Validation passed`
 - Modify: `rules/parallel-worktree.md:91-93`（「本体で作業するパス」に `mods/` と `.claude-plugin/` を足す。`setup.sh` のリンクではなく、マーケットプレイスがフォルダを直接読むためだと1行で書く）
 - Create: `docs/adr/0059-mods-in-settings-repo-folder-marketplace.md`（0058 は別ブランチで使われているので 0059 にする。番号は Claude の判断。書式は `docs/adr/README.md`。却下案 P2・P3 と理由、手間、mod が効かないときの振る舞いを、設計書から写す）
 
-- [ ] **Step 1:** `claude-headless plugin validate .` → マーケットプレイスの検査が通る
+- [ ] **Step 1:** `claude plugin validate .` → マーケットプレイスの検査が通る
 - [ ] **Step 2: コミット**
 
 ### Task 3: keiba のメモリを書き換える（リポジトリの外。コミットしない）
