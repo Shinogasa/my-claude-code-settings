@@ -5,6 +5,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -67,6 +68,17 @@ class StructuredConcurrencyTest : FunSpec({
         }
         siblingFinished shouldBe false
     }
+    test("supervisorScope の launch の子の失敗は await ではなく CoroutineExceptionHandler に渡る") {
+        var handled: Throwable? = null
+        val handler = CoroutineExceptionHandler { _, e -> handled = e }
+        var siblingFinished = false
+        supervisorScope {
+            launch(handler) { delay(50); error("boom") }
+            launch { delay(200); siblingFinished = true }
+        }
+        (handled is IllegalStateException) shouldBe true
+        siblingFinished shouldBe true
+    }
     test("supervisorScope では子の失敗が兄弟に及ばない") {
         var siblingFinished = false
         supervisorScope {
@@ -87,6 +99,11 @@ class DispatcherTest : FunSpec({
         runBlocking {
             val caller = Thread.currentThread().name
             blockingWork() shouldBe caller
+        }
+    }
+    test("suspend 関数は呼び出し元のディスパッチャで動く（Default の上なら Default のスレッド）") {
+        runBlocking(Dispatchers.Default) {
+            blockingWork().startsWith("DefaultDispatcher-worker") shouldBe true
         }
     }
     test("withContext(Dispatchers.IO) で別のスレッドへ移る") {

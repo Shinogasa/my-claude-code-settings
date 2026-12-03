@@ -105,19 +105,19 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 - 検出: `coroutineScope {`、`supervisorScope {`、`launch` / `async` を並べた箇所
 - 予測できる変更の例: `coroutineScope` を `supervisorScope` に入れ替える。子の1つで例外を投げる
-- 採点の観点: 通常のスコープでは、子の失敗が親を取り消し、兄弟も取り消され、例外が呼び出し元へ伝わる。`supervisorScope` では子の失敗が兄弟に及ばず、失敗は `await` した側で扱う
+- 採点の観点: 通常のスコープでは、子の失敗が親を取り消し、兄弟も取り消され、例外が呼び出し元へ伝わる。`supervisorScope` では子の失敗が兄弟に及ばない。失敗を扱う場所は子の作り方で違い、`async` の子は `await` した側、`launch` の子は `CoroutineExceptionHandler` で扱う
 - 検証: `tools/catalog-verify/kotlin/src/test/kotlin/coroutines/CoroutinesTest.kt`（StructuredConcurrencyTest）
 - 出典: https://kotlinlang.org/docs/exception-handling.html （Exception propagation、Supervision）
-- 確認: 原文（CancellationException 以外の例外で親を取り消す、SupervisorJob の子の失敗は他の子に伝わらない）。実行
+- 確認: 原文（CancellationException 以外の例外で親を取り消す、SupervisorJob の子の失敗は他の子に伝わらない）。実行（`async` の子と、ハンドラを付けた `launch` の子の両方）
 
 ### suspend とスレッド
 
 - 検出: ブロッキングする呼び出し（JDBC、`Thread.sleep`、同期の HTTP クライアント）を含む `suspend fun`、`withContext(Dispatchers.IO)`
 - 予測できる変更の例: `withContext(Dispatchers.IO)` を外す。外したときに、どのスレッドで動くかを予測する
-- 採点の観点: `suspend` を付けただけでは別のスレッドへ移らず、呼び出し元のスレッドで動く。ブロッキングする処理は `Dispatchers.IO` へ逃がす
+- 採点の観点: `suspend` を付けただけでは別のディスパッチャへ移らず、呼び出し元のディスパッチャで動く。中でブロッキングすると、そのディスパッチャのスレッドを塞ぐ。ブロッキングする処理は `Dispatchers.IO` へ逃がす
 - 検証: `Thread.currentThread().name` を比べる。`tools/catalog-verify/kotlin/src/test/kotlin/coroutines/CoroutinesTest.kt`（DispatcherTest）
 - 出典: https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/-dispatchers/-i-o.html 、https://kotlinlang.org/docs/coroutine-context-and-dispatchers.html
-- 確認: 原文（`Dispatchers.IO` はブロッキングする IO を共有のスレッドプールへ逃がすためのもの、`withContext` は文脈を切り替える）。実行（`suspend` だけでは呼び出し元のスレッドで動くこと。これは読んだ資料に明記が無い）
+- 確認: 原文（`Dispatchers.IO` はブロッキングする IO を共有のスレッドプールへ逃がすためのもの、`withContext` は文脈を切り替える、コルーチンはあるスレッドで中断して別のスレッドで再開しうる）。実行（中断点の無い `suspend` 関数が、`runBlocking` の上では呼び出し元のスレッドで、`Dispatchers.Default` の上では Default のスレッドで動くこと。読んだ資料に明記は無い）
 
 ## kotlinx.serialization
 
@@ -148,7 +148,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 - 採点の観点: `exception<T>` のハンドラは T の子の型の例外も処理する。ハンドラの無い例外は、本番では 500 になるが、`testApplication` の既定ではテスト側へ投げ直される（設定 `ktor.test.throwOnException` を `false` にすると 500 になる）
 - 検証: `testApplication`。`tools/catalog-verify/kotlin/src/test/kotlin/ktor/KtorServerTest.kt`（StatusPagesTest）
 - 出典: https://ktor.io/docs/server-status-pages.html 、https://ktor.io/docs/server-testing.html 、Ktor 2.3.12 の `TestApplicationEngine` のソース
-- 確認: 原文（`exception` ハンドラで例外になった呼び出しを扱う）。原文（ソース）（テストのエンジンが `ktor.test.throwOnException` を見て、投げ直すか 500 を返すかを決める）。実行
+- 確認: 原文（`exception` ハンドラで例外になった呼び出しを扱う）。原文（ソース）（テストのエンジンが `ktor.test.throwOnException` を見て、投げ直すか 500 を返すかを決める）。実行（テストのエンジンでの投げ直しと、`throwOnException = false` のときの 500、親の型のハンドラ。本番のエンジンでの 500 は実行していない）
 
 ### 本文は一度しか受け取れない
 
@@ -195,7 +195,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 - 採点の観点: 既定の `SingleInstance` では、spec のインスタンスを1つ作って全テストを順に走らせるので、本体の状態がテスト間で引き継がれる。テストごとに作り直すか、分離モードを変える
 - 検証: `tools/catalog-verify/kotlin/src/test/kotlin/testing/TestingTest.kt`（SharedStateTest、IsolatedStateTest）
 - 出典: https://kotest.io/docs/framework/isolation-mode.html
-- 確認: 原文（既定は `SingleInstance`、インスタンスを1つ作って各テストを順に実行する。ページは 6.2 版）。実行（Kotest 5.9.1）
+- 確認: 原文（既定は `SingleInstance`、インスタンスを1つ作って各テストを順に実行する。ページは 6.2 版）。実行（Kotest 5.9.1。`InstancePerTest` も 5.9.1 で実行した。6.x での `InstancePerTest` の扱いは未確認なので、Kotest を上げるときに確かめ直す）
 
 ### MockK の strict と relaxed
 
