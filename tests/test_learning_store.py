@@ -97,12 +97,12 @@ class StoreFixture(unittest.TestCase):
     def record_payload(self, *, record_id=None, event_id=None, supersedes=(),
                        body="## 担当範囲\n仮説を区別する", capability_id=None,
                        scope="競合する仮説を観測で区別する", schema_version=2,
-                       language="go", hints=0):
+                       language="go", hints=0, observed_at="2026-09-23T00:00:00+00:00"):
         value = {
             "schema_version": schema_version,
             "id": record_id or str(uuid.uuid4()),
             "event_id": event_id or self.event_id,
-            "observed_at": "2026-09-23T00:00:00+00:00",
+            "observed_at": observed_at,
             "kind": "code",
             "mode": "investigate",
             "capability_id": capability_id or "diagnosis.distinguish-competing-hypotheses",
@@ -124,7 +124,8 @@ class StoreFixture(unittest.TestCase):
         else:
             keys = FRONTMATTER_KEYS
         target_id = filename_id or value["id"]
-        target = self.store / "records" / value["kind"] / "2026" / f"2026-09-23-{target_id}.md"
+        observed = value["observed_at"]
+        target = self.store / "records" / value["kind"] / observed[:4] / f"{observed[:10]}-{target_id}.md"
         target.parent.mkdir(parents=True, exist_ok=True)
         lines = ["---"]
         lines.extend(
@@ -1304,6 +1305,98 @@ class CodeSchemaV2Tests(StoreFixture):
         for name, value in cases.items():
             with self.subTest(case=name):
                 self.assertEqual(self.error_code(self.cli_with_json(value)), "INVALID_RECORD")
+
+
+class FormsTests(StoreFixture):
+    """forms: コード学習の言語×形式ごとの独立した成功とヒント数。"""
+
+    # decisionのfixtureはDecisionAxesTestsのものを借りる
+    AXES_V2_KEYS = DecisionAxesTests.AXES_V2_KEYS
+    decision_payload = DecisionAxesTests.decision_payload
+    write_decision_fixture = DecisionAxesTests.write_decision_fixture
+
+    def form_payload(self, *, mode="write", language="go", hints=0, initial="pass",
+                     transfer="pass", event_id=None, **extra):
+        value = self.record_payload(event_id=event_id or str(uuid.uuid4()), language=language,
+                                    hints=hints, **extra)
+        value.update(mode=mode, initial_result=initial, transfer_result=transfer)
+        return value
+
+    def forms_output(self):
+        result = self.cli("forms")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def forms_of(self, output, language):
+        groups = [g for g in output["languages"] if g["language"] == language]
+        self.assertEqual(len(groups), 1, output)
+        return {item["mode"]: item for item in groups[0]["forms"]}
+
+    def test_forms_counts_independent_success_per_language_and_mode(self):
+        """goのwriteは成功条件を満たす2件を数え、hints=1の1件は数えない。"""
+        self.make_active_store()
+        for hints in (0, 0, 1):
+            self.write_record_fixture(self.form_payload(hints=hints))
+        forms = self.forms_of(self.forms_output(), "go")
+        self.assertEqual(forms["write"]["success_count"], 2)
+        self.assertTrue(forms["write"]["independent_success"])
+        self.assertEqual(forms["write"]["count"], 3)
+        self.assertEqual(forms["read"]["count"], 0)
+        self.assertFalse(forms["read"]["independent_success"])
+
+    def test_forms_success_requires_pass_zero_hints_and_transfer(self):
+        """初回partial・転移なし・ヒントありのどれも成功に数えない。"""
+        self.make_active_store()
+        self.write_record_fixture(self.form_payload(initial="partial"))
+        self.write_record_fixture(self.form_payload(transfer="not_attempted"))
+        self.write_record_fixture(self.form_payload(hints=1))
+        forms = self.forms_of(self.forms_output(), "go")
+        self.assertEqual(forms["write"]["success_count"], 0)
+        self.assertEqual(forms["write"]["count"], 3)
+
+    def test_forms_groups_null_language_separately(self):
+        """language=nullはnullのグループに入り、goには数えない。"""
+        self.make_active_store()
+        for _ in range(2):
+            self.write_record_fixture(self.form_payload(language=None))
+        output = self.forms_output()
+        self.assertEqual([g["language"] for g in output["languages"]], [None])
+        self.assertEqual(self.forms_of(output, None)["write"]["success_count"], 2)
+
+    def test_forms_counts_only_effective_heads_and_unassessed_v1(self):
+        """訂正は有効な末尾だけ数え、日付は最初のrecord。版1は未判定に数える。"""
+        self.make_active_store()
+        old = self.record_payload(schema_version=1)
+        self.write_record_fixture(old)
+        fixed = self.form_payload(event_id=old["event_id"], supersedes=[old["id"]],
+                                  observed_at="2026-12-01T00:00:00+00:00")
+        self.write_record_fixture(fixed)
+        self.write_record_fixture(self.record_payload(schema_version=1, event_id=str(uuid.uuid4())))
+        output = self.forms_output()
+        self.assertEqual(output["unassessed"], 1)
+        write = self.forms_of(output, "go")["write"]
+        self.assertEqual(write["count"], 1)
+        self.assertEqual(write["success_count"], 1)
+        self.assertEqual(write["recent"][0]["date"], "2026-09-23")
+        self.assertEqual(write["recent"][0]["hints"], 0)
+
+    def test_forms_orders_languages_and_ignores_decisions(self):
+        """言語はgo・swift・nullの順で、decisionは数えない。"""
+        self.make_active_store()
+        for language in ("swift", None, "go"):
+            self.write_record_fixture(self.form_payload(language=language))
+        decision = self.decision_payload()
+        self.write_decision_fixture(decision)
+        output = self.forms_output()
+        self.assertEqual([g["language"] for g in output["languages"]], ["go", "swift", None])
+        self.assertEqual(output["unassessed"], 0)
+
+    def test_forms_on_empty_store(self):
+        """空のstoreは言語なし・未判定0を返す。"""
+        self.make_active_store()
+        output = self.forms_output()
+        self.assertEqual(output["languages"], [])
+        self.assertEqual(output["unassessed"], 0)
 
 
 if __name__ == "__main__":
