@@ -41,7 +41,7 @@ Go 版（`skills/code-learning/references/go-patterns.md`、ADR 0052）と同じ
 
 - このrepoは PUBLIC。業務コードの観察は「業務の Kotlin コードでよく見る」と抽象化し、根拠には公式の一次資料だけを載せる
 - 確認に使う版は業務の環境に合わせる: Kotlin 2.1.0、JVM 21（Corretto 21）、Gradle 8.9、Ktor 2.3.12、kotlinx.serialization（Ktor 2.3.12 が使う版）、kotlinx.coroutines（同）、Kotest 5.9.1、MockK 1.14.5
-- 手元に `kotlinc` は無い。scratchpad に Gradle の検証用プロジェクトを作り、上の版で実行する（JDK 21 と Gradle のキャッシュは手元にある）
+- 手元に `kotlinc` は無い。`tools/catalog-verify/kotlin/` に Gradle の検証用プロジェクトを作り、上の版で実行する。repo に残し、版を上げたときに再検証できるようにする（原則レビューを受けて利用者が選択、2026-12-03）（JDK 21 と Gradle のキャッシュは手元にある）
 - 公式ドキュメントは新しい版（Ktor 3.x など）が中心。2.3 系と挙動が違いうる主張は、手元の版で実行して確かめるか、版を指定した資料で確かめる。確かめられなければ「要約経由」「未確認」と書く
 - 業務repoへコピーできるよう、カタログ本文はこのrepo固有の仕組み（learning store、口調、hooks）に依存させない。冒頭の、SKILL.md と rules への参照だけはコピー時に書き換える前提とする
 - `skills/` と `rules/` は動作中の設定に効く。作業は worktree で行い、効くのはマージ後に本体で pull してから
@@ -125,5 +125,5 @@ Go の linter の項目の整理は、Kotlin カタログの核とは別の話�
 ## 実装者に任せること
 
 - 各項目の文面、項目の最終的な選定と数
-- 検証用 Gradle プロジェクトの構成（scratchpad に置き、repo には入れない）
+- 検証用 Gradle プロジェクトの内部構成
 - 契約テストの具体的な書き方
