@@ -8,19 +8,58 @@ const TARGETS = [
 
 // 描画の中だけで、フェンスへ移した ▶ 行に付ける見えない印。保存された本文と /copy には入らない。
 // 印は見えないので、CodeBlock の hook が効かなくても、移した ▶ 行はブロックの1行目に読める形で残る
-const MARK = '\u2063\u2063'
+const MARK = '⁣⁣'
 
-const LANGUAGES = TARGETS.map(t => t.language.replace('paste-', '')).join('|')
+const LANGUAGES: ReadonlySet<string> = new Set(TARGETS.map(t => t.language))
 
-// 対応するフェンスの直前（空行1つまで）にある「▶ <AI> ／ <いつ>」の行
-const ABOVE = new RegExp(`^(▶ [^\\n]*? ／ [^\\n]+)\\n\\n?(\`\`\`paste-(?:${LANGUAGES}))\\n`, 'gm')
+// 「▶ <AI> ／ <いつ>」の行
+const HEADING_LINE = /^▶ .*? ／ .+$/
+
+// フェンスの開き（3つ以上の ` か ~ と、その後ろの info string）
+const FENCE_OPEN = /^(`{3,}|~{3,})(.*)$/
+
+// 開いたフェンスと同じ文字が、同じ数以上並んだ行で閉じる
+const closes = (line: string, opener: string): boolean =>
+  new RegExp(`^${opener[0] === '`' ? '`' : '~'}{${opener.length},}\\s*$`).test(line)
+
+// 外側のフェンスの外にある、対応するフェンスの直前（空行1つまで）の ▶ 行を、印付きでフェンスの1行目へ移す
+const moveHeadings = (text: string): string => {
+  const out: string[] = []
+  let opener: string | null = null
+
+  for (const line of text.split('\n')) {
+    if (opener !== null) {
+      out.push(line)
+      if (closes(line, opener)) opener = null
+      continue
+    }
+
+    const open = line.match(FENCE_OPEN)
+    if (open === null) {
+      out.push(line)
+      continue
+    }
+
+    opener = open[1]
+    const isTarget = open[1] === '```' && LANGUAGES.has(open[2])
+    const gap = out.at(-1) === '' ? 1 : 0
+    const heading = out.at(-1 - gap)
+    if (isTarget && heading !== undefined && HEADING_LINE.test(heading)) {
+      out.splice(out.length - 1 - gap, 1 + gap)
+      out.push(line, `${MARK}${heading}`)
+    } else {
+      out.push(line)
+    }
+  }
+
+  return out.join('\n')
+}
 
 export const register: Register = on => {
   // CodeBlock はターミナル専用なので、返答の書き換えもターミナルだけで行う
   on('ui.render', { component: 'AssistantMessage', surface: 'terminal' }, ($, e, next) => {
     if (!e.props.text.includes('```paste-')) return next(e)
-    const text = e.props.text.replace(ABOVE, (_m, line, fence) => `${fence}\n${MARK}${line}\n`)
-    return next({ ...e, props: { ...e.props, text } })
+    return next({ ...e, props: { ...e.props, text: moveHeadings(e.props.text) } })
   })
 
   for (const target of TARGETS) {
