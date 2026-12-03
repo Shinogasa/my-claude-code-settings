@@ -261,7 +261,7 @@ class ReadFormContract(unittest.TestCase):
                 self.assertIn(added, text)
 
     def test_every_catalog_hides_grading_and_cites_sources(self):
-        # 選定と主張の根拠を項目ごとに辿れるようにする（ADR 0052、ADR 0059）
+        # 選定と主張の根拠を項目ごとに辿れるようにする（ADR 0052、ADR 0060）
         self.assertGreaterEqual(len(CATALOGS), 2)
         for catalog in CATALOGS:
             text = catalog.read_text(encoding="utf-8")
@@ -280,7 +280,7 @@ class ReadFormContract(unittest.TestCase):
                     self.assertIn("https://", item)
 
     def test_go_catalog_points_style_items_to_rules_not_linter(self):
-        # 慣例寄りの書き方は lint ではなく P3 の rule で扱う（ADR 0059）
+        # 慣例寄りの書き方は lint ではなく P3 の rule で扱う（ADR 0060）
         text = GO_CATALOG.read_text(encoding="utf-8")
         self.assertNotIn("linter の指摘で扱う", text)
         self.assertIn("P3", text)
@@ -307,7 +307,7 @@ class ReadFormContract(unittest.TestCase):
                     self.assertTrue((ROOT / path).is_file(), path)
 
     def test_catalog_and_generation_check_cover_languages_with_catalogs(self):
-        # カタログ参照と生成時の判定は重点学習の宣言に結び付けない（ADR 0059）
+        # カタログ参照と生成時の判定は重点学習の宣言に結び付けない（ADR 0060）
         router = ROUTER.read_text(encoding="utf-8")
         self.assertIn("重点学習中かどうかにかかわらず", router)
         self.assertNotIn("重点学習中の言語について", router)

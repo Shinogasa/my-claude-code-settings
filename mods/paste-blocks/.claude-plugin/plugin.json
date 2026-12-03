@@ -1,0 +1,5 @@
+{
+  "name": "paste-blocks",
+  "version": "0.1.0",
+  "description": "ほかの AI へ貼る依頼文（```paste-*）を、貼る先ごとの色の枠と見出しで描く"
+}

@@ -4,7 +4,7 @@
 
 **Goal:** Go 版と同じ基準の Kotlin パターンカタログを作り、カタログ参照と生成時の判定を「カタログがある言語」に広げる。あわせて、利用者が承認した backlog の整理（Go linter 項目の P3 への統合、Arrow 2.x、Kotlin の判定の検証）を行う（設計書「backlog の変更」）。
 
-**Architecture:** 文面（rules / SKILL.md）の条件を変え、`references/kotlin-patterns.md` を足す。主張は `tools/catalog-verify/kotlin/` の Gradle 検証用プロジェクトで実行して確かめ、repo に残してバージョンを上げたときに再検証できるようにする（原則レビュー P07a を受けて利用者が選択、2026-12-03）。判断は ADR 0059、残りは backlog に置く。
+**Architecture:** 文面（rules / SKILL.md）の条件を変え、`references/kotlin-patterns.md` を足す。主張は `tools/catalog-verify/kotlin/` の Gradle 検証用プロジェクトで実行して確かめ、repo に残してバージョンを上げたときに再検証できるようにする（原則レビュー P07a を受けて利用者が選択、2026-12-03）。判断は ADR 0060、残りは backlog に置く。
 
 **Tech Stack:** Markdown、Python unittest（`tests/test_code_learning_contract.py`）、検証用に Kotlin 2.1.0 / JVM 21 / Gradle 8.9 / Ktor 2.3.12 / Kotest 5.9.1 / MockK 1.14.5
 
@@ -46,7 +46,7 @@
 
 ```python
     def test_catalog_and_generation_check_cover_languages_with_catalogs(self):
-        # カタログ参照と生成時の判定は重点学習の宣言に結び付けない（ADR 0059）
+        # カタログ参照と生成時の判定は重点学習の宣言に結び付けない（ADR 0060）
         router = ROUTER.read_text(encoding="utf-8")
         self.assertIn("重点学習中かどうかにかかわらず", router)
         self.assertNotIn("重点学習中の言語について", router)
@@ -181,10 +181,10 @@ Expected: どちらも PASS
 
 ---
 
-### Task 4: ADR 0059、Go カタログの一文、backlog
+### Task 4: ADR 0060、Go カタログの一文、backlog
 
 **Files:**
-- Create: `docs/adr/0059-pattern-catalog-for-any-language.md`
+- Create: `docs/adr/0060-pattern-catalog-for-any-language.md`
 - Modify: `docs/adr/README.md`（一覧に1行）
 - Modify: `skills/code-learning/references/go-patterns.md:16`
 - Modify: `tasks/backlog.md`
@@ -205,7 +205,7 @@ Expected: どちらも PASS
 
 「慣例寄りの書き方は基準3を満たさないので載せない。backlog の P3 で、`paths:` を付けた rule として扱う。」の趣旨にする。
 
-- [ ] **Step 4: ADR 0059 を書く**
+- [ ] **Step 4: ADR 0060 を書く**
 
 書式は `docs/adr/README.md` に従う。内容は設計書の「方式」の3つの表（採用・却下・保留とその理由）、Arrow・Koin・Exposed を外した理由、Read の record を言語ごとに数えること。ADR 0052 を部分的に変える関係（カタログ参照の条件、linter で扱うとした一文）を相互に書く。ADR 0052 本文は書き換えない。
 
