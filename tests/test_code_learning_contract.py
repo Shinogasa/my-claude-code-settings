@@ -279,6 +279,12 @@ class ReadFormContract(unittest.TestCase):
                         self.assertIn(field, item)
                     self.assertIn("https://", item)
 
+    def test_go_catalog_points_style_items_to_rules_not_linter(self):
+        # 慣例寄りの書き方は lint ではなく P3 の rule で扱う（ADR 0059）
+        text = GO_CATALOG.read_text(encoding="utf-8")
+        self.assertNotIn("linter の指摘で扱う", text)
+        self.assertIn("P3", text)
+
     def test_kotlin_catalog_pins_versions_and_excludes_out_of_scope_libraries(self):
         text = KOTLIN_CATALOG.read_text(encoding="utf-8")
         for marker in ("Kotlin 2.1.0", "Ktor 2.3.12"):
