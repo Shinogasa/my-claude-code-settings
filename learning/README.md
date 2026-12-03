@@ -69,11 +69,14 @@ storeを `active` にする。中断後は同じ `import --source` を再実行�
 保存前に `status` でbinding、marker、Git root、`store_id`、state、書込可否を確認する。
 能力IDを知らない場合は引数なしの `list`、既知の能力を調べる場合は `list --capability` を使う。
 0件と読取失敗は異なる結果であり、失敗を「記録なし」に読み替えない。
+設計Predictのdecision recordは `schema_version: 2` で、`axes` に固定3軸の値を持つ。
+`axes` は軸ごとの独立した成功と再挑戦待ちを返す。値と使い方は `skills/learning-mode/references/axes.md`（ADR 0058）。
 
 ```bash
 "$LEARNING_STORE" status
 "$LEARNING_STORE" list
 "$LEARNING_STORE" list --capability public-capability-id
+"$LEARNING_STORE" axes
 "$LEARNING_STORE" record --input /absolute/path/to/abstracted-record.json
 ```
 
