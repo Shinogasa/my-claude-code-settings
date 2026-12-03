@@ -89,7 +89,7 @@ READMEは番号を再利用しないとしている。また `docs/adr/README.md
 
 ### P3: 上流の更新を取り込み忘れていないかを検査する
 
-handoff skill は上流 `4ae2317` からフォークした。上流が変わっても、自動では入らない。
+handoff skill は上流 `4ae2317` からフォークした。上流が変わっても、その変更は自動では入らない。
 grilling のフォーク（ADR 0057）には、submodule を進めて上流が変わったらテストが落ちる検査がある
 （`tests/test_skill_manifest.py` の `test_upstream_unchanged_since_fork`）。handoff には無い。
 
