@@ -140,3 +140,23 @@ test('▶ 行の AI 名がフェンスと食い違っても、書かれたとお
   expect(await ui.find({ type: 'Text', text: /^▶ Muse ／ 今すぐ$/ })).toBeDefined()
   await ui.unmount()
 })
+
+test('外側のコードブロック（~~~~）の中にある書き方の例は書き換えない', async ($, on) => {
+  engine(on)
+  const text = '例:\n~~~~text\n▶ Claude.ai ／ 今すぐ\n```paste-claudeai\nX\n```\n~~~~'
+  const ui = await $.ui.mount(message(text))
+
+  expect((await ui.find({ type: 'Text', text: /^engine:/ }))?.text).toBe(`engine:${text}`)
+  await ui.unmount()
+})
+
+test('外側のコードブロック（````）の中は書き換えず、閉じた後のブロックは移す', async ($, on) => {
+  engine(on)
+  const example = '````md\n▶ Muse ／ 例\n```paste-muse\nE\n```\n````'
+  const ui = await $.ui.mount(message(`${example}\n▶ Muse ／ 今すぐ\n\`\`\`paste-muse\nX\n\`\`\``))
+
+  expect((await ui.find({ type: 'Text', text: /^engine:/ }))?.text).toBe(
+    `engine:${example}\n\`\`\`paste-muse\n${MARK}▶ Muse ／ 今すぐ\nX\n\`\`\``,
+  )
+  await ui.unmount()
+})
