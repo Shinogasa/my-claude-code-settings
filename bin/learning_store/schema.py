@@ -71,7 +71,7 @@ def _validate_axes(value: object) -> Dict[str, str]:
         raise StoreError("INVALID_RECORD", f"axesのキーは{', '.join(AXES)}の3つちょうどです")
     for axis in AXES:
         allowed = AXIS_VALUES - ({"not_applicable"} if axis in AXES_WITHOUT_NOT_APPLICABLE else set())
-        if value[axis] not in allowed:
+        if not isinstance(value[axis], str) or value[axis] not in allowed:
             raise StoreError("INVALID_RECORD", f"axes.{axis}の値が不正です（{', '.join(sorted(allowed))}）")
     return {axis: value[axis] for axis in AXES}
 
@@ -80,7 +80,7 @@ def validate_input(value: dict) -> Record:
     if not isinstance(value, dict):
         raise StoreError("INVALID_RECORD", "能力記録のキー集合が不正です")
     version = value.get("schema_version")
-    if isinstance(version, bool) or version not in FRONTMATTER_KEYS_BY_VERSION:
+    if not isinstance(version, int) or isinstance(version, bool) or version not in FRONTMATTER_KEYS_BY_VERSION:
         raise StoreError("INVALID_RECORD", "未知のrecord schema versionです")
     if set(value) != set(FRONTMATTER_KEYS_BY_VERSION[version]) | {"body"}:
         raise StoreError("INVALID_RECORD", "能力記録のキー集合が不正です")

@@ -648,9 +648,6 @@ def save_record(store: Store, value: Dict[str, object], resolve_conflict: bool =
         payload = serialize_operation(normalized)
     else:
         normalized = validate_input(value)
-        if normalized["kind"] == "decision" and normalized["schema_version"] != 2:
-            # 版1（軸なし）は読み込みだけ受け付ける。新規は軸を書かせる
-            raise StoreError("INVALID_RECORD", "decision recordはschema_version 2でaxesを持つ必要があります")
         payload = serialize_record(normalized)
     _reject_future(str(normalized["observed_at"]))
     payload_limit = MAX_JSON_BYTES if normalized["kind"] == "operation" else MAX_RECORD_BYTES
@@ -676,6 +673,9 @@ def save_record(store: Store, value: Dict[str, object], resolve_conflict: bool =
         if existing is not None:
             existing["event_id"] = normalized["event_id"]
             return existing
+        if normalized["kind"] == "decision" and normalized["schema_version"] != 2:
+            # 版1（軸なし）は読み込みと、保存済みと同じ内容の再送だけ受け付ける。新規は軸を書かせる
+            raise StoreError("INVALID_RECORD", "decision recordはschema_version 2でaxesを持つ必要があります")
 
         if normalized["kind"] != "operation":
             event_id = str(normalized["event_id"])
