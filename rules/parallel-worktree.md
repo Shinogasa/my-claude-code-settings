@@ -91,6 +91,8 @@ worktreeは**ファイルシステムを分けるだけで、実行環境は分�
 - `CLAUDE.md`、`rules/`、`hooks/`、`agents/`、`commands/`、`output-styles/`、`bin/`、`statusline.js`、`skills/<各skill>`
 - `codex/` のうちリンクするもの（`RTK.md`、`MODEL_ROUTING.md`、`hooks.json`、`agents/`）
 - サブモジュール `claude-code-best-practice`、`codex-cli-best-practice`
+- `mods/` と `.claude-plugin/`。リンクではなく、手元のフォルダのマーケットプレイスとして本体のフォルダそのものが読まれる（ADR 0059）。
+  worktree で直したときは、`claude --plugin-dir <worktree>/mods/<mod名>` で読み込めばマージ前に確かめられる
 
 `settings.json.template`、`env.json.template`、`setup.sh` 自体は、`setup.sh` を実行して初めて効く。
 編集はworktreeでよい。マージ後に本体で `setup.sh` を実行する。

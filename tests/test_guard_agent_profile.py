@@ -74,6 +74,13 @@ class AgentProfileGuardTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertAllowed(command, self.claude_personal())
 
+    def test_allows_mod_checks_that_run_without_session_or_network(self):
+        # plugin test はセッション・サインイン・ネットワーク無しで動き、model 呼び出しはスタブになる。
+        # plugin validate はコードを走らせずに静的に検査する（mods の公式ドキュメント create / test）
+        for command in ("claude plugin validate mods/paste-blocks", "claude plugin test mods/paste-blocks"):
+            with self.subTest(command=command):
+                self.assertAllowed(command, self.claude_personal())
+
     def test_allows_profile_aware_launchers(self):
         for command in ("claude-headless -p hi", "ccp -p hi", "cxp exec hi",
                         "CLAUDE_PROFILE=default claude-headless -p hi", "echo 'claude -p x'"):
