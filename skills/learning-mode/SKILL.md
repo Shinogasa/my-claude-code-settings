@@ -144,6 +144,11 @@ description: Use when a design, root-cause, review, or implementation-strategy d
 **「Other」が選ばれたとき**は、こちらが用意した選択肢の幅が狭かったと受け止める。
 ★ Delta では「その結論を候補に入れられなかった理由」に触れる。
 
+### 追加の問い
+
+理由にトレードオフか失敗モードが欠けていたら（`missing`）、★ Deltaの前に、欠けた軸を名指しして一つだけ問う。
+条件・値の決め方・記録への残し方は `references/axes.md` を読んで従う。
+
 ## ★ Delta
 
 ```
@@ -169,12 +174,8 @@ description: Use when a design, root-cause, review, or implementation-strategy d
 
 ### 過去の判断原則を接続する（該当があれば）
 
-★ Delta を書く時点で、`learning/entries/` に**同型の判断原則**が既にあれば接続する。
-
-```bash
-grep -l '^axis: "失敗モード"$' learning/entries/*.md   # 同じ軸が欠けた回
-grep -rl '<判断の型を表す語>' learning/entries/         # 同種の判断
-```
+★ Delta を書く時点で、学習storeに**同型の判断原則**が既にあれば接続する。
+同じ軸が欠けた回は `learning-store.py axes` の `missing`、同種の判断は `list --capability` で引く（`references/axes.md`）。
 
 - **接続は必ず ★ Delta の中で行う。予測を取る前に出してはいけない**（答えを渡すことになる）
 - 過去エントリを**そのまま再出題しない**。当時の文脈はもう再現できない。
@@ -209,8 +210,8 @@ grep -rl '<判断の型を表す語>' learning/entries/         # 同種の判�
 
 **全軸が埋まっていた場合**: 無指摘で終えない。**その判断基準が通用しなくなる条件**を1つ示す。
 基準には必ず適用範囲があるので、範囲の外側を1つ挙げれば必ず何か言える。
-記録では `axis: "全軸充足"` とし、本文に `### 基準が破れる条件` の見出しを置く
-（見出しが無い `全軸充足` は記載漏れとして扱う。→ `learning/README.md`）。
+記録では3軸とも `met` とし、本文に `### 基準が破れる条件` の見出しを置く
+（見出しが無い全軸充足は記載漏れとして扱う）。
 
 **禁止**
 - 「その通り」「正解」「良い観点ですね」だけで終えること
@@ -226,8 +227,8 @@ grep -rl '<判断の型を表す語>' learning/entries/         # 同種の判�
 ## 記録
 
 ★ Deltaを返し、ユーザーが実際に示した判断と理由がある場合だけ、専用学習storeへ
-`kind: "decision"` の新形式recordを保存する。結論が当たったかどうかだけを能力の証拠にしない。
-固定3軸、支援、開始契機、検証、未確認事項を本文に残す。旧 `learning/entries/` は読み取り専用の履歴である。
+`kind: "decision"`、`schema_version: 2` のrecordを保存し、`axes` に3軸の値を入れる（`references/axes.md`）。
+結論が当たったかどうかだけを能力の証拠にしない。支援、開始契機、検証、未確認事項を本文に残す。旧 `learning/entries/` は読み取り専用の履歴である。
 schemaと移管の境界は `learning/README.md` を参照する。
 
 ### 抽象化ルール（セキュリティ要件）

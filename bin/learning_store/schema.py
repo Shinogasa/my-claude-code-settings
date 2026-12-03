@@ -16,7 +16,13 @@ FRONTMATTER_KEYS = (
     "capability_id", "scope", "initial_result", "retry_result",
     "transfer_result", "supersedes",
 )
-INPUT_KEYS = set(FRONTMATTER_KEYS) | {"body"}
+# 版2はdecision recordだけが使い、設計Predictの固定3軸の結果を持つ（ADR 0058）
+FRONTMATTER_KEYS_V2 = FRONTMATTER_KEYS[:11] + ("axes", "supersedes")
+FRONTMATTER_KEYS_BY_VERSION = {1: FRONTMATTER_KEYS, 2: FRONTMATTER_KEYS_V2}
+AXES = ("tradeoff", "failure_mode", "assumption_check")
+AXIS_VALUES = {"met", "partial", "missing", "not_applicable"}
+# 前提の検証は、どの判断にも当てはまるので「該当なし」を許さない
+AXES_WITHOUT_NOT_APPLICABLE = {"assumption_check"}
 RESULTS = {"pass", "partial", "fail", "unverified"}
 LATER_RESULTS = RESULTS | {"not_attempted"}
 MODES = {
@@ -60,12 +66,29 @@ def _observed_at(value: object, code: str = "INVALID_RECORD") -> str:
     return parsed.astimezone(timezone.utc).isoformat()
 
 
+def _validate_axes(value: object) -> Dict[str, str]:
+    if not isinstance(value, dict) or set(value) != set(AXES):
+        raise StoreError("INVALID_RECORD", f"axesのキーは{', '.join(AXES)}の3つちょうどです")
+    for axis in AXES:
+        allowed = AXIS_VALUES - ({"not_applicable"} if axis in AXES_WITHOUT_NOT_APPLICABLE else set())
+        if not isinstance(value[axis], str) or value[axis] not in allowed:
+            raise StoreError("INVALID_RECORD", f"axes.{axis}の値が不正です（{', '.join(sorted(allowed))}）")
+    return {axis: value[axis] for axis in AXES}
+
+
 def validate_input(value: dict) -> Record:
-    if not isinstance(value, dict) or set(value) != INPUT_KEYS:
+    if not isinstance(value, dict):
         raise StoreError("INVALID_RECORD", "能力記録のキー集合が不正です")
-    if value["schema_version"] != 1:
+    version = value.get("schema_version")
+    if not isinstance(version, int) or isinstance(version, bool) or version not in FRONTMATTER_KEYS_BY_VERSION:
         raise StoreError("INVALID_RECORD", "未知のrecord schema versionです")
+    if set(value) != set(FRONTMATTER_KEYS_BY_VERSION[version]) | {"body"}:
+        raise StoreError("INVALID_RECORD", "能力記録のキー集合が不正です")
+    if version == 2 and value.get("kind") != "decision":
+        raise StoreError("INVALID_RECORD", "schema_version 2はdecision recordだけが使えます")
     result = dict(value)
+    if version == 2:
+        result["axes"] = _validate_axes(value["axes"])
     result["id"] = _uuid(value["id"], "id")
     result["event_id"] = _uuid(value["event_id"], "event_id")
     result["observed_at"] = _observed_at(value["observed_at"])
@@ -127,7 +150,7 @@ def serialize_record(value: Record) -> bytes:
     lines = ["---"]
     lines.extend(
         f"{key}: {json.dumps(value[key], ensure_ascii=False)}"
-        for key in FRONTMATTER_KEYS
+        for key in FRONTMATTER_KEYS_BY_VERSION[value["schema_version"]]
     )
     lines.extend(["---", "", str(value["body"]), ""])
     return "\n".join(lines).encode("utf-8")
