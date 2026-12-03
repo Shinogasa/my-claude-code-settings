@@ -18,15 +18,16 @@ const codeBlock = (language: string, source: string, isClosed = true) => ({
   props: { language, source, isClosed },
 })
 
-const message = (text: string) => ({
+const message = (text: string, surface: 'terminal' | 'desktop' = 'terminal') => ({
   ...BASE,
+  surface,
   component: 'AssistantMessage',
   props: { text, isFirstOfReply: true },
 })
 
-test('印付きの1行目を、貼る先と並べて見出しにする', async ($, on) => {
+test('印付きの1行目（移した ▶ 行）を見出しにする', async ($, on) => {
   engine(on)
-  const ui = await $.ui.mount(codeBlock('paste-claudeai', `${MARK}木曜 14:20 より前\n本文`))
+  const ui = await $.ui.mount(codeBlock('paste-claudeai', `${MARK}▶ Claude.ai ／ 木曜 14:20 より前\n本文`))
 
   expect(await ui.find({ type: 'Text', text: /^▶ Claude\.ai ／ 木曜 14:20 より前$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^本文$/ })).toBeDefined()
@@ -71,7 +72,7 @@ test('フェンス直前の ▶ 行を、印付きでフェンスの1行目へ�
   const ui = await $.ui.mount(message('前置き\n▶ Claude.ai ／ 今すぐ\n```paste-claudeai\nX\n```'))
 
   const drawn = await ui.find({ type: 'Text', text: /^engine:/ })
-  expect(drawn?.text).toBe(`engine:前置き\n\`\`\`paste-claudeai\n${MARK}今すぐ\nX\n\`\`\``)
+  expect(drawn?.text).toBe(`engine:前置き\n\`\`\`paste-claudeai\n${MARK}▶ Claude.ai ／ 今すぐ\nX\n\`\`\``)
   await ui.unmount()
 })
 
@@ -83,8 +84,7 @@ test('ブロックが3つあれば、3つとも移す', async ($, on) => {
   const ui = await $.ui.mount(message(text))
 
   const drawn = (await ui.find({ type: 'Text', text: /^engine:/ }))?.text ?? ''
-  expect(drawn.split(MARK).length - 1).toBe(3)
-  expect(drawn.includes('▶ Muse')).toBe(false)
+  expect(drawn.split(`\`\`\`paste-muse\n${MARK}▶ Muse ／ `).length - 1).toBe(3)
   await ui.unmount()
 })
 
@@ -93,7 +93,7 @@ test('▶ 行とフェンスの間の空行1つは許す', async ($, on) => {
   const ui = await $.ui.mount(message('▶ Muse ／ 今すぐ\n\n```paste-muse\nX\n```'))
 
   const drawn = await ui.find({ type: 'Text', text: /^engine:/ })
-  expect(drawn?.text).toBe(`engine:\`\`\`paste-muse\n${MARK}今すぐ\nX\n\`\`\``)
+  expect(drawn?.text).toBe(`engine:\`\`\`paste-muse\n${MARK}▶ Muse ／ 今すぐ\nX\n\`\`\``)
   await ui.unmount()
 })
 
@@ -112,5 +112,31 @@ test('paste- を含まない返答は変えない', async ($, on) => {
   const ui = await $.ui.mount(message(text))
 
   expect((await ui.find({ type: 'Text', text: /^engine:/ }))?.text).toBe(`engine:${text}`)
+  await ui.unmount()
+})
+
+test('ターミナル以外では返答を書き換えない（CodeBlock はターミナル専用）', async ($, on) => {
+  engine(on)
+  const text = '▶ Muse ／ 今すぐ\n```paste-muse\nX\n```'
+  const ui = await $.ui.mount(message(text, 'desktop'))
+
+  expect((await ui.find({ type: 'Text', text: /^engine:/ }))?.text).toBe(`engine:${text}`)
+  await ui.unmount()
+})
+
+test('対応していない paste-* の言語名では移さない', async ($, on) => {
+  engine(on)
+  const text = '▶ Gemini ／ 今すぐ\n```paste-gemini\nX\n```'
+  const ui = await $.ui.mount(message(text))
+
+  expect((await ui.find({ type: 'Text', text: /^engine:/ }))?.text).toBe(`engine:${text}`)
+  await ui.unmount()
+})
+
+test('▶ 行の AI 名がフェンスと食い違っても、書かれたとおりに見出しへ出す', async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount(codeBlock('paste-claudeai', `${MARK}▶ Muse ／ 今すぐ\n本文`))
+
+  expect(await ui.find({ type: 'Text', text: /^▶ Muse ／ 今すぐ$/ })).toBeDefined()
   await ui.unmount()
 })
