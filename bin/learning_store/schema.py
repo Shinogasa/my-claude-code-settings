@@ -21,7 +21,8 @@ FRONTMATTER_KEYS = (
 FRONTMATTER_KEYS_V2 = FRONTMATTER_KEYS[:11] + ("axes", "supersedes")
 FRONTMATTER_KEYS_CODE_V2 = FRONTMATTER_KEYS[:11] + ("language", "hints", "supersedes")
 FRONTMATTER_KEYS_BY_VERSION = {1: FRONTMATTER_KEYS, 2: FRONTMATTER_KEYS_V2}
-LANGUAGES = {"go", "kotlin", "swift", "other"}
+LANGUAGE_ORDER = ("go", "kotlin", "swift", "other")
+LANGUAGES = set(LANGUAGE_ORDER)
 CODE_MODES = ("investigate", "review", "modify", "write", "read")
 
 
