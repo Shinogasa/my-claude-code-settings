@@ -13,23 +13,28 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 
 // CancellationException を飲み込む catch
 class CancellationSwallowTest : FunSpec({
-    // 5回の繰り返しのうち、何回分の本体が実行されたかを数える
-    fun runAndCancel(body: suspend () -> Unit): Int = runBlocking {
+    // 5回の繰り返しのうち、何回分の本体が実行されたかを数える。
+    // 仮想時間（runTest）で 150ms 進めてからキャンセルするので、実行環境の負荷に左右されない
+    fun runAndCancel(body: suspend () -> Unit): Int {
         var done = 0
-        val job = launch {
-            repeat(5) {
-                body()
-                done++
+        runTest {
+            val job = launch {
+                repeat(5) {
+                    body()
+                    done++
+                }
             }
+            advanceTimeBy(150)
+            job.cancel()
+            job.join()
         }
-        delay(150)
-        job.cancel()
-        job.join()
-        done
+        return done
     }
 
     test("catch (e: Exception) で包むと、キャンセル後も残りの繰り返しが走り切る") {

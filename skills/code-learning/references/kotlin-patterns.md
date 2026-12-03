@@ -49,7 +49,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 - 検出: `data class`、`.copy(`、本体（`{ }` の中）で宣言した `var` / `val`
 - 予測できる変更の例: 本体のプロパティだけが違う2つを `==` で比べる。`copy` した側の可変のリストに要素を足す
-- 採点の観点: 生成される `equals` / `hashCode` / `toString` が使うのは主コンストラクタのプロパティだけ。`copy` は浅いコピーで、可変のコレクションは元と共有される
+- 採点の観点: 生成される `equals` / `hashCode` / `toString` が使うのは主コンストラクタのプロパティだけ。`copy` は浅いコピーで、主コンストラクタの可変のコレクションは元と同じ参照を共有する（本体で宣言したプロパティは `copy` に引き継がれず、初期化子で作り直される）
 - 検証: `tools/catalog-verify/kotlin/src/test/kotlin/language/LanguageTest.kt`（DataClassTest）
 - 出典: https://kotlinlang.org/docs/data-classes.html （Properties declared in the class body、Copying）
 - 確認: 原文（主コンストラクタのプロパティだけを使う、`copy()` は浅いコピー）。実行
@@ -67,7 +67,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 - 検出: `sealed class` / `sealed interface` を対象にした `when`、その `else` 分岐
 - 予測できる変更の例: サブクラスを1つ足す。`else` を消す、または足す
-- 採点の観点: `else` の無い `when` 式はコンパイラが網羅性を確かめるので、サブクラスを足すと分岐の書き漏れがコンパイルエラーになる。`else` があると、新しいサブクラスはコンパイルエラーにならずに既定の分岐へ入る
+- 採点の観点: `else` の無い `when` 式はコンパイラが網羅性を確かめるので、既存の分岐（`is` で受ける親の型など）で覆われないサブクラスを足すと、分岐の書き漏れがコンパイルエラーになる。`else` があると、新しいサブクラスはコンパイルエラーにならずに既定の分岐へ入る
 - 検証: コンパイルが通るかどうか。`tools/catalog-verify/kotlin/src/test/kotlin/language/LanguageTest.kt`（SealedWhenTest）
 - 出典: https://kotlinlang.org/docs/sealed-classes.html （Use sealed classes with when expression）
 - 確認: 原文（コンパイラが網羅性を確かめる）。実行（`else` が新しいサブクラスを既定の分岐で処理すること）。サブクラスを足したときのコンパイルエラーは原文に明記が無く、実行もしていない
@@ -134,7 +134,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 - 検出: `Json { ignoreUnknownKeys = ...; coerceInputValues = ... }`、外部 API のレスポンスを受けるクラス
 - 予測できる変更の例: 入力に知らないキーを足す。null にできないプロパティへ `null` を渡す。設定を切り替える
-- 採点の観点: 未知のキーは既定でエラーになる。null にできないプロパティに `null` が来ると、既定値があってもエラーになり、`coerceInputValues` で既定値に置き換えられる
+- 採点の観点: 未知のキーは既定でエラーになる。null にできないプロパティに `null` が来ると、既定値があってもエラーになる。`coerceInputValues` で既定値に置き換えられるのは既定値があるときだけで、既定値が無ければ欠けたものとして扱われ、デコードは失敗する
 - 検証: `tools/catalog-verify/kotlin/src/test/kotlin/serialization/SerializationTest.kt`（SerializationJsonConfigTest）
 - 出典: https://kotlinlang.org/docs/serialization-json-configuration.html 、https://kotlinlang.org/docs/serialization-customization-options.html
 - 確認: 原文（未知のキーは既定でデコードのエラー、`coerceInputValues` は不正な値を欠けたものとして扱う、null にできないプロパティへの null は例外）。実行

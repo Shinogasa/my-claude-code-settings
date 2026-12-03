@@ -39,6 +39,11 @@ class SerializationJsonConfigTest : FunSpec({
     test("null でない型に null が来ると、既定値があってもエラーになる") {
         shouldThrow<SerializationException> { Json.decodeFromString<Profile>("""{"name":"a","plan":null}""") }
     }
+    test("coerceInputValues = true でも、既定値の無いプロパティへの null はデコードに失敗する") {
+        shouldThrow<SerializationException> {
+            Json { coerceInputValues = true }.decodeFromString<Profile>("""{"name":null}""")
+        }
+    }
     test("coerceInputValues = true なら既定値に置き換わる") {
         Json { coerceInputValues = true }.decodeFromString<Profile>("""{"name":"a","plan":null}""") shouldBe Profile("a")
     }

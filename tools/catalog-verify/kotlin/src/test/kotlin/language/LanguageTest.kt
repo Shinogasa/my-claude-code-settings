@@ -36,6 +36,10 @@ class DataClassTest : FunSpec({
         original.items shouldBe listOf("x", "y")
         copied.items shouldBeSameInstanceAs original.items
     }
+    test("本体で宣言したプロパティは copy に引き継がれず、初期化子の値になる") {
+        val original = Order(1, mutableListOf()).apply { note = "keep" }
+        original.copy().note shouldBe ""
+    }
 })
 
 // value class
