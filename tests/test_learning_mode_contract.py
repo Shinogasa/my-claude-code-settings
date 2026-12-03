@@ -304,5 +304,40 @@ class TestSharedSkillPortability(unittest.TestCase):
                     self.assertIsNone(re.search(pattern, text))
 
 
+
+class TestAxesContract(unittest.TestCase):
+    """設計Predictを固定3軸で数え、欠落時だけ追加で問う契約を固定する（ADR 0058）。"""
+
+    AXES_REFERENCE = ROOT / "skills" / "learning-mode" / "references" / "axes.md"
+
+    def test_axes_reference_defines_values_followup_and_cli(self):
+        self.assertTrue(self.AXES_REFERENCE.is_file(), f"補助資料が見つからない: {self.AXES_REFERENCE}")
+        text = self.AXES_REFERENCE.read_text(encoding="utf-8")
+        for marker in (
+            "met", "partial", "missing", "not_applicable", "事実の主張",
+            "追加の問い", "支援と再試行", "learning-store.py axes", "schema_version: 2",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, text)
+
+    def test_skill_routes_followup_between_reason_and_delta(self):
+        skill = SKILL.read_text(encoding="utf-8")
+        self.assertIn("references/axes.md", skill)
+        positions = [skill.index(h) for h in ("## 理由フェーズ", "### 追加の問い", "## ★ Delta")]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_rule_counts_predict_by_fixed_axes(self):
+        self.assertIn("固定3軸で数える", RULE)
+
+    def test_shared_axes_documents_have_no_machine_paths(self):
+        for path in (SKILL, self.AXES_REFERENCE):
+            if not path.is_file():
+                continue
+            text = path.read_text(encoding="utf-8")
+            for forbidden in ("/Users/", "~/garage"):
+                with self.subTest(path=path.name, forbidden=forbidden):
+                    self.assertNotIn(forbidden, text)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
