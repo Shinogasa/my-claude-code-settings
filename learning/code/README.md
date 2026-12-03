@@ -23,7 +23,7 @@ Investigate、Review、Modify、Write、Readから選ぶ。Explainだけなら�
 
 | キー | 内容 |
 |---|---|
-| `schema_version` | `1` |
+| `schema_version` | `2`（新規保存は版2だけ。版1は読み込みと同じ内容の再送だけ受け付ける） |
 | `id` | record固有のUUID。省略する（下記） |
 | `event_id` | 初回・再試行・訂正で共有するUUID。イベントの最初の保存では省略する（下記） |
 | `observed_at` | timezone付きISO 8601。省略する（下記） |
@@ -34,6 +34,8 @@ Investigate、Review、Modify、Write、Readから選ぶ。Explainだけなら�
 | `initial_result` | `pass` / `partial` / `fail` / `unverified` |
 | `retry_result` | 上記4値または `not_attempted` |
 | `transfer_result` | 上記4値または `not_attempted` |
+| `language` | `go` / `kotlin` / `swift` / `other` または `null`（言語ではない対象） |
+| `hints` | 0以上の整数。event全体（初回・再試行・転移）のヒント数の合計 |
 | `supersedes` | 同じeventの旧record ID配列。初版は空配列 |
 | `body` | 下記見出しを持つ非空本文 |
 

@@ -71,12 +71,15 @@ storeを `active` にする。中断後は同じ `import --source` を再実行�
 0件と読取失敗は異なる結果であり、失敗を「記録なし」に読み替えない。
 設計Predictのdecision recordは `schema_version: 2` で、`axes` に固定3軸の値を持つ。
 `axes` は軸ごとの独立した成功と再挑戦待ちを返す。値と使い方は `skills/learning-mode/references/axes.md`（ADR 0058）。
+コード学習のcode recordは `schema_version: 2` で、`language` と `hints` を持つ。
+`forms` は言語×形式ごとの独立した成功と直近のヒント数を返す。数え方と使い方は `skills/code-learning/references/forms.md`（ADR 0060）。
 
 ```bash
 "$LEARNING_STORE" status
 "$LEARNING_STORE" list
 "$LEARNING_STORE" list --capability public-capability-id
 "$LEARNING_STORE" axes
+"$LEARNING_STORE" forms
 "$LEARNING_STORE" record --input /absolute/path/to/abstracted-record.json
 ```
 
