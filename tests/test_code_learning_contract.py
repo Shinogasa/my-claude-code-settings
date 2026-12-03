@@ -285,5 +285,48 @@ class ReadFormContract(unittest.TestCase):
         self.assertIn("予測と実行結果の照合", record)
 
 
+class TestFormsContract(unittest.TestCase):
+    """コード学習を言語×形式で数え、ヒント数で伸びを見る契約を固定する（ADR 0060）。"""
+
+    FORMS_REFERENCE = ROOT / "skills" / "code-learning" / "references" / "forms.md"
+
+    def test_forms_reference_defines_success_hints_trace_and_cli(self):
+        self.assertTrue(self.FORMS_REFERENCE.is_file(), f"補助資料が見つからない: {self.FORMS_REFERENCE}")
+        text = self.FORMS_REFERENCE.read_text(encoding="utf-8")
+        for marker in (
+            "独立した成功", "前提知識", "トレース", "申し出", "数えなかった支援",
+            "learning-store.py forms", "schema_version: 2", "language", "hints",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, text)
+
+    def test_skill_points_to_forms_reference(self):
+        self.assertIn("references/forms.md", SKILL.read_text(encoding="utf-8"))
+
+    def test_rule_counts_code_learning_by_language_and_form(self):
+        common = (ROOT / "rules" / "learning-mode.md").read_text(encoding="utf-8")
+        self.assertIn("言語×形式で数える", common)
+
+    def test_profile_criterion_counts_forms_including_read(self):
+        profile = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+        self.assertIn("Read を含めた3つ以上の形式で独立した成功", profile)
+        self.assertNotIn("Review・Investigate で独立した成功が記録された能力が3つ以上", profile)
+
+    def test_record_schema_lists_language_and_hints(self):
+        rows = RECORD_SCHEMA.read_text(encoding="utf-8").splitlines()
+        for key in ("`language`", "`hints`"):
+            with self.subTest(key=key):
+                self.assertTrue(any(row.startswith(f"| {key} |") for row in rows))
+
+    def test_shared_forms_documents_have_no_machine_paths(self):
+        for path in (SKILL, self.FORMS_REFERENCE):
+            if not path.is_file():
+                continue
+            text = path.read_text(encoding="utf-8")
+            for forbidden in ("/Users/", "~/garage"):
+                with self.subTest(path=path.name, forbidden=forbidden):
+                    self.assertNotIn(forbidden, text)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
