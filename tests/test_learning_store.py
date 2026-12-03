@@ -23,7 +23,9 @@ FRONTMATTER_KEYS = (
 )
 
 
-class LearningStoreCliTests(unittest.TestCase):
+class StoreFixture(unittest.TestCase):
+    """一時HOMEと実Gitのstoreを用意するヘルパー。テストは持たない。"""
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.base = Path(self.temporary.name).resolve()
@@ -168,6 +170,9 @@ class LearningStoreCliTests(unittest.TestCase):
 
     def file_hash(self, path):
         return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+class LearningStoreCliTests(StoreFixture):
 
     def test_init_creates_prepared_git_store_and_binding(self):
         repo = self.init_store()
@@ -1056,6 +1061,137 @@ class LearningStoreCliTests(unittest.TestCase):
 
         self.assertEqual(self.error_code(changed), "IMPORT_CONFLICT")
         self.assertEqual(len(tuple((self.store / "imports").glob("*.json"))), 1)
+
+
+class DecisionAxesTests(StoreFixture):
+    """設計Predictの固定3軸（schema版2）と、軸ごとの集計を検証する。"""
+
+    AXES_V2_KEYS = FRONTMATTER_KEYS[:11] + ("axes", "supersedes")
+
+    def decision_payload(self, *, axes=None, schema_version=2, event_id=None,
+                         supersedes=(), body="## 判断点\nどちらを採るか",
+                         observed_at="2026-09-23T00:00:00+00:00"):
+        value = self.record_payload(event_id=event_id or str(uuid.uuid4()), supersedes=supersedes, body=body)
+        value.update(
+            schema_version=schema_version, kind="decision", mode="predict",
+            capability_id="decision.sample", scope="二つの案から選ぶ",
+            initial_result="partial", observed_at=observed_at,
+        )
+        if schema_version == 2:
+            value["axes"] = axes or {
+                "tradeoff": "missing", "failure_mode": "missing", "assumption_check": "met",
+            }
+        return value
+
+    def write_decision_fixture(self, value):
+        keys = self.AXES_V2_KEYS if value["schema_version"] == 2 else FRONTMATTER_KEYS
+        target = (self.store / "records" / "decision" / value["observed_at"][:4]
+                  / f"{value['observed_at'][:10]}-{value['id']}.md")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        lines = ["---"]
+        lines.extend(f"{key}: {json.dumps(value[key], ensure_ascii=False)}" for key in keys)
+        lines.extend(["---", "", value["body"], ""])
+        target.write_text("\n".join(lines), encoding="utf-8")
+        return target
+
+    def axes_output(self):
+        result = self.cli("axes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output = json.loads(result.stdout)
+        return output, {item["axis"]: item for item in output["axes"]}
+
+    def test_decision_v2_round_trips_axes(self):
+        self.make_active_store()
+        value = self.decision_payload(axes={
+            "tradeoff": "not_applicable", "failure_mode": "partial", "assumption_check": "missing",
+        })
+        saved = self.cli_with_json(value)
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+        listed = json.loads(self.cli("list", "--capability", "decision.sample").stdout)["records"]
+        self.assertEqual(listed[0]["axes"], value["axes"])
+        text = (self.store / json.loads(saved.stdout)["path"]).read_text(encoding="utf-8")
+        self.assertIn('axes: {"tradeoff": "not_applicable", "failure_mode": "partial", '
+                      '"assumption_check": "missing"}', text)
+
+    def test_new_decision_requires_schema_v2(self):
+        self.make_active_store()
+        result = self.cli_with_json(self.decision_payload(schema_version=1))
+        self.assertEqual(self.error_code(result), "INVALID_RECORD")
+
+    def test_v1_decision_fixture_is_still_readable(self):
+        self.make_active_store()
+        self.write_decision_fixture(self.decision_payload(schema_version=1))
+        result = self.cli("list")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["count"], 1)
+
+    def test_axes_reject_invalid_values(self):
+        self.make_active_store()
+        base = {"tradeoff": "met", "failure_mode": "met", "assumption_check": "met"}
+        cases = {
+            "assumption_not_applicable": {**base, "assumption_check": "not_applicable"},
+            "missing_key": {"tradeoff": "met", "failure_mode": "met"},
+            "unknown_key": {**base, "observability": "met"},
+            "unknown_value": {**base, "tradeoff": "判定保留"},
+        }
+        for name, axes in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(self.error_code(self.cli_with_json(self.decision_payload(axes=axes))),
+                                 "INVALID_RECORD")
+        code_v2 = self.record_payload()
+        code_v2.update(schema_version=2, axes=base)
+        self.assertEqual(self.error_code(self.cli_with_json(code_v2)), "INVALID_RECORD")
+
+    def test_axes_counts_independent_success_per_axis(self):
+        self.make_active_store()
+        for failure in ("met", "missing", "met"):
+            self.write_decision_fixture(self.decision_payload(axes={
+                "tradeoff": "missing", "failure_mode": failure, "assumption_check": "partial",
+            }))
+        _output, axes = self.axes_output()
+        self.assertTrue(axes["failure_mode"]["independent_success"])
+        self.assertFalse(axes["failure_mode"]["waiting"])
+        self.assertEqual(axes["failure_mode"]["met_count"], 2)
+        self.assertTrue(axes["tradeoff"]["waiting"])
+        self.assertEqual(len(axes["tradeoff"]["missing"]), 3)
+
+    def test_axes_counts_only_effective_heads_and_unassessed_v1(self):
+        self.make_active_store()
+        old = self.decision_payload(schema_version=1)
+        self.write_decision_fixture(old)
+        self.write_decision_fixture(self.decision_payload(
+            event_id=old["event_id"], supersedes=[old["id"]],
+            observed_at="2026-12-01T00:00:00+00:00",
+            axes={"tradeoff": "met", "failure_mode": "not_applicable", "assumption_check": "met"},
+        ))
+        self.write_decision_fixture(self.decision_payload(schema_version=1))
+        output, axes = self.axes_output()
+        self.assertEqual(output["unassessed"], 1)
+        self.assertEqual(axes["tradeoff"]["met_count"], 1)
+        self.assertEqual(axes["failure_mode"]["not_applicable_count"], 1)
+        self.assertEqual(len(axes["assumption_check"]["recent"]), 1)
+        self.assertEqual(axes["tradeoff"]["recent"][0]["date"], "2026-09-23")
+
+    def test_axes_extracts_next_question_or_null(self):
+        self.make_active_store()
+        self.write_decision_fixture(self.decision_payload(
+            body="## 判断点\nA\n\n## 次に同種の判断で確認する問い\n\n誰が気づくか。\n",
+            observed_at="2026-09-24T00:00:00+00:00",
+        ))
+        self.write_decision_fixture(self.decision_payload(body="## 判断点\n見出しなし"))
+        _output, axes = self.axes_output()
+        questions = [item["next_question"] for item in axes["tradeoff"]["missing"]]
+        self.assertEqual(questions, ["誰が気づくか。", None])
+
+    def test_axes_on_empty_store(self):
+        self.make_active_store()
+        output, axes = self.axes_output()
+        self.assertEqual([item["axis"] for item in output["axes"]],
+                         ["tradeoff", "failure_mode", "assumption_check"])
+        self.assertEqual(output["unassessed"], 0)
+        for item in axes.values():
+            self.assertTrue(item["waiting"])
+            self.assertEqual(item["met_count"], 0)
 
 
 if __name__ == "__main__":
