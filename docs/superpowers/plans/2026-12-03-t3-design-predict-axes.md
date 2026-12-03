@@ -9,7 +9,7 @@
 
 **Tech Stack:** Python 3 標準ライブラリ（`unittest`）、Markdown
 
-**Spec:** `tasks/todo/t3-design-predict-axes.md` の「決定」節（git 管理外。以下の Global Constraints に要点を写した）
+**Spec:** `docs/adr/0058-design-predict-fixed-axes.md` の「決定」節（以下の Global Constraints に要点を写した）
 
 ## Global Constraints
 
@@ -127,6 +127,6 @@
 ### Task 5: ADR・backlog・仕上げ
 
 - [ ] ADR 0058 を書く（決定、却下した案: 本文を読む・軸ごとの record・store 外の集計表・A5、既知のリスク: 該当なしの閉ループ・部分のときは問わない、見直す条件）
-- [ ] `tasks/backlog.md` から T3 を消し、「部分が続く軸」の見直しと「該当なしの件数の見直し」を着手条件つきで積む
+- [ ] `tasks/backlog.md` から T3 を消し、「部分が続く軸」の見直しと「該当なしの件数の見直し」を着手条件つきで積む。「軸そのものが妥当か」に、ADR 0058 の後の版2の記録が10件たまったときという着手条件を足す
 - [ ] 全テスト `python3 -m unittest discover tests` → OK
 - [ ] verification-before-completion → push → PR。store 側のコミットはユーザーに確かめてから
