@@ -673,9 +673,13 @@ def save_record(store: Store, value: Dict[str, object], resolve_conflict: bool =
         if existing is not None:
             existing["event_id"] = normalized["event_id"]
             return existing
-        if normalized["kind"] == "decision" and normalized["schema_version"] != 2:
-            # 版1（軸なし）は読み込みと、保存済みと同じ内容の再送だけ受け付ける。新規は軸を書かせる
-            raise StoreError("INVALID_RECORD", "decision recordはschema_version 2でaxesを持つ必要があります")
+        if normalized["kind"] in ("decision", "code") and normalized["schema_version"] != 2:
+            # 版1は読み込みと、保存済みと同じ内容の再送だけ受け付ける。新規は版2のキーを書かせる
+            required = "axes" if normalized["kind"] == "decision" else "languageとhints"
+            raise StoreError(
+                "INVALID_RECORD",
+                f"{normalized['kind']} recordはschema_version 2で{required}を持つ必要があります",
+            )
 
         if normalized["kind"] != "operation":
             event_id = str(normalized["event_id"])

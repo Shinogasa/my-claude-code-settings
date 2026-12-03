@@ -451,8 +451,10 @@ class LearningStoreCliTests(StoreFixture):
     def test_list_rejects_unknown_record_schema(self):
         self.make_active_store()
         value = self.record_payload()
-        value["schema_version"] = 2
-        self.write_record_fixture(value)
+        # 版3は未知。fixtureは版2のキーで置く
+        target = self.write_record_fixture(value)
+        target.write_text(target.read_text(encoding="utf-8").replace(
+            "schema_version: 2", "schema_version: 3", 1), encoding="utf-8")
         self.assertEqual(self.error_code(self.cli("list")), "INVALID_RECORD")
 
     def test_list_rejects_record_filename_id_mismatch(self):
@@ -526,7 +528,7 @@ class LearningStoreCliTests(StoreFixture):
         self.make_active_store()
         first = self.record_payload()
         self.assertEqual(self.cli_with_json(first).returncode, 0)
-        revised = dict(self.record_payload(supersedes=[first["id"]]),
+        revised = dict(self.record_payload(supersedes=[first["id"]], schema_version=1),
                        kind="decision", mode="predict", **DECISION_V2)
         self.assertEqual(self.error_code(self.cli_with_json(revised)), "INVALID_HISTORY")
         self.assertEqual(self.cli("list").returncode, 0)

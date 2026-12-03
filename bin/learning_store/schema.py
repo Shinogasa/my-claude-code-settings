@@ -16,9 +16,19 @@ FRONTMATTER_KEYS = (
     "capability_id", "scope", "initial_result", "retry_result",
     "transfer_result", "supersedes",
 )
-# 版2はdecision recordだけが使い、設計Predictの固定3軸の結果を持つ（ADR 0058）
+# 版2はkindごとにキーが違う。decisionは設計Predictの固定3軸の結果（ADR 0058）、
+# codeは言語とevent全体のヒント数（ADR 0059）を持つ
 FRONTMATTER_KEYS_V2 = FRONTMATTER_KEYS[:11] + ("axes", "supersedes")
+FRONTMATTER_KEYS_CODE_V2 = FRONTMATTER_KEYS[:11] + ("language", "hints", "supersedes")
 FRONTMATTER_KEYS_BY_VERSION = {1: FRONTMATTER_KEYS, 2: FRONTMATTER_KEYS_V2}
+LANGUAGES = {"go", "kotlin", "swift", "other"}
+CODE_MODES = ("investigate", "review", "modify", "write", "read")
+
+
+def frontmatter_keys(version: int, kind: str) -> Tuple[str, ...]:
+    if version == 2 and kind == "code":
+        return FRONTMATTER_KEYS_CODE_V2
+    return FRONTMATTER_KEYS_BY_VERSION[version]
 AXES = ("tradeoff", "failure_mode", "assumption_check")
 AXIS_VALUES = {"met", "partial", "missing", "not_applicable"}
 # 前提の検証は、どの判断にも当てはまるので「該当なし」を許さない
@@ -27,7 +37,7 @@ RESULTS = {"pass", "partial", "fail", "unverified"}
 LATER_RESULTS = RESULTS | {"not_attempted"}
 MODES = {
     "decision": {"predict"},
-    "code": {"investigate", "review", "modify", "write", "read"},
+    "code": set(CODE_MODES),
 }
 OPERATION_KEYS = {
     "schema_version", "id", "event_id", "observed_at", "kind",
@@ -76,19 +86,32 @@ def _validate_axes(value: object) -> Dict[str, str]:
     return {axis: value[axis] for axis in AXES}
 
 
+def _validate_code_v2(value: dict) -> Dict[str, object]:
+    language = value["language"]
+    if language is not None and (not isinstance(language, str) or language not in LANGUAGES):
+        raise StoreError("INVALID_RECORD", f"languageは{', '.join(sorted(LANGUAGES))}かnullです")
+    hints = value["hints"]
+    if not isinstance(hints, int) or isinstance(hints, bool) or hints < 0:
+        raise StoreError("INVALID_RECORD", "hintsは0以上の整数である必要があります")
+    return {"language": language, "hints": hints}
+
+
 def validate_input(value: dict) -> Record:
     if not isinstance(value, dict):
         raise StoreError("INVALID_RECORD", "能力記録のキー集合が不正です")
     version = value.get("schema_version")
     if not isinstance(version, int) or isinstance(version, bool) or version not in FRONTMATTER_KEYS_BY_VERSION:
         raise StoreError("INVALID_RECORD", "未知のrecord schema versionです")
-    if set(value) != set(FRONTMATTER_KEYS_BY_VERSION[version]) | {"body"}:
+    kind = value.get("kind")
+    if version == 2 and kind not in ("decision", "code"):
+        raise StoreError("INVALID_RECORD", "schema_version 2はdecisionとcode recordだけが使えます")
+    if set(value) != set(frontmatter_keys(version, kind)) | {"body"}:
         raise StoreError("INVALID_RECORD", "能力記録のキー集合が不正です")
-    if version == 2 and value.get("kind") != "decision":
-        raise StoreError("INVALID_RECORD", "schema_version 2はdecision recordだけが使えます")
     result = dict(value)
-    if version == 2:
+    if version == 2 and kind == "decision":
         result["axes"] = _validate_axes(value["axes"])
+    if version == 2 and kind == "code":
+        result.update(_validate_code_v2(value))
     result["id"] = _uuid(value["id"], "id")
     result["event_id"] = _uuid(value["event_id"], "event_id")
     result["observed_at"] = _observed_at(value["observed_at"])
@@ -150,7 +173,7 @@ def serialize_record(value: Record) -> bytes:
     lines = ["---"]
     lines.extend(
         f"{key}: {json.dumps(value[key], ensure_ascii=False)}"
-        for key in FRONTMATTER_KEYS_BY_VERSION[value["schema_version"]]
+        for key in frontmatter_keys(value["schema_version"], str(value["kind"]))
     )
     lines.extend(["---", "", str(value["body"]), ""])
     return "\n".join(lines).encode("utf-8")
