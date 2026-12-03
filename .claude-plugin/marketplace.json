@@ -1,0 +1,11 @@
+{
+  "name": "my-claude-code-settings",
+  "owner": { "name": "Shinonome" },
+  "plugins": [
+    {
+      "name": "paste-blocks",
+      "source": "./mods/paste-blocks",
+      "description": "ほかの AI へ貼る依頼文（```paste-*）を、貼る先ごとの色の枠と見出しで描く"
+    }
+  ]
+}
