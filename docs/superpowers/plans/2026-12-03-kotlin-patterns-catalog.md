@@ -4,7 +4,7 @@
 
 **Goal:** Go 版と同じ基準の Kotlin パターンカタログを作り、カタログ参照と生成時の判定を「カタログがある言語」に広げる。あわせて、利用者が承認した backlog の整理（Go linter 項目の P3 への統合、Arrow 2.x、Kotlin の判定の検証）を行う（設計書「backlog の変更」）。
 
-**Architecture:** 文面（rules / SKILL.md）の条件を変え、`references/kotlin-patterns.md` を足す。主張は `tools/catalog-verify/kotlin/` の Gradle 検証用プロジェクトで実行して確かめ、repo に残して版を上げたときに再検証できるようにする（原則レビュー P07a を受けて利用者が選択、2026-12-03）。判断は ADR 0059、残りは backlog に置く。
+**Architecture:** 文面（rules / SKILL.md）の条件を変え、`references/kotlin-patterns.md` を足す。主張は `tools/catalog-verify/kotlin/` の Gradle 検証用プロジェクトで実行して確かめ、repo に残してバージョンを上げたときに再検証できるようにする（原則レビュー P07a を受けて利用者が選択、2026-12-03）。判断は ADR 0059、残りは backlog に置く。
 
 **Tech Stack:** Markdown、Python unittest（`tests/test_code_learning_contract.py`）、検証用に Kotlin 2.1.0 / JVM 21 / Gradle 8.9 / Ktor 2.3.12 / Kotest 5.9.1 / MockK 1.14.5
 
@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - このrepoは PUBLIC。業務repoの名前・ファイル・コード・出現数を、カタログ・ADR・backlog・テスト・コミットメッセージに書かない。照合用の語の一覧は、追跡されないタスク用ファイル（`tasks/todo/kotlin-patterns-catalog.md` の「非公開メモ」）にだけ置く
-- 確認の版: Kotlin 2.1.0、JVM 21（Corretto 21）、Gradle 8.9、Ktor 2.3.12、Kotest 5.9.1、MockK 1.14.5。kotlinx.coroutines と kotlinx.serialization は Ktor 2.3.12 が引き込む版
+- 確認のバージョン: Kotlin 2.1.0、JVM 21（Corretto 21）、Gradle 8.9、Ktor 2.3.12、Kotest 5.9.1、MockK 1.14.5。kotlinx.coroutines と kotlinx.serialization は Ktor 2.3.12 が引き込むバージョン
 - 選定の基準は Go 版と同じ3つ（公式の一次資料がある／AIのコードによく現れる／実行で確かめられる）
 - 範囲外: Arrow、Koin、Exposed、Ktor の設計の推奨（ルーティングの分割・モジュール構成・設定ファイルの構成）
 - 「予測できる変更の例」「採点の観点」は本人に見せない
@@ -25,7 +25,7 @@
 ## Review Focus
 
 1. 業務情報の混入: 差分に業務repoの名前・パス・出現数が無いこと。各タスクのコミット前に、非公開メモの語で `git diff` を grep して空であること
-2. 版違い: 公式ドキュメントは Ktor 3.x などが中心。2.3.12 と挙動が違いうる主張は、手元の版で実行するか、版を指定した資料で確かめ、できなければ「要約経由」「未確認」と書く
+2. バージョン違い: 公式ドキュメントは Ktor 3.x などが中心。2.3.12 と挙動が違いうる主張は、手元のバージョンで実行するか、バージョンを指定した資料で確かめ、できなければ「要約経由」「未確認」と書く
 3. 「実行」と書いたのに実行していない: 「確認」欄に実行と書いた主張は、`tools/catalog-verify/kotlin/` にそれを確かめるテストがあり、`./gradlew test` で観測した結果と一致すること。各項目のテストは、期待値を逆にして RED を見てから正しい期待値で GREEN にする
 4. Kotlin で判定の一行が要るように読める文面: rules の「判定の一行」の節が重点学習中の領域のままであることを、テストで固定する
 5. 範囲外のライブラリの項目が混ざる: Arrow・Koin・Exposed の見出しが無いことをテストで固定する
@@ -139,7 +139,7 @@ CATALOGS = sorted((ROOT / "skills" / "code-learning" / "references").glob("*-pat
 
 - [ ] **Step 4: 検証用プロジェクトを作る**
 
-`tools/catalog-verify/kotlin/` に Gradle 8.9 の wrapper（業務repoの wrapper をコピーしてよい。業務repo側は変えない）、`settings.gradle.kts`、`build.gradle.kts`（`kotlin("jvm") version "2.1.0"`、`kotlin("plugin.serialization") version "2.1.0"`、`jvmToolchain(21)`、依存: `ktor-server-test-host` / `ktor-server-status-pages` / `ktor-server-content-negotiation` / `ktor-serialization-kotlinx-json` / `ktor-client-mock` 2.3.12、`kotest-runner-junit5` / `kotest-assertions-core` 5.9.1、`mockk` 1.14.5）。coroutines と serialization の版は、業務repoで `./gradlew dependencies --configuration runtimeClasspath` を実行して読み、同じ版に固定する（出力は scratchpad に置き、repo に入れない）。`.gitignore` に `build/` と `.gradle/` を書き、`README.md` に実行方法（`./gradlew test`）と固定した版を書く。
+`tools/catalog-verify/kotlin/` に Gradle 8.9 の wrapper（業務repoの wrapper をコピーしてよい。業務repo側は変えない）、`settings.gradle.kts`、`build.gradle.kts`（`kotlin("jvm") version "2.1.0"`、`kotlin("plugin.serialization") version "2.1.0"`、`jvmToolchain(21)`、依存: `ktor-server-test-host` / `ktor-server-status-pages` / `ktor-server-content-negotiation` / `ktor-serialization-kotlinx-json` / `ktor-client-mock` 2.3.12、`kotest-runner-junit5` / `kotest-assertions-core` 5.9.1、`mockk` 1.14.5）。coroutines と serialization のバージョンは、業務repoで `./gradlew dependencies --configuration runtimeClasspath` を実行して読み、同じバージョンに固定する（出力は scratchpad に置き、repo に入れない）。`.gitignore` に `build/` と `.gradle/` を書き、`README.md` に実行方法（`./gradlew test`）と固定したバージョンを書く。
 
 Run: `./gradlew test`
 Expected: BUILD SUCCESSFUL（空のテストで）
@@ -169,7 +169,7 @@ Expected: どちらも PASS
 
 - [ ] **Step 1: Ktor の節を書く**
 
-候補: StatusPages の例外とステータスの対応、`call.receive` の二重呼び出し、ContentNegotiation に不正な JSON が来たときの応答、ルーティングのマッチ、プラグインの適用範囲、HttpClient のタイムアウトと `close`。検証は `testApplication` と `MockEngine` で 2.3.12 を実行する。出典は ktor.io。3.x の文書しか見つからない主張は「確認」に版を書き分ける。
+候補: StatusPages の例外とステータスの対応、`call.receive` の二重呼び出し、ContentNegotiation に不正な JSON が来たときの応答、ルーティングのマッチ、プラグインの適用範囲、HttpClient のタイムアウトと `close`。検証は `testApplication` と `MockEngine` で 2.3.12 を実行する。出典は ktor.io。3.x の文書しか見つからない主張は「確認」にバージョンを書き分ける。
 
 - [ ] **Step 2: テストの節を書く**
 

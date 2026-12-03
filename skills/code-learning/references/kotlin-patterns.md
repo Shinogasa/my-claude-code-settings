@@ -4,8 +4,8 @@ AIが生成・提示した Kotlin コードから、コード学習の Read（�
 発火条件ではない。候補にできるかは `skills/code-learning/SKILL.md` の候補選定と「Read（読解）」の節、
 `rules/learning-mode.md` の共通方針で判断する（このrepoの外へコピーするときは、この段落を書き換える）。
 
-対象の版: Kotlin 2.1.0、JVM 21、kotlinx.coroutines 1.10.1、kotlinx.serialization 1.5.1、Ktor 2.3.12、Kotest 5.9.1、MockK 1.14.5。
-版を上げたら、`tools/catalog-verify/kotlin/` の検証テストを新しい版で流し直してから記述を直す。
+対象のバージョン: Kotlin 2.1.0、JVM 21、kotlinx.coroutines 1.10.1、kotlinx.serialization 1.5.1、Ktor 2.3.12、Kotest 5.9.1、MockK 1.14.5。
+バージョンを上げたら、`tools/catalog-verify/kotlin/` の検証テストを新しいバージョンで流し直してから記述を直す。
 
 ## 選定の基準
 
@@ -27,8 +27,8 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 - 採点の観点: 本人の予測と説明を採点するときにAIが見る観点
 - 検証: 予測を実行で確かめる道具と、このカタログの主張を確かめた検証テスト（`tools/catalog-verify/kotlin/`）
 - 出典: 主張の根拠にした一次資料
-- 確認: 主張を何で確かめたか。「原文」はページの本文から逐語で引いた文で確かめたもの（2026-12-03 取得。Ktor のページは 3.6.2 版で、2.3 系の文書は公開されていない）、
-  「原文（ソース）」は上の版のライブラリのソースとその KDoc で確かめたもの、「実行」は検証テストで観測したもの（Kotlin 2.1.0、JVM 21、2026-12-03）
+- 確認: 主張を何で確かめたか。「原文」はページの本文から逐語で引いた文で確かめたもの（2026-12-03 取得。Ktor のページは 3.6.2 のもので、2.3 系の文書は公開されていない）、
+  「原文（ソース）」は上のバージョンのライブラリのソースとその KDoc で確かめたもの、「実行」は検証テストで観測したもの（Kotlin 2.1.0、JVM 21、2026-12-03）
 
 **「予測できる変更の例」と「採点の観点」は本人に見せない。** 最初の依頼にも添えない。
 見せると注目箇所を渡したことになり、ヒントなしの成功に数えられなくなる。
@@ -67,7 +67,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 - 検出: `sealed class` / `sealed interface` を対象にした `when`、その `else` 分岐
 - 予測できる変更の例: サブクラスを1つ足す。`else` を消す、または足す
-- 採点の観点: `else` の無い `when` 式はコンパイラが網羅性を確かめるので、サブクラスを足すと分岐の書き漏れがコンパイルエラーになる。`else` があると、新しいサブクラスは黙って既定の分岐に落ちる
+- 採点の観点: `else` の無い `when` 式はコンパイラが網羅性を確かめるので、サブクラスを足すと分岐の書き漏れがコンパイルエラーになる。`else` があると、新しいサブクラスはコンパイルエラーにならずに既定の分岐へ入る
 - 検証: コンパイルが通るかどうか。`tools/catalog-verify/kotlin/src/test/kotlin/language/LanguageTest.kt`（SealedWhenTest）
 - 出典: https://kotlinlang.org/docs/sealed-classes.html （Use sealed classes with when expression）
 - 確認: 原文（コンパイラが網羅性を確かめる）。実行（`else` が新しいサブクラスを既定の分岐で処理すること）。サブクラスを足したときのコンパイルエラーは原文に明記が無く、実行もしていない
@@ -114,10 +114,10 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 - 検出: ブロッキングする呼び出し（JDBC、`Thread.sleep`、同期の HTTP クライアント）を含む `suspend fun`、`withContext(Dispatchers.IO)`
 - 予測できる変更の例: `withContext(Dispatchers.IO)` を外す。外したときに、どのスレッドで動くかを予測する
-- 採点の観点: `suspend` を付けただけでは別のディスパッチャへ移らず、呼び出し元のディスパッチャで動く。中でブロッキングすると、そのディスパッチャのスレッドを塞ぐ。ブロッキングする処理は `Dispatchers.IO` へ逃がす
+- 採点の観点: `suspend` を付けただけでは別のディスパッチャへ移らず、呼び出し元のディスパッチャで動く。中でブロッキングすると、そのディスパッチャのスレッドを塞ぐ。ブロッキングする処理は `Dispatchers.IO` へ移す
 - 検証: `Thread.currentThread().name` を比べる。`tools/catalog-verify/kotlin/src/test/kotlin/coroutines/CoroutinesTest.kt`（DispatcherTest）
 - 出典: https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/-dispatchers/-i-o.html 、https://kotlinlang.org/docs/coroutine-context-and-dispatchers.html
-- 確認: 原文（`Dispatchers.IO` はブロッキングする IO を共有のスレッドプールへ逃がすためのもの、`withContext` は文脈を切り替える、コルーチンはあるスレッドで中断して別のスレッドで再開しうる）。実行（中断点の無い `suspend` 関数が、`runBlocking` の上では呼び出し元のスレッドで、`Dispatchers.Default` の上では Default のスレッドで動くこと。読んだ資料に明記は無い）
+- 確認: 原文（`Dispatchers.IO` はブロッキングする IO を共有のスレッドプールへ移すためのもの、`withContext` は文脈を切り替える、コルーチンはあるスレッドで中断して別のスレッドで再開しうる）。実行（中断点の無い `suspend` 関数が、`runBlocking` の上では呼び出し元のスレッドで、`Dispatchers.Default` の上では Default のスレッドで動くこと。読んだ資料に明記は無い）
 
 ## kotlinx.serialization
 
@@ -195,7 +195,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 - 採点の観点: 既定の `SingleInstance` では、spec のインスタンスを1つ作って全テストを順に走らせるので、本体の状態がテスト間で引き継がれる。テストごとに作り直すか、分離モードを変える
 - 検証: `tools/catalog-verify/kotlin/src/test/kotlin/testing/TestingTest.kt`（SharedStateTest、IsolatedStateTest）
 - 出典: https://kotest.io/docs/framework/isolation-mode.html
-- 確認: 原文（既定は `SingleInstance`、インスタンスを1つ作って各テストを順に実行する。ページは 6.2 版）。実行（Kotest 5.9.1。`InstancePerTest` も 5.9.1 で実行した。6.x での `InstancePerTest` の扱いは未確認なので、Kotest を上げるときに確かめ直す）
+- 確認: 原文（既定は `SingleInstance`、インスタンスを1つ作って各テストを順に実行する。ページは 6.2 のもの）。実行（Kotest 5.9.1。`InstancePerTest` も 5.9.1 で実行した。6.x での `InstancePerTest` の扱いは未確認なので、Kotest を上げるときに確かめ直す）
 
 ### MockK の strict と relaxed
 

@@ -19,7 +19,7 @@ ON/OFF、候補の担当、イベント数、答えの開示順、保存状態�
 `skills/code-learning/references/` にその言語のパターンカタログ（`<言語>-patterns.md`）がある場合は、
 重点学習中かどうかにかかわらず、候補の判定でカタログも参照する（導入後は、Claude Codeでは `~/.claude/skills/code-learning/references/`、
 Codex CLIでは `~/.agents/skills/code-learning/references/`）。カタログはReadの候補を見つける材料であり、発火条件ではない。
-回数の上限は、重点学習の宣言だけで決まる（共通方針）。
+回数の上限は重点学習の宣言だけで決まる（共通方針）。
 AIがカタログのある言語のコードを生成したときは、その時点で判定し、対象にした箇所の意図を書く前に止まる。
 skillを読んだこと、statusを確かめたことは判定の代わりにならない。
 

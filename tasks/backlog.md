@@ -48,7 +48,7 @@ Kotlin で判定が飛ばされていないかを会話記録で数える。数�
 
 ### Arrow 2.x の書き方をカタログに足す
 
-Kotlin カタログ（ADR 0059）は、業務コードが Arrow 1.x のため Arrow を外した。2.x へ移行した後に、2.x の推奨する書き方（`Either`、`either {}` と `bind`、`Raise` など）を一次資料で調べ、実行で確かめられるものを `kotlin-patterns.md` に足す。
+業務コードが Arrow 1.x のため、Kotlin カタログ（ADR 0059）から Arrow を外した。2.x へ移行した後に、2.x の推奨する書き方（`Either`、`either {}` と `bind`、`Raise` など）を一次資料で調べ、実行で確かめられるものを `kotlin-patterns.md` に足す。
 
 **着手条件**: 業務コードが Arrow 2.x へ移行した後。
 

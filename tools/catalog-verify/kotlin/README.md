@@ -12,7 +12,7 @@ cd tools/catalog-verify/kotlin
 
 JDK 21 が要る。初回は Maven Central から依存を取得する。`tests/run.sh` からは呼ばない。
 
-## 版
+## バージョン
 
 Kotlin 2.1.0、kotlinx.coroutines 1.10.1、kotlinx.serialization 1.5.1、Ktor 2.3.12、Kotest 5.9.1、MockK 1.14.5、Gradle 8.9。
-版を上げるときは `build.gradle.kts` を変えて流し直し、結果が変わった項目のカタログの記述を直す。
+バージョンを上げるときは `build.gradle.kts` を変えて流し直し、結果が変わった項目のカタログの記述を直す。
