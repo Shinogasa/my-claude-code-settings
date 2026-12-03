@@ -65,10 +65,10 @@ code record は `schema_version: 2` で保存する。版1では新規に保存�
 
 ## 伸びを引く
 
-学習の候補を見つけたら、出題を決める前に `learning-store.py forms` を実行する（CLIの場所は `learning/README.md`）。
+言語×形式ごとの集計は `learning-store.py forms` で引く（CLIの場所は `learning/README.md`）。
 
 - 言語ごと（`go`・`kotlin`・`swift`・`other`、最後に `null`）に5形式が並ぶ。形式ごとに `independent_success`、`success_count`、`count`、`recent` が返る
 - `recent` は新しい順の直近5件で、日付・`hints`・`initial_result`・`transfer_result` を持つ。日付は event の最初の record の日付である
 - 独立した成功に届く前の伸びは、`recent` のヒント数と初回の結果の推移で見る。成功の条件が厳しいので、届くまではこちらが伸びを見る手段になる
 - `unassessed` は版1の code record の件数で、どの形式にも数えていない
-- 出力は出題の前にユーザーへ見せない。失敗（`ok: false`）を「記録なし」に読み替えない
+- 失敗（`ok: false`）を「記録なし」に読み替えない
