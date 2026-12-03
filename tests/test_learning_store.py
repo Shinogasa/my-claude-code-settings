@@ -1147,6 +1147,29 @@ class DecisionAxesTests(StoreFixture):
         code_v2.update(schema_version=2, axes=base)
         self.assertEqual(self.error_code(self.cli_with_json(code_v2)), "INVALID_RECORD")
 
+    def test_unhashable_axes_and_schema_version_are_invalid_record(self):
+        # 型が違う値はトレースバックではなく INVALID_RECORD で返す
+        self.make_active_store()
+        for name, value in {
+            "axis_list": self.decision_payload(axes={
+                "tradeoff": [], "failure_mode": "met", "assumption_check": "met"}),
+            "axis_dict": self.decision_payload(axes={
+                "tradeoff": "met", "failure_mode": {}, "assumption_check": "met"}),
+            "schema_list": dict(self.decision_payload(), schema_version=[]),
+            "schema_dict": dict(self.decision_payload(), schema_version={}),
+        }.items():
+            with self.subTest(case=name):
+                self.assertEqual(self.error_code(self.cli_with_json(value)), "INVALID_RECORD")
+
+    def test_v1_decision_exact_replay_stays_idempotent(self):
+        # 更新前に保存した版1を同じ内容で再送したら、新規保存ではなく既存として返す
+        self.make_active_store()
+        value = self.decision_payload(schema_version=1)
+        self.write_decision_fixture(value)
+        result = self.cli_with_json(value)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(json.loads(result.stdout)["created"])
+
     def test_axes_counts_independent_success_per_axis(self):
         self.make_active_store()
         for failure in ("met", "missing", "met"):
