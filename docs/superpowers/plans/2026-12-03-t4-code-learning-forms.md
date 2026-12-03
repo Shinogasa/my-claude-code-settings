@@ -2,14 +2,14 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** code record に言語とヒント数を持たせ、言語×形式ごとの独立した成功とヒント数の推移を CLI で引けるようにし、Go 重点学習の目安を形式の数に変える。
+**Goal:** コード学習で本人の力が伸びているかを数えられるようにする。そのために、code record に言語とヒント数を持たせ、言語×形式ごとの独立した成功とヒント数の推移を CLI で引けるようにし、Go 重点学習の目安を形式の数に変える。
 
 **Architecture:** code record の schema を版2にし、frontmatter に `language`（列挙値か `null`）と `hints`（0以上の整数）を足す。読み込みは版1も受け付け、新規保存は版2だけを受け付ける（decision の版2と同じ扱い）。
 新しいサブコマンド `forms` が、event ごとの有効な record から言語×形式の集計を返す。既存の code record は、マージ後に一回限りのスクリプトで訂正 record を作ってまとめ直す。
 
 **Tech Stack:** Python 3 標準ライブラリ（`unittest`）、Markdown
 
-**Spec:** `docs/adr/0059-code-learning-count-by-form.md` の「決定」節（以下の Global Constraints に要点を写した）
+**Spec:** `docs/adr/0060-code-learning-count-by-form.md` の「決定」節（以下の Global Constraints に要点を写した）
 
 ## Global Constraints
 
@@ -20,6 +20,7 @@
 - code record の新規保存は `schema_version: 2` だけ。版1は読み込みと、保存済みと同じ内容の再送だけ受け付ける
 - 独立した成功 = 同じ言語・同じ形式で、`initial_result == "pass"` かつ `hints == 0` かつ `transfer_result == "pass"` の有効な版2 record が、別の event に2件以上
 - ヒント1つ = 対象の能力の答えに近づく支援（反例・観測差・場所の示唆・値を示すトレース）。前提知識の補足とツールの代行は数えない。答えを含む前提知識は数え、本文に1行書く
+- 記録を保存する前に、ヒント数と、数えなかった支援とその理由を ★ Code Delta でユーザーに見せる
 - トレースのヒント = AI が最初の1〜2ステップの値を示し、続きを本人が追う。AI から申し出てよいが、申し出では変数・行を名指ししない。申し出は数えない
 - Go の目安: 「Go で、Read を含めた3つ以上の形式で独立した成功がある」。`cap_reached` の補助の目安は残す
 - 共有の skill・rule にマシン固有のパスを書かない。`rules/learning-mode.md` は6000字未満、`rules/code-learning.md` は3000字未満（既存の契約テスト）
@@ -109,7 +110,7 @@
 - Modify: `tests/test_code_learning_contract.py`
 
 - [ ] **Step 1: 失敗する契約テストを書く**（`TestFormsContract`）
-  - `references/forms.md` に「独立した成功」・「前提知識」・「トレース」・「申し出」・`learning-store.py forms`・`schema_version: 2`・`language`・`hints` がある
+  - `references/forms.md` に「独立した成功」・「前提知識」・「トレース」・「申し出」・「数えなかった支援」・`learning-store.py forms`・`schema_version: 2`・`language`・`hints` がある
   - SKILL.md に `references/forms.md` がある
   - `rules/learning-mode.md` に「言語×形式で数える」がある
   - `CLAUDE.md` に「Read を含めた3つ以上の形式で独立した成功」があり、「Review・Investigate で独立した成功が記録された能力が3つ以上」が無い
@@ -121,12 +122,14 @@
 
 ### Task 4: ADR・backlog・PR
 
-- [ ] ADR 0059 を確定する（計画の前に書いた版を、実装で変わった点があれば直す）
+- [ ] ADR 0060 を確定する（計画の前に書いた版を、実装で変わった点があれば直す）
 - [ ] `tasks/backlog.md` から T4 を消す。「`other` の record が出たら言語の一覧を見直す」を着手条件つきで積む
 - [ ] 全件テスト `bash tests/run.sh --all` → OK（未コミットの変更が無い作業ツリーで）
 - [ ] verification-before-completion → push → PR
 
 ### Task 5: 既存の code record のまとめ直し（マージして本体を pull した後）
+
+目的は、過去の回のヒント数の推移を `forms` で見られるようにすること。今の15件は成功の条件を満たさないので、まとめ直しても `success_count` は0のままになる（ADR 0060 の決定2）。
 
 **Files:**
 - Create（git 管理外）: `tasks/todo/t4-code-learning-forms/judgments.json`、`migrate.py`、`verify.py`
