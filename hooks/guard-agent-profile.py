@@ -36,7 +36,9 @@ BLOCK = 2
 
 # 読み取りだけで、会社用の設定で動いても予算を使わず、設定も変えないもの（引数の先頭がこれに一致すれば通す）
 CLAUDE_SAFE_ARGS = (("--version",), ("-v",), ("--help",), ("-h",), ("doctor",),
-                    ("auth", "status"), ("mcp", "list"), ("plugin", "list"), ("plugins", "list"))
+                    ("auth", "status"), ("mcp", "list"), ("plugin", "list"), ("plugins", "list"),
+                    # mod の検査。セッション・サインイン・ネットワーク無しで動く（mods の公式ドキュメント）
+                    ("plugin", "validate"), ("plugin", "test"))
 CODEX_SAFE_ARGS = (("--version",), ("-V",), ("--help",), ("-h",))
 # パスの一部（~/.claude/、~/.codex、claude.json、claude-headless）には反応しない
 AGENT_WORD_RE = re.compile(r"(?<![\w.])(claude|codex)(?![\w./-])", re.IGNORECASE)
