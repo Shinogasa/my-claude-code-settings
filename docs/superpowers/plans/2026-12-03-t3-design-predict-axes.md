@@ -46,7 +46,7 @@
   版2の record は frontmatter に `axes`（`transfer_result` の後、`supersedes` の前）を持つ。`validate_input` は版1・版2の両方を返す（版1の dict には `axes` キーが無い）
 
 - [ ] **Step 1: 失敗するテストを書く**
-  - `test_decision_v2_round_trips_axes`: 版2 decision を `record` → `list --capability` で返り、`axes` が入力と一致し、ファイルの frontmatter に `axes: {...}` の1行がある
+  - `test_decision_v2_round_trips_axes`: 版2 decision が `record` → `list --capability` で返り、`axes` が入力と一致し、ファイルの frontmatter に `axes: {...}` の1行がある
   - `test_new_decision_requires_schema_v2`: 版1 decision の `record` → `INVALID_RECORD`
   - `test_v1_decision_fixture_is_still_readable`: 版1 decision を fixture で置く → `list` が成功する
   - `test_axes_reject_invalid_values`: `assumption_check: not_applicable`、キー不足、未知のキー、未知の値、版2の code → それぞれ `INVALID_RECORD`
