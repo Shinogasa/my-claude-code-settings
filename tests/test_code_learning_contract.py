@@ -270,6 +270,20 @@ class ReadFormContract(unittest.TestCase):
                 self.assertIn("https://", item)
                 self.assertIn("- 確認: ", item)
 
+    def test_catalog_and_generation_check_cover_languages_with_catalogs(self):
+        # カタログ参照と生成時の判定は重点学習の宣言に結び付けない（ADR 0059）
+        router = ROUTER.read_text(encoding="utf-8")
+        self.assertIn("重点学習中かどうかにかかわらず", router)
+        self.assertNotIn("重点学習中の言語について", router)
+        self.assertIn("AIがカタログのある言語のコードを生成したとき", router)
+        self.assertNotIn("AIが重点学習中の言語のコードを生成したとき", router)
+        # 判定の一行は重点学習中の領域のまま（フックと対応させる）
+        self.assertIn("重点学習中の領域のコードを、そのターンで読む・書く・実行したときは", router)
+        skill = SKILL.read_text(encoding="utf-8")
+        self.assertNotIn("重点学習中の言語にパターンカタログ", skill)
+        self.assertNotIn("重点学習中の言語のパターンカタログ", skill)
+        self.assertIn("カタログのある言語", skill)
+
     def test_router_points_to_installed_catalog_paths_for_both_hosts(self):
         text = ROUTER.read_text(encoding="utf-8")
         self.assertIn("~/.claude/skills/code-learning/references/", text)
