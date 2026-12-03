@@ -21,6 +21,11 @@ FRONTMATTER_KEYS = (
     "capability_id", "scope", "initial_result", "retry_result",
     "transfer_result", "supersedes",
 )
+# 新規のdecision recordは版2で軸を持つ（ADR 0058）
+DECISION_V2 = {
+    "schema_version": 2,
+    "axes": {"tradeoff": "met", "failure_mode": "missing", "assumption_check": "met"},
+}
 
 
 class StoreFixture(unittest.TestCase):
@@ -490,7 +495,7 @@ class LearningStoreCliTests(StoreFixture):
         code = self.record_payload(capability_id="code.skill")
         decision = dict(self.record_payload(record_id=code["id"], event_id=str(uuid.uuid4()),
                                             capability_id="decision.skill"),
-                        kind="decision", mode="predict")
+                        kind="decision", mode="predict", **DECISION_V2)
         for value in (code, decision):
             result = self.cli_with_json(value)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -509,7 +514,7 @@ class LearningStoreCliTests(StoreFixture):
         first = self.record_payload()
         self.assertEqual(self.cli_with_json(first).returncode, 0)
         revised = dict(self.record_payload(supersedes=[first["id"]]),
-                       kind="decision", mode="predict")
+                       kind="decision", mode="predict", **DECISION_V2)
         self.assertEqual(self.error_code(self.cli_with_json(revised)), "INVALID_HISTORY")
         self.assertEqual(self.cli("list").returncode, 0)
         self.assertEqual(len(tuple((self.store / "records").rglob("*.md"))), 1)

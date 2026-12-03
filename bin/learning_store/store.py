@@ -440,6 +440,68 @@ def list_records(env: Mapping[str, str], capability: Optional[str]) -> Dict[str,
     return {"ok": True, "capabilities": capabilities, "count": len(capabilities)}
 
 
+AXES_RECENT_LIMIT = 5
+NEXT_QUESTION_HEADINGS = ("## 次に同種の判断で確認する問い", "## 次の問い")
+
+
+def _next_question(body: str) -> Optional[str]:
+    lines = body.splitlines()
+    for index, line in enumerate(lines):
+        if line.strip() in NEXT_QUESTION_HEADINGS:
+            for following in lines[index + 1:]:
+                if following.startswith("## "):
+                    return None
+                if following.strip():
+                    return following.strip()
+    return None
+
+
+def list_axes(env: Mapping[str, str]) -> Dict[str, object]:
+    """設計Predictの軸ごとに、独立した成功と再挑戦待ちを集計する（ADR 0058）。"""
+    from learning_store.schema import AXES, analyze_history, conflicting_events
+
+    store = load_store(env)
+    records, _operations = scan_records(store)
+    history = analyze_history(records)
+    conflicts = conflicting_events(history)
+    if conflicts:
+        raise StoreError(
+            "EVENT_CONFLICT",
+            "訂正履歴に複数の有効末尾があります",
+            {"conflicts": {key: list(value) for key, value in conflicts.items()}},
+        )
+    # 訂正recordは保存した日の時刻を持つので、出題の日はeventの最初のrecordから取る
+    first_seen: Dict[str, str] = {}
+    for item in records:
+        event_id = str(item["event_id"])
+        observed = str(item["observed_at"])
+        if event_id not in first_seen or observed < first_seen[event_id]:
+            first_seen[event_id] = observed
+    decisions = [heads[0] for heads in history.heads_by_event.values() if heads[0]["kind"] == "decision"]
+    assessed = [item for item in decisions if item["schema_version"] == 2]
+    assessed.sort(key=lambda item: (first_seen[str(item["event_id"])], str(item["id"])), reverse=True)
+    summaries = []
+    for axis in AXES:
+        met_count = sum(1 for item in assessed if item["axes"][axis] == "met")
+        summaries.append({
+            "axis": axis,
+            "independent_success": met_count >= 2,
+            "waiting": met_count < 2,
+            "met_count": met_count,
+            "not_applicable_count": sum(1 for item in assessed if item["axes"][axis] == "not_applicable"),
+            "recent": [
+                {"id": item["id"], "date": first_seen[str(item["event_id"])][:10], "value": item["axes"][axis]}
+                for item in assessed[:AXES_RECENT_LIMIT]
+            ],
+            "missing": [
+                {"id": item["id"], "date": first_seen[str(item["event_id"])][:10],
+                 "next_question": _next_question(str(item["body"]))}
+                for item in assessed if item["axes"][axis] == "missing"
+            ][:AXES_RECENT_LIMIT],
+        })
+    return {"ok": True, "axes": summaries, "unassessed": len(decisions) - len(assessed)}
+
+
 @contextmanager
 def _store_lock(root: Path):
     _assert_private_directory(root, "store root")
@@ -586,6 +648,9 @@ def save_record(store: Store, value: Dict[str, object], resolve_conflict: bool =
         payload = serialize_operation(normalized)
     else:
         normalized = validate_input(value)
+        if normalized["kind"] == "decision" and normalized["schema_version"] != 2:
+            # 版1（軸なし）は読み込みだけ受け付ける。新規は軸を書かせる
+            raise StoreError("INVALID_RECORD", "decision recordはschema_version 2でaxesを持つ必要があります")
         payload = serialize_record(normalized)
     _reject_future(str(normalized["observed_at"]))
     payload_limit = MAX_JSON_BYTES if normalized["kind"] == "operation" else MAX_RECORD_BYTES
