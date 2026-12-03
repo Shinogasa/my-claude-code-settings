@@ -6,17 +6,20 @@ const TARGETS = [
   { language: 'paste-claudeai', label: 'Claude.ai', color: '#d97757' },
 ] as const
 
-// 描画の中だけで「いつ」をフェンスへ運ぶ印。保存された本文と /copy には入らない
-const MARK = '⁣when⁣'
+// 描画の中だけで、フェンスへ移した ▶ 行に付ける見えない印。保存された本文と /copy には入らない。
+// 印は見えないので、CodeBlock の hook が効かなくても、移した ▶ 行はブロックの1行目に読める形で残る
+const MARK = '\u2063\u2063'
 
-// フェンスの直前（空行1つまで）にある「▶ <AI> ／ <いつ>」の行
-const ABOVE = /^▶ [^\n]*? ／ ([^\n]+)\n\n?(```paste-[^\s`]+)\n/gm
+const LANGUAGES = TARGETS.map(t => t.language.replace('paste-', '')).join('|')
+
+// 対応するフェンスの直前（空行1つまで）にある「▶ <AI> ／ <いつ>」の行
+const ABOVE = new RegExp(`^(▶ [^\\n]*? ／ [^\\n]+)\\n\\n?(\`\`\`paste-(?:${LANGUAGES}))\\n`, 'gm')
 
 export const register: Register = on => {
-  // 返答の描画用 text だけを書き換え、直前の行を印付きでフェンスの1行目へ移す
-  on('ui.render', { component: 'AssistantMessage' }, ($, e, next) => {
+  // CodeBlock はターミナル専用なので、返答の書き換えもターミナルだけで行う
+  on('ui.render', { component: 'AssistantMessage', surface: 'terminal' }, ($, e, next) => {
     if (!e.props.text.includes('```paste-')) return next(e)
-    const text = e.props.text.replace(ABOVE, (_m, when, fence) => `${fence}\n${MARK}${when}\n`)
+    const text = e.props.text.replace(ABOVE, (_m, line, fence) => `${fence}\n${MARK}${line}\n`)
     return next({ ...e, props: { ...e.props, text } })
   })
 
@@ -26,9 +29,10 @@ export const register: Register = on => {
       if (!e.props.isClosed) return next(e)
 
       const [first = '', ...rest] = e.props.source.split('\n')
-      const hasWhen = first.startsWith(MARK)
-      const heading = hasWhen ? `▶ ${target.label} ／ ${first.slice(MARK.length)}` : `▶ ${target.label}`
-      const body = hasWhen ? rest.join('\n') : e.props.source
+      const hasLine = first.startsWith(MARK)
+      // 移した ▶ 行は書かれたとおりに出す（AI 名がフェンスと食い違っても見えるように）
+      const heading = hasLine ? first.slice(MARK.length) : `▶ ${target.label}`
+      const body = hasLine ? rest.join('\n') : e.props.source
 
       const { Box, Text } = $.ui.resolve(e)
       return (

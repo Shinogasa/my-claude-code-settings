@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-// 描画の中だけで「いつ」を運ぶ印（register.tsx と同じ値）
-const MARK = '⁣when⁣'
+// 描画の中だけで、移した ▶ 行に付ける見えない印（register.tsx と同じ値）
+const MARK = '\u2063\u2063'
 
 const BASE = { plugin: 'paste-blocks', surface: 'terminal' } as const
 
