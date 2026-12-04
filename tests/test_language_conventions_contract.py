@@ -122,5 +122,43 @@ class LanguageConventionsContract(unittest.TestCase):
                     self.assertIn(topic, text)
 
 
+def rule_line(lang, item_id):
+    for line in read(RULES[lang]).splitlines():
+        if f"[{item_id}]" in line:
+            return line
+    raise AssertionError(item_id)
+
+
+def reference_item(lang, item_id):
+    return read(REFERENCES[lang]).split(f"\n### {item_id} ", 1)[1].split("\n### ", 1)[0]
+
+
+class ReviewedItemsContract(unittest.TestCase):
+    """最終レビューで、版や原文と食い違っていた項目を固定する（ADR 0061）。"""
+
+    def test_k13_warns_config_loaded_modules_need_defaults_in_ktor2(self):
+        # Ktor 2.3.12 は設定ファイルで読み込むモジュールに、Application 以外の既定値の無い引数を渡せず、起動時に失敗する
+        for text in (rule_line("kotlin", "K13"), reference_item("kotlin", "K13")):
+            with self.subTest(text=text[:20]):
+                self.assertIn("既定値", text)
+        self.assertIn("原文（source jar）", reference_item("kotlin", "K13"))
+
+    def test_k14_is_conditional_on_engine_main(self):
+        # ktor.io は embeddedServer とコードでの設定も対等に書いている。選び方に踏み込まない
+        self.assertIn("EngineMain", rule_line("kotlin", "K14"))
+
+    def test_k11_cites_a_source_that_mentions_global_scope(self):
+        # coroutines-basics の原文に GlobalScope は出てこない
+        self.assertIn("GlobalScope", reference_item("kotlin", "K11"))
+        self.assertIn("-global-scope", reference_item("kotlin", "K11"))
+
+    def test_g15_does_not_forbid_loops(self):
+        # リリースノートは新しい関数を告げているだけで、ループより優先せよとは言っていない
+        for text in (rule_line("go", "G15"), reference_item("go", "G15")):
+            with self.subTest(text=text[:20]):
+                self.assertNotIn("ループを書かない", text)
+                self.assertNotIn("ループより優先", text)
+
+
 if __name__ == "__main__":
     unittest.main()
