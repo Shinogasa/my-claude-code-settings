@@ -101,6 +101,20 @@ AIが Kotlin を書くときに守る書き方の根拠であり、演習用の�
 - 対象: kotlinx.coroutines 1.10.1
 - 確認: 原文
 
+### K16 runBlocking を使う場面
+- 書き方: `runBlocking` は、suspend でない関数から suspend の関数を呼ぶほかに手が無いとき（変えられない外部の interface の実装など）だけ使う。suspend 関数・コルーチン・Ktor のハンドラの中では使わない
+- 理由: `runBlocking` は、起動したコルーチンが終わるまで今のスレッドを止める
+- 出典: https://kotlinlang.org/docs/coroutines-basics.html#runblocking
+- 対象: kotlinx.coroutines 1.10.1
+- 確認: 原文。ハンドラの中で使わないことは、スレッドを止めるという原文の説明からの帰結で、原文に直接は書かれていない
+
+### K17 CancellationException を握りつぶさない
+- 書き方: `CancellationException` を捕まえたら、処理の後に投げ直す。`catch (e: Exception)` は `CancellationException` も捕まえるので、同じように投げ直すか、先に分けて投げ直す
+- 理由: 捕まえたままにすると、取り消しが親子のコルーチンへ正しく伝わらなくなる
+- 出典: https://kotlinlang.org/docs/coroutines-cancellation.html#cancel-coroutines
+- 対象: kotlinx.coroutines 1.10.1
+- 確認: 原文。`Exception` をまとめて捕まえる場合は、`CancellationException` が `Exception` の下位の型であることからの帰結
+
 ## Ktor
 
 ### K12 ルーティングの分割

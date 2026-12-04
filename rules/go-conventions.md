@@ -25,6 +25,7 @@ Codex CLI では `~/.agents/skills/code-learning/references/go-conventions.md` �
 - エラー処理を先に書いて return し、正常系の字下げを浅く保つ。`else` に正常系を書かない [G01]
 - エラー文字列は小文字で始め、末尾に句読点を付けない [G09]
 - エラーを `_` で捨てない。通常のエラーに panic を使わない [G10]
+- エラーの比較は `==` ではなく `errors.Is`、型の取り出しは型アサーションではなく `errors.As` [G21]
 
 ## 型と設計
 
@@ -37,8 +38,10 @@ Codex CLI では `~/.agents/skills/code-learning/references/go-conventions.md` �
 
 ## 新しい書き方（`go.mod` の `go` 指令がそのバージョン以上のときだけ）
 
+- 1.18: 空の interface は `interface{}` ではなく `any` [G20]
 - 1.21: `min`・`max`・`clear` と、`slices`・`maps` パッケージに該当する関数があれば使う [G15]
 - 1.22: ループ変数の `v := v` を書かない。`for i := range n` を使う [G16]
+- 1.23: map のキーを並べるときは `slices.Sorted(maps.Keys(m))` [G22]
 - 1.24: テストの context は `t.Context()`、ベンチマークは `for b.Loop()` [G17]
 - 1.25: goroutine の起動と数えは `wg.Go(func() { ... })` [G18]
 - 1.26: `errors.AsType[T](err)` と、初期値つきの `new(式)` を使う [G19]

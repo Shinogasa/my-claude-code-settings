@@ -28,6 +28,8 @@ Codex CLI では `~/.agents/skills/code-learning/references/kotlin-conventions.m
 ## コルーチン
 
 - `GlobalScope` を使わない。寿命を管理するスコープの中で起動し、関数内の並行は `coroutineScope { }` で囲む [K11]
+- `runBlocking` は suspend でない関数から suspend の関数を呼ぶほかに手が無いときだけ。suspend 関数やハンドラの中で使わない [K16]
+- `CancellationException` を握りつぶさない。捕まえたら投げ直す。`Exception` をまとめて捕まえるときも同じ [K17]
 
 ## Ktor
 

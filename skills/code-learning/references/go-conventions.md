@@ -154,6 +154,27 @@ AIが Go を書くときに守る書き方の根拠であり、演習用のカ�
 - 対象: Go 1.26 以降
 - 確認: 原文
 
+### G20 any（Go 1.18）
+- 書き方: 空の interface の型は `interface{}` ではなく `any` と書く
+- 理由: `any` は空の interface の別名として追加され、`interface{}` の代わりに使える
+- 出典: https://go.dev/doc/go1.18#generics
+- 対象: Go 1.18 以降
+- 確認: 原文
+
+### G21 エラーの比較と取り出し
+- 書き方: センチネルエラーとの比較は `err == ErrX` ではなく `errors.Is(err, ErrX)`、エラーの型の取り出しは型アサーションではなく `errors.As`（1.26 以降は G19 の `errors.AsType`）を使う
+- 理由: `errors.Is` はラップされたエラーの木もたどるので、`err` が `ErrX` をラップしていても一致する。単純な等値比較より優先するよう書かれている
+- 出典: https://pkg.go.dev/errors#Is 、https://pkg.go.dev/errors#As 、https://go.dev/doc/go1.13#error_wrapping
+- 対象: Go 1.13 以降
+- 確認: 原文
+
+### G22 map のキーを並べる（Go 1.23）
+- 書き方: map のキーを並べ替えたスライスが要るときは、キーを集めるループと `sort` を書かずに `slices.Sorted(maps.Keys(m))` を使う
+- 理由: `maps.Keys` はキーのイテレータを返し、`slices.Sorted` はイテレータの値を新しいスライスに集めて並べ替える
+- 出典: https://go.dev/doc/go1.23#iterators
+- 対象: Go 1.23 以降
+- 確認: 原文
+
 ## 外した項目
 
 | 話題 | 外した理由 |
