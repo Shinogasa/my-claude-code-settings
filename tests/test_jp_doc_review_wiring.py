@@ -175,8 +175,10 @@ class WiringTests(unittest.TestCase):
 
     def test_stop_runs_read_check_and_code_learning_check(self):
         # コード学習の判定の一行の確認（ADR 0050）はStopだけに置く。サブエージェントはユーザーに問いを出せない
+        # 原則レビューの書き写し漏れの確認も、親が問いを聞いたあとの応答を見るのでStopだけに置く
         self.assertEqual(commands("Stop"), [guarded("skill-read-check.py", " stop"),
-                                            guarded("code-learning-check.py", " stop")])
+                                            guarded("code-learning-check.py", " stop"),
+                                            guarded("principle-relay-check.py", " stop")])
 
     def test_subagent_stop_runs_read_check(self):
         self.assertEqual(commands("SubagentStop"), [guarded("skill-read-check.py", " subagent-stop")])
