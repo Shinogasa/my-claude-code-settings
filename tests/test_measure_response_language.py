@@ -125,6 +125,19 @@ class MeasureTests(unittest.TestCase):
         ])
         self.assertIn("後 直前別の英語 ユーザー発言 1/1 ツール結果 0/0 通知 0/0 圧縮後 1/1", self.run_script("--since", "2026-12-03"))
 
+    def test_counts_language_of_compact_summaries(self):
+        def summary(text, at):
+            return {**prompt(text, at), "isCompactSummary": True}
+
+        self.session("a", [
+            summary("This session is being continued.\nThe user asked for a hook and the tests pass.", "2026-12-01T00:00:00Z"),
+            summary("前の会話の要約です。\nユーザーはフックを頼んでいて、テストは通っている。", "2026-12-05T00:00:00Z"),
+            summary("The user wants the plan.\nAll tests pass and the PR is open.", "2026-12-05T01:00:00Z"),
+        ])
+        output = self.run_script("--since", "2026-12-03")
+        self.assertIn("前 圧縮の要約 英語 1/1", output)
+        self.assertIn("後 圧縮の要約 英語 1/2", output)
+
     def test_harness_notice_is_counted_apart_from_user_prompt(self):
         self.session("a", [
             prompt("<task-notification>The agent finished.</task-notification>", "2026-12-05T00:00:00Z"),
