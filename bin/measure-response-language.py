@@ -10,7 +10,9 @@
 数える単位は、メインの会話（サブエージェントを除く）のアシスタントの text ブロック1つ。
 - 場面: 同じターンの後ろにツール呼び出しが続くものを「途中経過」、続かないものを「ターン末」とする
 - 直前: その text より前で最後に来た、ユーザー発言・ツール結果・ハーネスの通知（タグで始まる発言）のどれか。圧縮の後かどうかも別に数える
-- 日付は会話記録の timestamp（UTC）で分ける
+- 前後は会話記録の timestamp（UTC）と --since を文字列で比べて分ける。--since に日付だけを渡すと、その日の
+  0時（UTC）から後になる。変更を入れた時刻から数えたいときは `2026-12-05T06:00` のように時刻まで渡す
+- 区切りより前に圧縮したセッションの続きは、「圧縮後の英語」の行で「区切り前の圧縮」に分ける
 
 英語の判定は行ごとに行う。コード・「」『』の中・引用・URL を除いた行のうち、英語の機能語（the, is, now など）が
 2つ以上あり、ひらがながその数より少ない行を英語の行、ひらがなが3つ以上ある行を日本語の行とし、
@@ -24,7 +26,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-FENCED_CODE = re.compile(r"```.*?(?:```|\Z)", re.S)
+FENCED_CODE = re.compile(r"```.*?(?:```|\Z)|~~~.*?(?:~~~|\Z)", re.S)
 INLINE_CODE = re.compile(r"`[^`\n]*`")
 QUOTED = re.compile(r"「[^」]*」|『[^』]*』")
 URL = re.compile(r"https?://\S+")
@@ -56,7 +58,8 @@ def stopword_count(line: str) -> int:
     return count
 
 
-def is_english(text: str) -> bool:
+def language_of(text: str) -> str:
+    """"en"・"ja"・"unknown" のどれかを返す。英語と判定できないものを日本語に数えないため、3つに分ける。"""
     english = japanese = 0
     for line in prose_lines(text):
         hiragana = len(HIRAGANA.findall(line))
@@ -65,7 +68,15 @@ def is_english(text: str) -> bool:
             english += 1
         elif hiragana >= 3:
             japanese += 1
-    return english > 0 and english > japanese
+    if english > 0 and english > japanese:
+        return "en"
+    if japanese > 0 and japanese >= english:
+        return "ja"
+    return "unknown"
+
+
+def is_english(text: str) -> bool:
+    return language_of(text) == "en"
 
 
 def is_prompt(entry: dict) -> bool:
@@ -103,7 +114,7 @@ def message_text(entry: dict) -> str:
 
 
 def measure_summaries(path: Path):
-    """圧縮の要約ごとに (日付, 英語か) を返す。圧縮の後の文脈の先頭に入る、いちばん大きな文の塊なので別に数える。"""
+    """圧縮の要約ごとに (時刻, 言語) を返す。圧縮の後の文脈の先頭に入る、いちばん大きな文の塊なので別に数える。"""
     summaries = []
     for line in path.open(encoding="utf-8", errors="replace"):
         try:
@@ -111,19 +122,20 @@ def measure_summaries(path: Path):
         except json.JSONDecodeError:
             continue
         if isinstance(entry, dict) and entry.get("isCompactSummary") and not entry.get("isSidechain"):
-            summaries.append(((entry.get("timestamp") or "")[:10] or "(時刻なし)", is_english(message_text(entry))))
+            summaries.append((entry.get("timestamp") or "", language_of(message_text(entry))))
     return summaries
 
 
 def measure(path: Path):
-    """(日付, 英語か, 場面, 直前, 直近の圧縮の要約の言語) を text ブロックごとに返す。
+    """(時刻, 英語か, 場面, 直前, 直近の圧縮) を text ブロックごとに返す。
 
-    要約の言語は、圧縮の前なら None、要約が英語なら "en"、日本語なら "ja"、要約が見つからなければ "unknown"。
+    直近の圧縮は、圧縮の前なら None、後なら (要約の言語, 圧縮の時刻)。要約の言語は "en"・"ja"・"unknown"
+    （どちらとも判定できない）、要約が見つからなければ "missing"。
     """
     records = []
     pending = []  # このターンでまだ場面が決まっていない text
     context = "none"
-    summary_lang = None
+    compaction = None
 
     def close(scene):
         for record in pending:
@@ -139,10 +151,10 @@ def measure(path: Path):
             continue
         kind = entry.get("type")
         if kind == "system" and entry.get("subtype") == "compact_boundary":
-            summary_lang = "unknown"
+            compaction = ("missing", entry.get("timestamp") or "")
         elif kind == "user":
             if entry.get("isCompactSummary"):
-                summary_lang = "en" if is_english(message_text(entry)) else "ja"
+                compaction = (language_of(message_text(entry)), compaction[1] if compaction else entry.get("timestamp") or "")
             elif is_tool_result(entry):
                 context = "tool"
             elif is_prompt(entry):
@@ -155,8 +167,7 @@ def measure(path: Path):
                 if content.get("type") == "tool_use":
                     close("progress")
                 elif content.get("type") == "text" and content.get("text", "").strip():
-                    day = (entry.get("timestamp") or "")[:10] or "(時刻なし)"
-                    pending.append((day, is_english(content["text"]), context, summary_lang))
+                    pending.append((entry.get("timestamp") or "", is_english(content["text"]), context, compaction))
     close("final")
     return records
 
@@ -164,7 +175,7 @@ def measure(path: Path):
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=Path.home() / ".claude" / "projects")
-    parser.add_argument("--since", default="2026-12-03", help="この日付（UTC）以降を「後」とする")
+    parser.add_argument("--since", default="2026-12-03", help="この日付か日時（UTC、例 2026-12-05T06:00）以降を「後」とする")
     parser.add_argument("--project", default="", help="プロジェクトのディレクトリ名にこの文字列を含むものだけ数える")
     args = parser.parse_args()
 
@@ -184,11 +195,20 @@ def main() -> int:
         except OSError:
             unreadable += 1
             continue
-        for day, english, scene, context, summary_lang in records:
-            compacted = summary_lang is not None
+        for at, english, scene, context, compaction in records:
+            compacted = compaction is not None
+            after = at >= args.since
+            if not compacted:
+                summary_lang = None
+            elif after and compaction[1] < args.since:
+                # 区切りより前に圧縮したセッションの続き。区切りの後の変更が効いた圧縮ではないので分ける
+                summary_lang = "carried"
+            else:
+                summary_lang = compaction[0]
+            day = at[:10] or "(時刻なし)"
             days[day][0] += 1
             days[day][1] += int(english)
-            counter = periods["後" if day >= args.since else "前"]
+            counter = periods["後" if after else "前"]
             counter["total"] += 1
             counter[scene] += 1
             counter[f"after_{context}"] += 1
@@ -200,10 +220,10 @@ def main() -> int:
                 counter[f"english_after_{context}"] += 1
                 counter["english_compacted"] += int(compacted)
                 counter[f"english_summary_{summary_lang}"] += 1
-        for day, english in summaries:
-            counter = periods["後" if day >= args.since else "前"]
+        for at, lang in summaries:
+            counter = periods["後" if at >= args.since else "前"]
             counter["summary"] += 1
-            counter["english_summary"] += int(english)
+            counter[f"summary_lang_{lang}"] += 1
 
     print(f"区切り: {args.since}（UTC）。数える単位はメインの会話のアシスタントの text ブロック")
     for name, c in periods.items():
@@ -216,13 +236,14 @@ def main() -> int:
                   ("ユーザー発言", "after_user"), ("ツール結果", "after_tool"),
                   ("通知", "after_notice"), ("圧縮後", "compacted"))))
     for name, c in periods.items():
-        print(f"{name} 圧縮の要約 英語 {c['english_summary']}/{c['summary']}")
+        print(f"{name} 圧縮の要約 英語 {c['summary_lang_en']}/{c['summary']} "
+              f"日本語 {c['summary_lang_ja']} 判定不能 {c['summary_lang_unknown']}")
     for name, c in periods.items():
         # 要約が英語だから応答が英語になるのかを、日本語の要約の後と比べて確かめる
         print(f"{name} 圧縮後の英語 "
-              f"要約が英語 {c['english_summary_en']}/{c['summary_en']} "
-              f"要約が日本語 {c['english_summary_ja']}/{c['summary_ja']} "
-              f"要約なし {c['english_summary_unknown']}/{c['summary_unknown']}")
+              + " ".join(f"{label} {c[f'english_summary_{key}']}/{c[f'summary_{key}']}" for label, key in (
+                  ("要約が英語", "en"), ("要約が日本語", "ja"), ("要約が判定不能", "unknown"),
+                  ("要約なし", "missing"), ("区切り前の圧縮", "carried"))))
     print("日 応答 英語")
     for day in sorted(days):
         print(day, *days[day])
