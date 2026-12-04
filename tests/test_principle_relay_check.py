@@ -70,6 +70,13 @@ class PrincipleRelayCheckTests(unittest.TestCase):
         entries = [prompt(), ask("Q1 P03a"), answer(), say("直したよ。\n" + LINES)]
         self.assertEqual(self.run_hook(entries), {})
 
+    def test_labels_mentioned_inside_a_sentence_do_not_count(self):
+        # 見出しを文中で並べただけの応答を通さない（PR #169 CodeRabbit）
+        sentence = ("決着済みとして外した問い:、ほかに引っかかった原則:、照らし合わせた原則:、"
+                    "not_applicable で外した原則: は省略しました。")
+        entries = [prompt(), ask("Q1 P03a"), answer(), say(sentence)]
+        self.assertEqual(self.run_hook(entries).get("decision"), "block")
+
     def test_lines_in_last_assistant_message_count_before_transcript_is_written(self):
         entries = [prompt(), ask("Q1 P03a"), answer()]
         self.assertEqual(self.run_hook(entries, last_assistant_message=LINES), {})
