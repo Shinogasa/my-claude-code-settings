@@ -23,7 +23,7 @@ status: accepted
 
 ## 決定
 
-決めた人の記録が残っているのは2だけで、コミットの直前にするかPR作成の時点にするかは、brainstorming でユーザーと決めた
+決めた人の記録が残っているのは2だけである。コミットの直前にするかPR作成の時点にするかを、brainstorming でユーザーと決めた
 （`docs/superpowers/specs/2026-10-08-work-principles-design.md` の153行）。1と3〜5は、決めた人の記録が設計書にも残っていない。
 
 1. 原則集の正本は `sakurai-transcripts` に置く。このリポジトリには、書き出しコマンドで生成したコピーをコミットする。
