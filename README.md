@@ -536,7 +536,8 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 │   ├── persona.md               #   応答の口調（bin/persona が personas/ から書き写す。追跡しない）
 │   ├── output-formatting.md     #   URL表示フォーマット
 │   ├── task-management.md       #   タスク管理手順
-│   ├── ecc-coding-style.md      #   コーディングスタイル
+│   ├── go-conventions.md        #   Go の書き方（*.go を読んだときだけ。根拠は skills/code-learning/references/）
+│   ├── kotlin-conventions.md    #   Kotlin・Ktor・Kotest の書き方（*.kt・*.kts を読んだときだけ）
 │   └── ecc-development-workflow.md  # 開発ワークフロー
 ├── personas/                    # 応答の口調の版（casual.md が既定、polite.md）
 ├── hooks/                       # hookスクリプト（配線は settings.json.template と codex/hooks.json）

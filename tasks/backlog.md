@@ -1643,6 +1643,8 @@ Python や Markdown だけを触る作業中も常に効いている。
 2026-10-07の棚卸しで `ecc-testing.md` を削除し、`ecc-development-workflow.md` を縮めた。
 候補は `ecc-coding-style.md` と `ecc-development-workflow.md` の2つになった。`paths:` を付けるかは、上の着手条件のとおり。
 
+2026-12-04、`ecc-coding-style.md` を削除した（ADR 0061）。候補は `ecc-development-workflow.md` だけになった。
+
 ### コンテナ環境で PreToolUse フックが fail-open している → `cw-workspace-local` へ移管する（先方への追記待ち）
 
 2026-08-16 に、Linux コンテナで `rtk: Permission denied` などの `hook_non_blocking_error` が
@@ -1729,7 +1731,7 @@ ECC由来のほかの資産も、同じように古いか誤っている可能�
 - frontmatterだけ変えたもの: `agents/` の `build-error-resolver`・`code-architect`・`code-explorer`・`code-simplifier`・`refactor-cleaner`・`silent-failure-hunter`。
   ローカルの差は `tools:` の書き方と `color:` だけ。上流は後から「Prompt Defense Baseline」の節を足した
 - 作り変えたもの（自前の資産として残す想定）: `agents/security-reviewer`（読み取り専用・`permissionMode: plan`。`rules/security-review-policy.md` が前提にしている）、
-  `agents/planner`（`effort: high` と手順の追加）、`rules/ecc-development-workflow.md`（superpowersとの分担に書き換え）、`rules/ecc-coding-style.md`（ADR 0040で `paths:` を追加）
+  `agents/planner`（`effort: high` と手順の追加）、`rules/ecc-development-workflow.md`（superpowersとの分担に書き換え）、`rules/ecc-coding-style.md`（ADR 0040で `paths:` を追加。2026-12-04 に削除済み。ADR 0061）
 
 気をつける点は次のとおり。
 
