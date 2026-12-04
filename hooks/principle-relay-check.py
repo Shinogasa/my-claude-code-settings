@@ -68,8 +68,9 @@ def check(payload: dict) -> Optional[dict]:
     last_message = payload.get("last_assistant_message")
     if isinstance(last_message, str):
         texts.append(last_message)
-    body = "\n".join(texts)
-    missing = [label for label in REQUIRED_LABELS if label not in body]
+    # 見出しは行の頭（箇条書きの記号や空白の後）にあるものだけ数える。文中で並べただけの応答を通さない
+    heads = {line.strip().lstrip("-*・ ").strip() for text in texts for line in text.splitlines()}
+    missing = [label for label in REQUIRED_LABELS if not any(head.startswith(label) for head in heads)]
     if not missing:
         return None
     if payload.get("stop_hook_active"):
