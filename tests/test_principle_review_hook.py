@@ -143,7 +143,10 @@ class BlockOnceTests(HookCase):
         # 問いはAskUserQuestionで1問ずつ聞き、答える前に親の案を出さない（設計書 2026-12-04-principle-review-one-by-one）
         self.assertIn("AskUserQuestion", reason)
         self.assertIn("見出しは Q<番号> <原則ID>", reason)
-        self.assertIn("会話で決着済み（経緯を成果物に足す）", reason)
+        # 会話で決着済みの問いは親が外し、外したことを一覧で見せる（2026-12-04、設計書へのレビューの答え）
+        self.assertNotIn("会話で決着済み（経緯を成果物に足す）", reason)
+        self.assertIn("会話で決着済みのものは聞かずに、経緯を成果物に書き足す", reason)
+        self.assertIn("決着済みとして外した問い:", reason)
         self.assertIn("ユーザーが答えるまで、自分の案・推奨・解説を出さない", reason)
         self.assertIn("問いが無ければ AskUserQuestion を呼ばない", reason)
         self.assertIn("AskUserQuestion が使えないときは、返ってきた問いを要約せずにユーザーへ出す", reason)
