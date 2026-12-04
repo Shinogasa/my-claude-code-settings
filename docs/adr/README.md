@@ -117,5 +117,7 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0055](0055-transcript-retention-one-year.md) | Claude Code のセッションログの保持期間 | 2026-11-19 | accepted |
 | [0056](0056-personal-overlay-non-env-keys.md) | 個人プロファイルのoverlayに、`env` 以外のキーも通す | 2026-11-19 | accepted |
 | [0057](0057-grilling-fork-without-recommendation.md) | grilling skill を上流からフォークし、推奨回答を外す | 2026-11-25 | accepted |
+| [0058](0058-design-predict-fixed-axes.md) | 設計Predictを固定3軸で数え、欠落したときだけ追加で問う | 2026-12-03 | accepted |
 | [0059](0059-mods-in-settings-repo-folder-marketplace.md) | Claude Code の mod を設定リポジトリに置き、手元のフォルダのマーケットプレイスとして入れる | 2026-12-03 | accepted |
 | [0060](0060-pattern-catalog-for-any-language.md) | パターンカタログを、重点学習中でない言語にも使う | 2026-12-03 | accepted |
+| [0062](0062-code-learning-count-by-form.md) | コード学習を形式ごとに数え、ヒントの数を記録に持たせる | 2026-12-03 | accepted |
