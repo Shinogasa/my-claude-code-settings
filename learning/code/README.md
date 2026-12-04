@@ -111,7 +111,7 @@ OFF中はoperationも作らない。
 ## 成長と保持
 
 独立成功は、能力IDではなく**言語×形式**で数える。同じ言語・同じ形式で、初回`pass`・event全体の`hints`が0・転移`pass`の
-recordが**別のeventに2件以上**あるときに成り立つ（`skills/code-learning/references/forms.md`、ADR 0060）。
+recordが**別のeventに2件以上**あるときに成り立つ（`skills/code-learning/references/forms.md`、ADR 0062）。
 数えるのは各eventの有効な末尾（訂正されていない最新の版2 record）だけである。成功の回を後で失敗に訂正したら、その回は数えない。
 開始契機、既知のコード、提示済み情報、支援量が比較不能なら判断を保留する。記録が無いことは未習得の証拠ではない。
 

@@ -9,7 +9,7 @@
 
 **Tech Stack:** Python 3 標準ライブラリ（`unittest`）、Markdown
 
-**Spec:** `docs/adr/0060-code-learning-count-by-form.md` の「決定」節（以下の Global Constraints に要点を写した）
+**Spec:** `docs/adr/0062-code-learning-count-by-form.md` の「決定」節（以下の Global Constraints に要点を写した）
 
 ## Global Constraints
 
@@ -122,14 +122,14 @@
 
 ### Task 4: ADR・backlog・PR
 
-- [ ] ADR 0060 を確定する（計画の前に書いた版を、実装で変わった点があれば直す）
+- [ ] ADR 0062 を確定する（計画の前に書いた版を、実装で変わった点があれば直す）
 - [ ] `tasks/backlog.md` から T4 を消す。「`other` の record が出たら言語の一覧を見直す」を着手条件つきで積む
 - [ ] 全件テスト `bash tests/run.sh --all` → OK（未コミットの変更が無い作業ツリーで）
 - [ ] verification-before-completion → push → PR
 
 ### Task 5: 既存の code record のまとめ直し（マージして本体を pull した後）
 
-目的は、過去の回のヒント数の推移を `forms` で見られるようにすること。今の15件は成功の条件を満たさないので、まとめ直しても `success_count` は0のままになる（ADR 0060 の決定2）。
+目的は、過去の回のヒント数の推移を `forms` で見られるようにすること。今の15件は成功の条件を満たさないので、まとめ直しても `success_count` は0のままになる（ADR 0062 の決定2）。
 
 **Files:**
 - Create（git 管理外）: `tasks/todo/t4-code-learning-forms/judgments.json`、`migrate.py`、`verify.py`

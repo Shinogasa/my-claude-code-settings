@@ -511,7 +511,7 @@ def list_axes(env: Mapping[str, str]) -> Dict[str, object]:
 
 
 def list_forms(env: Mapping[str, str]) -> Dict[str, object]:
-    """コード学習の言語×形式ごとに、独立した成功とヒント数を集計する（ADR 0060）。"""
+    """コード学習の言語×形式ごとに、独立した成功とヒント数を集計する（ADR 0062）。"""
     from learning_store.schema import CODE_MODES, LANGUAGE_ORDER, analyze_history, conflicting_events
 
     store = load_store(env)

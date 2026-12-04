@@ -171,7 +171,7 @@ class CodeLearningSkillContract(unittest.TestCase):
                 self.assertIn(field, text)
         self.assertIn("抽象化できない場合は保存しない", text)
         self.assertIn("説明・転移回答だけ", text)
-        # コード学習の独立成功は言語×形式で数える（ADR 0060）
+        # コード学習の独立成功は言語×形式で数える（ADR 0062）
         self.assertIn("言語×形式", text)
         self.assertIn("別のeventに2件以上", text)
         self.assertIn("自動同期しない", text)
@@ -337,7 +337,7 @@ class ReadFormContract(unittest.TestCase):
 
 
 class TestFormsContract(unittest.TestCase):
-    """コード学習を言語×形式で数え、ヒント数で伸びを見る契約を固定する（ADR 0060）。"""
+    """コード学習を言語×形式で数え、ヒント数で伸びを見る契約を固定する（ADR 0062）。"""
 
     FORMS_REFERENCE = ROOT / "skills" / "code-learning" / "references" / "forms.md"
 
