@@ -145,14 +145,14 @@ class BlockOnceTests(HookCase):
         self.assertIn("見出しは Q<番号> <原則ID>", reason)
         # 会話で決着済みの問いは親が外し、外したことを一覧で見せる（2026-12-04、設計書へのレビューの答え）
         self.assertNotIn("会話で決着済み（経緯を成果物に足す）", reason)
-        self.assertIn("会話で決着済みのものは聞かずに、経緯を成果物に書き足す", reason)
+        self.assertIn("会話で決着済みのものは聞かずに外す", reason)
         self.assertIn("決着済みとして外した問い:", reason)
         # 問いの形でない出力（原則集を読めなかった等）を「問い0件」と読んで流さない（最終レビュー Important 1）
         self.assertIn("問いの形でも最後の2行の形でもないときは、要約せずにそのまま見せ、コミットを実行し直さない", reason)
         # 先に stage 済みで commit だけを止めたとき、書き足した経緯がコミットから漏れる（最終レビュー Important 2）
-        # ファイル全体の git add は、ユーザーが未ステージで残した変更までコミットに入れる（PR #166 CodeRabbit）
-        self.assertIn("書き足す前に未ステージの変更が無いファイルだけ、git add してから実行し直す", reason)
-        self.assertIn("未ステージの変更があるファイルは、git add せずにユーザーに確かめる", reason)
+        # 実行し直す前に経緯を書き足すと、止めたコマンドのステージ範囲が変わる（PR #166 CodeRabbit の Major 2件）
+        self.assertIn("経緯は、止めたコマンドを実行し直したあとで成果物に書き足し、別のコミットにする", reason)
+        self.assertNotIn("git add してから実行し直す", reason)
         self.assertIn("ユーザーが答えるまで、自分の案・推奨・解説を出さない", reason)
         self.assertIn("問いが無ければ AskUserQuestion を呼ばない", reason)
         self.assertIn("AskUserQuestion が使えないときは、返ってきた問いを要約せずにユーザーへ出す", reason)
