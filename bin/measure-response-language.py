@@ -116,11 +116,14 @@ def measure_summaries(path: Path):
 
 
 def measure(path: Path):
-    """(日付, 英語か, 場面, 直前, 圧縮後か) を text ブロックごとに返す。"""
+    """(日付, 英語か, 場面, 直前, 直近の圧縮の要約の言語) を text ブロックごとに返す。
+
+    要約の言語は、圧縮の前なら None、要約が英語なら "en"、日本語なら "ja"、要約が見つからなければ "unknown"。
+    """
     records = []
     pending = []  # このターンでまだ場面が決まっていない text
     context = "none"
-    compacted = False
+    summary_lang = None
 
     def close(scene):
         for record in pending:
@@ -136,9 +139,11 @@ def measure(path: Path):
             continue
         kind = entry.get("type")
         if kind == "system" and entry.get("subtype") == "compact_boundary":
-            compacted = True
+            summary_lang = "unknown"
         elif kind == "user":
-            if is_tool_result(entry):
+            if entry.get("isCompactSummary"):
+                summary_lang = "en" if is_english(message_text(entry)) else "ja"
+            elif is_tool_result(entry):
                 context = "tool"
             elif is_prompt(entry):
                 close("final")
@@ -151,7 +156,7 @@ def measure(path: Path):
                     close("progress")
                 elif content.get("type") == "text" and content.get("text", "").strip():
                     day = (entry.get("timestamp") or "")[:10] or "(時刻なし)"
-                    pending.append((day, is_english(content["text"]), context, compacted))
+                    pending.append((day, is_english(content["text"]), context, summary_lang))
     close("final")
     return records
 
@@ -179,7 +184,8 @@ def main() -> int:
         except OSError:
             unreadable += 1
             continue
-        for day, english, scene, context, compacted in records:
+        for day, english, scene, context, summary_lang in records:
+            compacted = summary_lang is not None
             days[day][0] += 1
             days[day][1] += int(english)
             counter = periods["後" if day >= args.since else "前"]
@@ -187,11 +193,13 @@ def main() -> int:
             counter[scene] += 1
             counter[f"after_{context}"] += 1
             counter["compacted"] += int(compacted)
+            counter[f"summary_{summary_lang}"] += 1
             if english:
                 counter["english"] += 1
                 counter[f"english_{scene}"] += 1
                 counter[f"english_after_{context}"] += 1
                 counter["english_compacted"] += int(compacted)
+                counter[f"english_summary_{summary_lang}"] += 1
         for day, english in summaries:
             counter = periods["後" if day >= args.since else "前"]
             counter["summary"] += 1
@@ -209,6 +217,12 @@ def main() -> int:
                   ("通知", "after_notice"), ("圧縮後", "compacted"))))
     for name, c in periods.items():
         print(f"{name} 圧縮の要約 英語 {c['english_summary']}/{c['summary']}")
+    for name, c in periods.items():
+        # 要約が英語だから応答が英語になるのかを、日本語の要約の後と比べて確かめる
+        print(f"{name} 圧縮後の英語 "
+              f"要約が英語 {c['english_summary_en']}/{c['summary_en']} "
+              f"要約が日本語 {c['english_summary_ja']}/{c['summary_ja']} "
+              f"要約なし {c['english_summary_unknown']}/{c['summary_unknown']}")
     print("日 応答 英語")
     for day in sorted(days):
         print(day, *days[day])
