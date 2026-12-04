@@ -138,6 +138,22 @@ class MeasureTests(unittest.TestCase):
         self.assertIn("前 圧縮の要約 英語 1/1", output)
         self.assertIn("後 圧縮の要約 英語 1/2", output)
 
+    def test_splits_lines_after_compaction_by_summary_language(self):
+        def summary(text, at):
+            return {**prompt(text, at), "isCompactSummary": True}
+
+        en = "The tests pass and the PR is open."
+        self.session("a", [
+            compacted("2026-12-05T00:00:00Z"),
+            summary("The user asked for a hook.\nAll the tests pass now.", "2026-12-05T00:00:01Z"),
+            say(en, "2026-12-05T00:01:00Z"),
+            say("日本語で続けるね。", "2026-12-05T00:02:00Z"),
+            compacted("2026-12-05T01:00:00Z"),
+            summary("ユーザーはフックを頼んでいる。\nテストは通っている。", "2026-12-05T01:00:01Z"),
+            say("日本語で続けるね。", "2026-12-05T01:01:00Z"),
+        ])
+        self.assertIn("後 圧縮後の英語 要約が英語 1/2 要約が日本語 0/1", self.run_script("--since", "2026-12-03"))
+
     def test_harness_notice_is_counted_apart_from_user_prompt(self):
         self.session("a", [
             prompt("<task-notification>The agent finished.</task-notification>", "2026-12-05T00:00:00Z"),
