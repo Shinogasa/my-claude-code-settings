@@ -112,8 +112,8 @@ class MeasureTests(unittest.TestCase):
         output = self.run_script("--since", "2026-12-03")
         self.assertIn("前 応答 2 英語 1 途中経過 1/1 ターン末 0/1", output)
         self.assertIn("後 応答 1 英語 1 途中経過 0/0 ターン末 1/1", output)
-        self.assertIn("前 英語の直前 ユーザー発言 1 ツール結果 0 圧縮後 0", output)
-        self.assertIn("後 英語の直前 ユーザー発言 0 ツール結果 1 圧縮後 0", output)
+        self.assertIn("前 英語の直前 ユーザー発言 1 ツール結果 0 通知 0 圧縮後 0", output)
+        self.assertIn("後 英語の直前 ユーザー発言 0 ツール結果 1 通知 0 圧縮後 0", output)
         self.assertIn("2026-12-01 2 1", output)
         self.assertIn("読めなかったファイル 0", output)
 
@@ -123,7 +123,14 @@ class MeasureTests(unittest.TestCase):
             compacted("2026-12-05T00:01:00Z"),
             say("All done and the tests pass.", "2026-12-05T00:02:00Z"),
         ])
-        self.assertIn("後 英語の直前 ユーザー発言 1 ツール結果 0 圧縮後 1", self.run_script("--since", "2026-12-03"))
+        self.assertIn("後 英語の直前 ユーザー発言 1 ツール結果 0 通知 0 圧縮後 1", self.run_script("--since", "2026-12-03"))
+
+    def test_harness_notice_is_counted_apart_from_user_prompt(self):
+        self.session("a", [
+            prompt("<task-notification>The agent finished.</task-notification>", "2026-12-05T00:00:00Z"),
+            say("The agent is done and the tests pass.", "2026-12-05T00:01:00Z"),
+        ])
+        self.assertIn("後 英語の直前 ユーザー発言 0 ツール結果 0 通知 1 圧縮後 0", self.run_script("--since", "2026-12-03"))
 
     def test_subagent_lines_are_not_counted(self):
         self.session("a", [prompt("やって", "2026-12-05T00:00:00Z"),
