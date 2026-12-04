@@ -456,6 +456,20 @@ def _next_question(body: str) -> Optional[str]:
     return None
 
 
+def _first_seen(records) -> Dict[str, str]:
+    """eventごとに最も古いobserved_atを返す。
+
+    訂正recordは保存した日の時刻を持つので、出題の日はeventの最初のrecordから取る。
+    """
+    first_seen: Dict[str, str] = {}
+    for item in records:
+        event_id = str(item["event_id"])
+        observed = str(item["observed_at"])
+        if event_id not in first_seen or observed < first_seen[event_id]:
+            first_seen[event_id] = observed
+    return first_seen
+
+
 def list_axes(env: Mapping[str, str]) -> Dict[str, object]:
     """設計Predictの軸ごとに、独立した成功と再挑戦待ちを集計する（ADR 0058）。"""
     from learning_store.schema import AXES, analyze_history, conflicting_events
@@ -470,13 +484,7 @@ def list_axes(env: Mapping[str, str]) -> Dict[str, object]:
             "訂正履歴に複数の有効末尾があります",
             {"conflicts": {key: list(value) for key, value in conflicts.items()}},
         )
-    # 訂正recordは保存した日の時刻を持つので、出題の日はeventの最初のrecordから取る
-    first_seen: Dict[str, str] = {}
-    for item in records:
-        event_id = str(item["event_id"])
-        observed = str(item["observed_at"])
-        if event_id not in first_seen or observed < first_seen[event_id]:
-            first_seen[event_id] = observed
+    first_seen = _first_seen(records)
     decisions = [heads[0] for heads in history.heads_by_event.values() if heads[0]["kind"] == "decision"]
     assessed = [item for item in decisions if item["schema_version"] == 2]
     assessed.sort(key=lambda item: (first_seen[str(item["event_id"])], str(item["id"])), reverse=True)
@@ -500,6 +508,52 @@ def list_axes(env: Mapping[str, str]) -> Dict[str, object]:
             ][:AXES_RECENT_LIMIT],
         })
     return {"ok": True, "axes": summaries, "unassessed": len(decisions) - len(assessed)}
+
+
+def list_forms(env: Mapping[str, str]) -> Dict[str, object]:
+    """コード学習の言語×形式ごとに、独立した成功とヒント数を集計する（ADR 0060）。"""
+    from learning_store.schema import CODE_MODES, LANGUAGE_ORDER, analyze_history, conflicting_events
+
+    store = load_store(env)
+    records, _operations = scan_records(store)
+    history = analyze_history(records)
+    conflicts = conflicting_events(history)
+    if conflicts:
+        raise StoreError(
+            "EVENT_CONFLICT",
+            "訂正履歴に複数の有効末尾があります",
+            {"conflicts": {key: list(value) for key, value in conflicts.items()}},
+        )
+    first_seen = _first_seen(records)
+    codes = [heads[0] for heads in history.heads_by_event.values() if heads[0]["kind"] == "code"]
+    assessed = [item for item in codes if item["schema_version"] == 2]
+    assessed.sort(key=lambda item: (first_seen[str(item["event_id"])], str(item["id"])), reverse=True)
+    order = LANGUAGE_ORDER
+    present = {item["language"] for item in assessed}
+    languages = []
+    for language in [name for name in order if name in present] + ([None] if None in present else []):
+        forms = []
+        for mode in CODE_MODES:
+            items = [item for item in assessed if item["language"] == language and item["mode"] == mode]
+            success_count = sum(
+                1 for item in items
+                if item["initial_result"] == "pass" and item["hints"] == 0
+                and item["transfer_result"] == "pass"
+            )
+            forms.append({
+                "mode": mode,
+                "independent_success": success_count >= 2,
+                "success_count": success_count,
+                "count": len(items),
+                "recent": [
+                    {"id": item["id"], "date": first_seen[str(item["event_id"])][:10],
+                     "hints": item["hints"], "initial_result": item["initial_result"],
+                     "transfer_result": item["transfer_result"]}
+                    for item in items[:AXES_RECENT_LIMIT]
+                ],
+            })
+        languages.append({"language": language, "forms": forms})
+    return {"ok": True, "languages": languages, "unassessed": len(codes) - len(assessed)}
 
 
 @contextmanager
@@ -673,9 +727,13 @@ def save_record(store: Store, value: Dict[str, object], resolve_conflict: bool =
         if existing is not None:
             existing["event_id"] = normalized["event_id"]
             return existing
-        if normalized["kind"] == "decision" and normalized["schema_version"] != 2:
-            # 版1（軸なし）は読み込みと、保存済みと同じ内容の再送だけ受け付ける。新規は軸を書かせる
-            raise StoreError("INVALID_RECORD", "decision recordはschema_version 2でaxesを持つ必要があります")
+        if normalized["kind"] in ("decision", "code") and normalized["schema_version"] != 2:
+            # 版1は読み込みと、保存済みと同じ内容の再送だけ受け付ける。新規は版2のキーを書かせる
+            required = "axes" if normalized["kind"] == "decision" else "languageとhints"
+            raise StoreError(
+                "INVALID_RECORD",
+                f"{normalized['kind']} recordはschema_version 2で{required}を持つ必要があります",
+            )
 
         if normalized["kind"] != "operation":
             event_id = str(normalized["event_id"])

@@ -23,7 +23,7 @@ Investigate、Review、Modify、Write、Readから選ぶ。Explainだけなら�
 
 | キー | 内容 |
 |---|---|
-| `schema_version` | `1` |
+| `schema_version` | `2`（新規保存は版2だけ。版1は読み込みと同じ内容の再送だけ受け付ける） |
 | `id` | record固有のUUID。省略する（下記） |
 | `event_id` | 初回・再試行・訂正で共有するUUID。イベントの最初の保存では省略する（下記） |
 | `observed_at` | timezone付きISO 8601。省略する（下記） |
@@ -34,6 +34,8 @@ Investigate、Review、Modify、Write、Readから選ぶ。Explainだけなら�
 | `initial_result` | `pass` / `partial` / `fail` / `unverified` |
 | `retry_result` | 上記4値または `not_attempted` |
 | `transfer_result` | 上記4値または `not_attempted` |
+| `language` | `go` / `kotlin` / `swift` / `other` または `null`（言語ではない対象） |
+| `hints` | 0以上の整数。event全体（初回・再試行・転移）のヒント数の合計 |
 | `supersedes` | 同じeventの旧record ID配列。初版は空配列 |
 | `body` | 下記見出しを持つ非空本文 |
 
@@ -108,9 +110,10 @@ OFF中はoperationも作らない。
 
 ## 成長と保持
 
-同じ能力を**別文脈で2回**実証し、2回目は**実質ヒントなし**で、理由・検証・転移が
-scopeに合う場合だけ独立成功の候補にする。開始契機、既知のコード、提示済み情報、支援量が
-比較不能なら判断を保留する。記録が無いことは未習得の証拠ではない。
+独立成功は、能力IDではなく**言語×形式**で数える。同じ言語・同じ形式で、初回`pass`・event全体の`hints`が0・転移`pass`の
+recordが**別のeventに2件以上**あるときに成り立つ（`skills/code-learning/references/forms.md`、ADR 0060）。
+数えるのは各eventの有効な末尾（訂正されていない最新の版2 record）だけである。成功の回を後で失敗に訂正したら、その回は数えない。
+開始契機、既知のコード、提示済み情報、支援量が比較不能なら判断を保留する。記録が無いことは未習得の証拠ではない。
 
 最後の独立成功から**7日以上**空いた**関連実作業**が来た場合だけ保持確認の候補に戻せる。
 日付を変えたfixtureや即時の転移を長期保持と呼ばない。関連実作業が来なければ保持は未確認とする。

@@ -13,6 +13,7 @@ from learning_store.store import (
     import_legacy,
     init_store,
     list_axes,
+    list_forms,
     list_records,
     load_store,
     read_record_input,
@@ -33,6 +34,7 @@ def parser() -> argparse.ArgumentParser:
     listing = subcommands.add_parser("list")
     listing.add_argument("--capability")
     subcommands.add_parser("axes", help="設計Predictの軸ごとの独立した成功と再挑戦待ちを返す")
+    subcommands.add_parser("forms", help="コード学習の言語×形式ごとの独立した成功とヒント数を返す")
     record = subcommands.add_parser("record")
     record.add_argument("--input", required=True)
     record.add_argument("--resolve-conflict", action="store_true")
@@ -54,6 +56,8 @@ def main() -> int:
             response = list_records(os.environ, arguments.capability)
         elif arguments.command == "axes":
             response = list_axes(os.environ)
+        elif arguments.command == "forms":
+            response = list_forms(os.environ)
         elif arguments.command == "record":
             value = read_record_input(Path(arguments.input))
             response = save_record(load_store(os.environ), value, arguments.resolve_conflict)
