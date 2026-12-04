@@ -164,6 +164,20 @@ class ReviewedItemsContract(unittest.TestCase):
             with self.subTest(item=item_id):
                 self.assertIn(word, rule_line(lang, item_id))
 
+    def test_items_state_the_exceptions_from_pr_review(self):
+        # PR のレビューで、例外の場面で誤ったコードを書かせると分かった項目。条件を rule と参照資料の両方に書く
+        for lang, item_id, word in (
+            ("go", "G16", "既存の変数"),  # 1.22 で新しくなるのは、ループが宣言した変数だけ
+            ("go", "G22", "SortedFunc"),  # Sorted は cmp.Ordered のキーにしか使えない
+            ("go", "G17", "Cleanup"),  # t.Context() は Cleanup の関数が呼ばれる直前に取り消される
+            ("go", "G19", "error を実装"),  # AsType[E error] は error を実装する型だけ
+            ("kotlin", "K04", "Java"),  # Java の関数には名前付き引数を使えない
+            ("kotlin", "K10", "enum"),  # メンバーを持つ enum には区切りのセミコロンが要る
+        ):
+            for text in (rule_line(lang, item_id), reference_item(lang, item_id)):
+                with self.subTest(item=item_id, text=text[:15]):
+                    self.assertIn(word, text)
+
     def test_g15_does_not_forbid_loops(self):
         # リリースノートは新しい関数を告げているだけで、ループより優先せよとは言っていない
         for text in (rule_line("go", "G15"), reference_item("go", "G15")):
