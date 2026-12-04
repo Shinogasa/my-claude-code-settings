@@ -1745,15 +1745,17 @@ ECC由来のほかの資産も、同じように古いか誤っている可能�
 
 ECCから新しい資産は導入しない（ADR 0049）。ここで決めるのは、導入済みの資産の扱いだけである。
 
-### P3: Codex のフックで言語の規約 rule を差し込むか決める
+### P3: フックで言語の規約 rule を書く前に差し込むか決める
 
-ADR 0061 で、Go・Kotlin の規約 rule（`rules/go-conventions.md`・`rules/kotlin-conventions.md`）を入れた。
-Codex CLI は `paths:` で rule を読み込まないので、今は CLAUDE.md の一行で「書く前に読む」と指示しているだけである。
+ADR 0061 で、Go・Kotlin の規約 rule（`rules/go-conventions.md`・`rules/kotlin-conventions.md`）を入れた。2つの穴が残っている。
+
+- Claude Code: 新しいファイルを Write で作るだけのとき、`paths:` の rule は書いた後に読み込まれ、そのファイルには効かない。CLAUDE.md の一行で「書く前に読む」と指示しても、確かめた2回とも効かなかった
+- Codex CLI: `rules/` の Markdown を指示として読まない。CLAUDE.md（＝`~/.codex/AGENTS.md`）を肥大させないため、読ませる一行も置いていない。Codex に合わせて設定を見直すときに一緒に扱う
 
 Codex の公式ドキュメント（https://developers.openai.com/codex/hooks 、2026-12-04 取得）では、PreToolUse が `apply_patch` を対象にでき、
 `additionalContext` でモデルに文脈を足せる。ただし文脈が届くのはパッチを書き終えた後なので、その編集には効かない。効かせるには一度 deny して rule を読ませる。
 
-**決めること**: (1) deny して読ませる形にするか、`additionalContext` で次の編集から効かせる形にするか。(2) 手元の codex-cli で PreToolUse が `apply_patch` に届くかを確かめてから入れるか。
+**決めること**: (1) deny して読ませる形にするか、`additionalContext` で次の編集から効かせる形にするか（Claude Code の PreToolUse の Write でも同じ）。(2) 手元の codex-cli で PreToolUse が `apply_patch` に届くかを確かめてから入れるか。(3) Codex では、フックの代わりに AGENTS.md の一行で済ませるか。
 固定している `codex-cli-best-practice` submodule（2026-06-04）は PreToolUse を「Bash only」と書いていて古い。submodule の更新も一緒に検討する。
 
 ---
