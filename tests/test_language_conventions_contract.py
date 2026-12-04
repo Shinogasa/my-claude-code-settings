@@ -152,6 +152,18 @@ class ReviewedItemsContract(unittest.TestCase):
         self.assertIn("GlobalScope", reference_item("kotlin", "K11"))
         self.assertIn("-global-scope", reference_item("kotlin", "K11"))
 
+    def test_items_added_by_final_review_are_in_rules(self):
+        # 4基準を満たすのに入っていなかった項目。利用者が追加を決めた（2026-12-04）
+        for lang, item_id, word in (
+            ("go", "G20", "any"),
+            ("go", "G21", "errors.Is"),
+            ("go", "G22", "slices.Sorted"),
+            ("kotlin", "K16", "runBlocking"),
+            ("kotlin", "K17", "CancellationException"),
+        ):
+            with self.subTest(item=item_id):
+                self.assertIn(word, rule_line(lang, item_id))
+
     def test_g15_does_not_forbid_loops(self):
         # リリースノートは新しい関数を告げているだけで、ループより優先せよとは言っていない
         for text in (rule_line("go", "G15"), reference_item("go", "G15")):
