@@ -135,7 +135,8 @@
 - Create（git 管理外）: `tasks/todo/t4-code-learning-forms/judgments.json`、`migrate.py`、`verify.py`
 
 - **始める前に**: `~/.claude/bin`・`~/.codex/bin`・`~/.codex-personal/bin` は、どれも本体の `bin` を指している（2026-12-03 に確認）。本体を pull すれば、Codex 側の CLI も一緒に版2を読めるようになる。始める前に、本体が版2の CLI を含む `main` になっていることを `learning-store.py forms` が動くかで確かめる
-- **途中で止まったとき**: 訂正 record は追記式で、保存済みの event は有効な末尾が版2になる。`migrate.py` は、有効な末尾がまだ版1の event だけを対象にする。だから、流し直せば続きから入り、二重には保存しない。戻すときは、store の git で、まとめ直しのコミット（未コミットなら追加したファイル）を取り消す
+- **途中で止まったとき**: 訂正 record は追記式で、保存済みの event は有効な末尾が版2になる。`migrate.py` は、有効な末尾がまだ版1の event だけを対象にする。だから、流し直せば続きから入り、二重には保存しない。戻すときは、store の git で、まとめ直しのコミット（未コミットなら追加したファイル）を取り消す。
+  ただし取り消せるのは、まとめ直した record を `supersedes` する後の訂正がまだ無いときだけである。後の訂正があると、親を消した時点で履歴の検査が store 全体を拒否する。その場合は戻さず、訂正 record で前へ直す
 - [ ] **Step 1:** 有効な末尾が版1の code を全件書き出し、本文から `language` と `hints` を判定して `judgments.json` に置く（id・language・hints・根拠の1行）。前提知識として数えなかった支援も根拠に書く
 - [ ] **Step 2:** 判定表をユーザーに見せて確かめてもらう
 - [ ] **Step 3:** `verify.py` で全件が1回ずつ入っているかを検算する

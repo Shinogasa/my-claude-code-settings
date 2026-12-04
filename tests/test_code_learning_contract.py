@@ -168,8 +168,9 @@ class CodeLearningSkillContract(unittest.TestCase):
                 self.assertIn(field, text)
         self.assertIn("抽象化できない場合は保存しない", text)
         self.assertIn("説明・転移回答だけ", text)
-        self.assertIn("別文脈で2回", text)
-        self.assertIn("実質ヒントなし", text)
+        # コード学習の独立成功は言語×形式で数える（ADR 0060）
+        self.assertIn("言語×形式", text)
+        self.assertIn("別のeventに2件以上", text)
         self.assertIn("自動同期しない", text)
 
     def test_record_documentation_covers_attempts_support_and_retention(self):
