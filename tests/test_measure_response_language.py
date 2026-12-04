@@ -72,6 +72,10 @@ class IsEnglishTests(unittest.TestCase):
         text = "Done. The hook is now wired.\nThe tests pass and the PR is open.\n補足: 未確認。"
         self.assertTrue(self.is_english(text))
 
+    def test_tilde_fenced_code_is_ignored(self):
+        text = "結果をまとめました。\n~~~text\nThe build is broken and the tests fail.\nIt is not ok.\n~~~"
+        self.assertFalse(self.is_english(text))
+
     def test_text_without_prose_is_not_english(self):
         self.assertFalse(self.is_english("```\nthe and is to\n```"))
 
@@ -153,6 +157,44 @@ class MeasureTests(unittest.TestCase):
             say("日本語で続けるね。", "2026-12-05T01:01:00Z"),
         ])
         self.assertIn("後 圧縮後の英語 要約が英語 1/2 要約が日本語 0/1", self.run_script("--since", "2026-12-03"))
+
+    def test_summary_that_is_neither_english_nor_japanese_is_not_counted_as_japanese(self):
+        def summary(text, at):
+            return {**prompt(text, at), "isCompactSummary": True}
+
+        self.session("a", [
+            compacted("2026-12-05T00:00:00Z"),
+            summary("Fixed bug. Updated tests.", "2026-12-05T00:00:01Z"),
+            say("The tests pass and the PR is open.", "2026-12-05T00:01:00Z"),
+        ])
+        output = self.run_script("--since", "2026-12-03")
+        self.assertIn("後 圧縮の要約 英語 0/1 日本語 0 判定不能 1", output)
+        self.assertIn("要約が日本語 0/0 要約が判定不能 1/1", output)
+
+    def test_since_accepts_a_time_of_day(self):
+        self.session("a", [
+            prompt("やって", "2026-12-05T05:00:00Z"),
+            say("The tests pass and the PR is open.", "2026-12-05T05:01:00Z"),
+            prompt("次", "2026-12-05T07:00:00Z"),
+            say("終わったよ。", "2026-12-05T07:01:00Z"),
+        ])
+        output = self.run_script("--since", "2026-12-05T06:00")
+        self.assertIn("前 応答 1 英語 1", output)
+        self.assertIn("後 応答 1 英語 0", output)
+
+    def test_compaction_before_since_is_not_counted_as_after_the_change(self):
+        def summary(text, at):
+            return {**prompt(text, at), "isCompactSummary": True}
+
+        self.session("a", [
+            compacted("2026-12-01T00:00:00Z"),
+            summary("The user asked for a hook.\nAll the tests pass now.", "2026-12-01T00:00:01Z"),
+            prompt("次", "2026-12-05T00:00:00Z"),
+            say("The tests pass and the PR is open.", "2026-12-05T00:01:00Z"),
+        ])
+        output = self.run_script("--since", "2026-12-03")
+        self.assertIn("後 圧縮後の英語 要約が英語 0/0", output)
+        self.assertIn("区切り前の圧縮 1/1", output)
 
     def test_harness_notice_is_counted_apart_from_user_prompt(self):
         self.session("a", [
