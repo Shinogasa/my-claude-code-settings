@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 原則レビューの問いを最大3問にし、原則の短い名前つきで `AskUserQuestion` から聞く。ユーザーが答えるまで親のAIは案を出さない。
+**Goal:** 原則レビューの問いを最大3問にし、原則の短い名前つきで `AskUserQuestion` の1回の呼び出しから聞く（画面には1問ずつ出る）。ユーザーが答えるまで親のAIは案を出さない。
 
 **Architecture:** 非公開の `sakurai-transcripts` で原則に `name` 欄を足して書き出し、設定リポジトリの `principles.json` に反映する。
 設定リポジトリでは、レビュワー（`agents/principle-reviewer.md`）の返す形と、フック（`hooks/principle-review.py`）が親に渡す指示文を変える。
@@ -17,8 +17,9 @@
 - ST は作業前に `git switch main && git pull --ff-only` し、`feat/principle-name` を切る（今いる `docs/runbook-sync-principles` は PR #4 でマージ済み）
 - `name`: `status: confirmed` の原則で必須、文字列、20字以内（`len()` で数える）
 - 問いは最大3問。4件目以降は `- ほかに引っかかった原則: <ID> <名前>、…` の1行。3はユーザーが自分で考えて答えられる上限（ユーザーの判断）。4件目以降を選べる形にしないのは、答える数が増えると惰性で選ぶようになるのをユーザーが心配したため。気になればユーザーが会話で聞けばよい
-- 親が各問いの最後に足す選択肢の文言: `会話で決着済み（経緯を成果物に足す）`
-- レビュワーの選択肢は2〜3個（親が1個足して、`AskUserQuestion` の上限4個に収める）。推奨も判断基準も書かない
+- 会話で決着済みの問いは、親が聞かずに外し、聞き終えたあとに `決着済みとして外した問い:` として並べる（実物での確認でユーザーが選んだ。当初は各問いに `会話で決着済み（経緯を成果物に足す）` の選択肢を足す案だった）
+- 「1問ずつ」は、1回の呼び出しの画面に1問ずつ出ることを指す。問いごとに呼び出しを分けない（計画への原則レビューの問いP17aへのユーザーの答え）
+- レビュワーの選択肢は2〜3個（`AskUserQuestion` の上限4個に収まる）。推奨も判断基準も書かない
 - `AskUserQuestion` の見出しは `Q<番号> <原則ID>`（12字以内に収まる）
 - `agents/` と `hooks/` は CS の本体で作業するパス（`rules/parallel-worktree.md`）。worktree を使わない
 - TDD の段階ごとにコミットする（RED・GREEN）
@@ -219,6 +220,6 @@ Expected: PASS（`codex/hooks.json` に Orca の未コミットの変更があ�
 - `spec`: 設計書で同じことをする
 - 指摘0件: 問いの無いレビュワーの出力（最後の2行だけ）を受けたとして、`AskUserQuestion` を呼ばずに2行を見せる
 
-親が仕組みの意図を知っている状態での確認なので、意図を知らない新しいセッションでの動きは未確認として報告する。
+- 新しいセッション: このセッションのレビュワーは起動時の定義のまま動くので、新しく始めたセッションで spec か plan のコミットを1回行い、フックから `AskUserQuestion` までの流れを見る（計画への原則レビューの問いP07aへのユーザーの答え）
 
 - [ ] **Step 5: コミットし、push して PR を作る**（ST の PR へのリンクを本文に書く）
