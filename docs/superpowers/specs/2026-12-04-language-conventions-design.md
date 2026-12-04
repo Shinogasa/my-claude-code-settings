@@ -51,7 +51,7 @@ ECC の言語スキルは古く、誤りもあるので入れていない（ADR 
 - `paths:` 付きの rule は、Claude Code ではマッチするファイルを読んだときに読み込まれる。`/compact` の後は、次にマッチするファイルを読むまで読み込まれない。Codex CLI は `rules/` を自動では読まない（CLAUDE.md の表）
 - `rules/ecc-coding-style.md` は `paths:` で `go`・`kt`・`kts` を含んでいる。Go とぶつかる記述は次のとおり。
   「ALWAYS create new objects, NEVER mutate」「Constants: `UPPER_SNAKE_CASE`」「Variables and functions: `camelCase`」（Go は公開する識別子を MixedCaps で書く）、「No mutation」のチェック項目
-- `ecc-coding-style.md` を参照しているのは次の箇所。`tests/test_instruction_graph.py` の `test_code_only_rule_is_path_scoped`（`paths:` で始まることを確かめている）、`README.md` のツリー、`docs/codex-compatibility-audit.md` の表、`tasks/backlog.md` の「rules を `paths:` で遅延読み込みにするか」。ADR 0040 の記述は経緯なので直さない
+- `ecc-coding-style.md` を参照しているのは次の箇所。`tests/test_instruction_graph.py` の `test_code_only_rule_is_path_scoped`（`paths:` で始まることを確かめている）、`README.md` のツリー、`tasks/backlog.md` の「rules を `paths:` で遅延読み込みにするか」。ADR 0040 と `docs/codex-compatibility-audit.md` の表は、その時点の記録なので直さない（監査文書は、すでに削除した `ecc-testing.md` も残している。計画を書くときにAIが提案し、利用者が了承した。2026-12-04）
 
 ## 検討した方式
 
