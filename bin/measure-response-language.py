@@ -9,7 +9,7 @@
 
 数える単位は、メインの会話（サブエージェントを除く）のアシスタントの text ブロック1つ。
 - 場面: 同じターンの後ろにツール呼び出しが続くものを「途中経過」、続かないものを「ターン末」とする
-- 直前: その text より前で最後に来た、ユーザー発言かツール結果か。圧縮の後かどうかも別に数える
+- 直前: その text より前で最後に来た、ユーザー発言・ツール結果・ハーネスの通知（タグで始まる発言）のどれか。圧縮の後かどうかも別に数える
 - 日付は会話記録の timestamp（UTC）で分ける
 
 英語の判定は行ごとに行う。コード・「」『』の中・引用・URL を除いた行のうち、英語の機能語（the, is, now など）が
@@ -80,6 +80,14 @@ def is_prompt(entry: dict) -> bool:
     return False
 
 
+def is_notice(entry: dict) -> bool:
+    """ハーネスが差し込む通知か（<task-notification> や <local-command-stdout> など、タグで始まる発言）。"""
+    content = (entry.get("message") or {}).get("content")
+    if isinstance(content, list):
+        content = next((c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text"), "")
+    return isinstance(content, str) and content.lstrip().startswith("<")
+
+
 def is_tool_result(entry: dict) -> bool:
     content = (entry.get("message") or {}).get("content")
     return isinstance(content, list) and any(isinstance(c, dict) and c.get("type") == "tool_result" for c in content)
@@ -112,7 +120,7 @@ def measure(path: Path):
                 context = "tool"
             elif is_prompt(entry):
                 close("final")
-                context = "user"
+                context = "notice" if is_notice(entry) else "user"
         elif kind == "assistant":
             for content in (entry.get("message") or {}).get("content") or []:
                 if not isinstance(content, dict):
@@ -166,6 +174,7 @@ def main() -> int:
               f"途中経過 {c['english_progress']}/{c['progress']} ターン末 {c['english_final']}/{c['final']}")
     for name, c in periods.items():
         print(f"{name} 英語の直前 ユーザー発言 {c['english_after_user']} ツール結果 {c['english_after_tool']} "
+              f"通知 {c['english_after_notice']} "
               f"圧縮後 {c['english_compacted']}")
     print("日 応答 英語")
     for day in sorted(days):
