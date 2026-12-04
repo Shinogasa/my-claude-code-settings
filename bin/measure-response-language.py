@@ -162,6 +162,8 @@ def main() -> int:
             counter = periods["後" if day >= args.since else "前"]
             counter["total"] += 1
             counter[scene] += 1
+            counter[f"after_{context}"] += 1
+            counter["compacted"] += int(compacted)
             if english:
                 counter["english"] += 1
                 counter[f"english_{scene}"] += 1
@@ -173,9 +175,11 @@ def main() -> int:
         print(f"{name} 応答 {c['total']} 英語 {c['english']} "
               f"途中経過 {c['english_progress']}/{c['progress']} ターン末 {c['english_final']}/{c['final']}")
     for name, c in periods.items():
-        print(f"{name} 英語の直前 ユーザー発言 {c['english_after_user']} ツール結果 {c['english_after_tool']} "
-              f"通知 {c['english_after_notice']} "
-              f"圧縮後 {c['english_compacted']}")
+        # 英語の件数だけでは、その場面がもともと多いのか、英語になりやすいのかを分けられないので、分母も出す
+        print(f"{name} 直前別の英語 "
+              + " ".join(f"{label} {c[f'english_{key}']}/{c[key]}" for label, key in (
+                  ("ユーザー発言", "after_user"), ("ツール結果", "after_tool"),
+                  ("通知", "after_notice"), ("圧縮後", "compacted"))))
     print("日 応答 英語")
     for day in sorted(days):
         print(day, *days[day])
