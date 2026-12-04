@@ -306,6 +306,9 @@ class TestFormsContract(unittest.TestCase):
     def test_rule_counts_code_learning_by_language_and_form(self):
         common = (ROOT / "rules" / "learning-mode.md").read_text(encoding="utf-8")
         self.assertIn("言語×形式で数える", common)
+        for marker in ("references/forms.md", "ヒント0"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, common)
 
     def test_profile_criterion_counts_forms_including_read(self):
         profile = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")

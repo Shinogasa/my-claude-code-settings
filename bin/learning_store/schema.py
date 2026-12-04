@@ -17,7 +17,7 @@ FRONTMATTER_KEYS = (
     "transfer_result", "supersedes",
 )
 # 版2はkindごとにキーが違う。decisionは設計Predictの固定3軸の結果（ADR 0058）、
-# codeは言語とevent全体のヒント数（ADR 0059）を持つ
+# codeは言語とevent全体のヒント数（ADR 0060）を持つ
 FRONTMATTER_KEYS_V2 = FRONTMATTER_KEYS[:11] + ("axes", "supersedes")
 FRONTMATTER_KEYS_CODE_V2 = FRONTMATTER_KEYS[:11] + ("language", "hints", "supersedes")
 FRONTMATTER_KEYS_BY_VERSION = {1: FRONTMATTER_KEYS, 2: FRONTMATTER_KEYS_V2}
