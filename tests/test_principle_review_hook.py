@@ -140,6 +140,13 @@ class BlockOnceTests(HookCase):
         self.assertIn("principle-reviewer", reason)
         self.assertIn(f"spec: {path}", reason)
         self.assertIn("要約せず", reason)
+        # 問いはAskUserQuestionで1問ずつ聞き、答える前に親の案を出さない（設計書 2026-12-04-principle-review-one-by-one）
+        self.assertIn("AskUserQuestion", reason)
+        self.assertIn("見出しは Q<番号> <原則ID>", reason)
+        self.assertIn("会話で決着済み（経緯を成果物に足す）", reason)
+        self.assertIn("ユーザーが答えるまで、自分の案・推奨・解説を出さない", reason)
+        self.assertIn("問いが無ければ AskUserQuestion を呼ばない", reason)
+        self.assertIn("AskUserQuestion が使えないときは、返ってきた問いを要約せずにユーザーへ出す", reason)
         # 「同じコミットを」だと commit だけをやり直し、&& でつないだ git add を落とす（2026-10-23 に起きた）
         # 「してよい」と許可の形にすると、commit だけを流し直す読み方が残る（原則レビューの問いP11a）
         self.assertIn("返ってきた問いをユーザーへ出してから、止めたコマンドを丸ごと実行し直す（", reason)
