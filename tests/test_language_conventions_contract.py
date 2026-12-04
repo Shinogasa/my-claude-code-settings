@@ -136,6 +136,16 @@ def reference_item(lang, item_id):
 class ReviewedItemsContract(unittest.TestCase):
     """最終レビューで、版や原文と食い違っていた項目を固定する（ADR 0061）。"""
 
+    def test_reason_field_does_not_invent_reasons(self):
+        # 理由欄は出典が挙げた理由だけを書く。学習では verified_fact として本人に届くので、AIの推測を混ぜない
+        for path in REFERENCES.values():
+            with self.subTest(path=path.name):
+                self.assertIn("出典が理由を挙げていなければ「出典は理由を挙げていない」と書く", read(path))
+        for lang, item_id in (("kotlin", "K05"), ("kotlin", "K08"), ("go", "G15")):
+            with self.subTest(item=item_id):
+                reason = reference_item(lang, item_id).split("- 理由: ", 1)[1]
+                self.assertTrue(reason.startswith("出典は理由を挙げていない"), reason[:30])
+
     def test_k13_warns_config_loaded_modules_need_defaults_in_ktor2(self):
         # Ktor 2.3.12 は設定ファイルで読み込むモジュールに、Application 以外の既定値の無い引数を渡せず、起動時に失敗する
         for text in (rule_line("kotlin", "K13"), reference_item("kotlin", "K13")):
