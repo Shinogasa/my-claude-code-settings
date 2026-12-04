@@ -158,9 +158,9 @@ git log --show-signature --format='%G?' -n 5
 
 導入内容は次回の Claude Code 起動時から有効になる。
 
-### Claude Code の mod（このリポジトリのもの）
+### Claude Code の mod
 
-このリポジトリは、自作の mod を `mods/` に置き、リポジトリ直下の `.claude-plugin/marketplace.json` で
+このリポジトリは自作の mod を `mods/` に置き、リポジトリ直下の `.claude-plugin/marketplace.json` で
 手元のフォルダのマーケットプレイス `my-claude-code-settings` として配っている（ADR 0059）。
 
 | mod | 何をするか |

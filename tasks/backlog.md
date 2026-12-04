@@ -1851,7 +1851,7 @@ CLAUDE.md の文面を具体的にすること。
 
 **決めること**: `tests/run.sh` に入れるか。入れるなら、`claude` が無い環境（CI など）でどう扱うか。
 
-### `setup.sh` に、このリポジトリのマーケットプレイスを登録させるか
+### `setup.sh` にこのリポジトリのマーケットプレイスを登録させるか
 
 2026-12-04、`paste-blocks` を `settings.json.template` の `enabledPlugins` に足した。新しいマシンでは、`setup.sh` の前に
 `/plugin marketplace add <本体のパス>` を手で打たないと、`paste-blocks` の導入が失敗する（README の「Claude Code の mod」に手順を書いた）。
