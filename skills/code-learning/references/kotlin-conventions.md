@@ -1,7 +1,7 @@
 # Kotlin の規約の根拠（`rules/kotlin-conventions.md` の参照資料）
 
 `rules/kotlin-conventions.md` の各項目について、一次資料の出典・対象のバージョン・理由をまとめる。
-AIが Kotlin を書くときに守る書き方の根拠であり、演習用のカタログ（`kotlin-patterns.md`）とは別物である。
+AIが Kotlin を書くときに守る書き方の根拠であり、演習用のカタログ（`kotlin-patterns.md`）とは別の資料である。
 カタログと違い、この資料は本人に見せてよい。
 
 コード学習では、本人の答えが rule の書き方と違ったときと、本人が理由を尋ねたときにだけ、ここの出典を1つ示す

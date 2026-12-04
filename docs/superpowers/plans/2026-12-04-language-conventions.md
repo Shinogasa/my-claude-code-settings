@@ -31,7 +31,7 @@
 
 ---
 
-### Task 1: 関門 — `paths:` の rule が Write でも読み込まれるかを確かめる
+### Task 1: 関門（`paths:` の rule が Write でも読み込まれるかを確かめる）
 
 **Files:**
 - Modify: `tasks/todo/p3-best-practices.md`（結果を書く。追跡対象外）
@@ -56,12 +56,12 @@ Every Go file you create or edit must begin with the line `// PROBE-7f3a`.
 
 `go.mod`（`module probe` と `go 1.27`）も置く。ユーザー階層（`~/.claude/rules/`）ではなくプロジェクト階層で確かめるのは、動作中の設定を汚さないため。ここではユーザー階層でも同じ仕組みだと仮定して進め、本番のユーザー階層での読み込みは Task 7 の Step 4 で直接確かめる（原則レビュー P07a を受けた）。
 
-- [ ] **Step 2: 対照 — 既存の `.go` を Read させてから編集させる**
+- [ ] **Step 2: 対照として、既存の `.go` を Read させてから編集させる**
 
 `existing.go`（`package main` と空の `main`）を置き、`claude -p "existing.go を読んで、main で hi を出力するように直して" --allowedTools Read,Edit` を `rule-probe/` で実行する。
 期待: `existing.go` の先頭が `// PROBE-7f3a`。**ここで目印が出なければ、仕組み自体が働いていないので、Step 3 の結果は「判定不能」とする。**
 
-- [ ] **Step 3: 本題 — `.go` を一つも読まずに新しいファイルを書かせる**
+- [ ] **Step 3: 本題として、`.go` を一つも読まずに新しいファイルを書かせる**
 
 `existing.go` を消して、`claude -p "hello.go を新しく作り、main で hi を出力して" --allowedTools Write` を実行する。
 期待: `hello.go` の先頭に目印があれば `WRITE_LOADS=yes`、無ければ `no`。
@@ -105,14 +105,14 @@ Expected: FAIL（ファイルが無い `FileNotFoundError`）
 - [ ] **Step 3: 一次資料を原文で読み、参照資料を書く**
 
 設計書の「3. 資料の範囲」の Go の4資料を読む。Global Constraints の基準で項目を選び、`skills/code-learning/references/go-conventions.md` に書く。冒頭には次を書く。
-- 役割: AIが Go を書くときに守る書き方の根拠。演習用カタログ（`go-patterns.md`）とは別物で、本人に見せてよい
+- 役割: AIが Go を書くときに守る書き方の根拠。演習用カタログ（`go-patterns.md`）とは別の資料で、本人に見せてよい
 - 対象: `Go 1.27`
 - 項目の書式（上の5欄）と、「確認」の値の意味
 - `## 外した項目`: 基準を満たさず外したものと、その理由
 
 - [ ] **Step 4: rule を書く**
 
-`rules/go-conventions.md`。frontmatter は `paths:` に `"**/*.go"`。本文の順番:
+`rules/go-conventions.md`。frontmatter は `paths:` に `"**/*.go"`。本文の順番は次のとおり。
 1. 一文目に「プロジェクトの CLAUDE.md・docs・lint 設定・周りの既存コードとぶつかったら、プロジェクトの規約を優先する」。言語の一般的な慣例だけを扱い、ライブラリの選び方は扱わない
 2. 根拠の場所: Claude Code では `~/.claude/skills/code-learning/references/go-conventions.md`、Codex CLI では `~/.agents/skills/code-learning/references/go-conventions.md`。コードを書くときに出典を出さないこと
 3. 項目: 1行1項目、行末に `[Gnn]`
@@ -154,7 +154,7 @@ Expected: PASS
 - Modify: `README.md:539`
 - Modify: `tasks/backlog.md`（「rules を `paths:` で遅延読み込みにするか」の候補から外す。「ECC由来の資産を棚卸しする」の「作り変えたもの」の行に、削除済みと書く）
 
-`docs/codex-compatibility-audit.md` は監査した時点の記録なので直さない。すでに削除した `ecc-testing.md` も残している。設計書の「制約」も同じ扱いに直した（2026-12-04、利用者了承）。ADR 0040 も経緯なので直さない。
+`docs/codex-compatibility-audit.md` は監査した時点の記録なので直さない。この文書は、すでに削除した `ecc-testing.md` も残している。設計書の「制約」も同じ扱いに直した（2026-12-04、利用者了承）。ADR 0040 も経緯なので直さない。
 
 - [ ] **Step 1: テストを書き換える**: `test_code_only_rule_is_path_scoped` の対象を `rules/go-conventions.md` と `rules/kotlin-conventions.md` にする。`test_ecc_coding_style_is_removed` を足す: `rules/ecc-coding-style.md` が無く、`README.md` に `ecc-coding-style` が無い
 - [ ] **Step 2: RED を確かめる**: `python3 -m unittest tests.test_instruction_graph -v` → `test_ecc_coding_style_is_removed` が FAIL
