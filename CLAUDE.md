@@ -49,6 +49,15 @@ Codex CLIでは、上記に加えて `~/.codex/RTK.md` と `~/.codex/MODEL_ROUTI
 セッション開始時に全文読む。
 Claude Codeでは `rtk hook claude` がシェルコマンドを自動変換するため、この追加読み込みは不要。
 
+### 言語の規約
+
+Go・Kotlin のファイルを書く・直す前に、`rules/go-conventions.md`・`rules/kotlin-conventions.md` の該当するほうを全文読む。
+
+| ホスト | 読み込み |
+|---|---|
+| Claude Code | `paths:` により、マッチするファイルを読んだときに読み込まれる。新しいファイルを書くだけのときや `/compact` の後は読み込まれていないことがあるので、内容がコンテキストに無ければ自分で読む（ADR 0061） |
+| Codex CLI | されない。書く前に自分で読む |
+
 ## superpowers
 
 skillsを発火させる仕組みは、ホストごとに異なる。
