@@ -44,7 +44,7 @@ AIが Kotlin を書くときに守る書き方の根拠であり、演習用の�
 - 確認: 原文
 
 ### K04 既定引数と名前付き引数
-- 書き方: オーバーロードを並べず、既定値つきの引数で書く。同じ基本型の引数が複数あるときと `Boolean` の引数には、名前付き引数を使う
+- 書き方: オーバーロードを並べず、既定値つきの引数で書く。同じ基本型の引数が複数あるときと `Boolean` の引数には、すべての引数の意味が文脈から明らかでなければ、名前付き引数を使う。JVM で Java の関数を呼ぶときは名前付き引数を使えない（https://kotlinlang.org/docs/functions.html#named-arguments）
 - 理由: 呼び出し側で引数の意味を取り違えない
 - 出典: https://kotlinlang.org/docs/coding-conventions.html#default-parameter-values 、https://kotlinlang.org/docs/coding-conventions.html#named-arguments
 - 対象: Kotlin 2.1.0
@@ -86,7 +86,7 @@ AIが Kotlin を書くときに守る書き方の根拠であり、演習用の�
 - 確認: 原文
 
 ### K10 冗長な書き方を省く
-- 書き方: `Unit` の戻り値型を書かない。セミコロンを書かない。単純な変数のテンプレートに波括弧を付けない（`"$name"`）
+- 書き方: `Unit` の戻り値型を書かない。セミコロンを書かない。ただし、メンバーを持つ enum では、定数とメンバーの間のセミコロンが要る（https://kotlinlang.org/docs/enum-classes.html）。単純な変数のテンプレートに波括弧を付けない（`"$name"`）
 - 理由: 言語が省略を許している構文は省く
 - 出典: https://kotlinlang.org/docs/coding-conventions.html#avoid-redundant-constructs
 - 対象: Kotlin 2.1.0

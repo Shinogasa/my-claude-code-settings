@@ -40,8 +40,8 @@ Codex CLI では `~/.agents/skills/code-learning/references/go-conventions.md` �
 
 - 1.18: 空の interface は `interface{}` ではなく `any` [G20]
 - 1.21: `min`・`max`・`clear` と、`slices`・`maps` パッケージに該当する関数があれば使う [G15]
-- 1.22: ループ変数の `v := v` を書かない。`for i := range n` を使う [G16]
-- 1.23: map のキーを並べるときは `slices.Sorted(maps.Keys(m))` [G22]
-- 1.24: テストの context は `t.Context()`、ベンチマークは `for b.Loop()` [G17]
+- 1.22: `for` で `:=` を使って宣言したループ変数には `v := v` を書かない（`=` で既存の変数に代入するループは対象外）。`for i := range n` を使う [G16]
+- 1.23: map のキーを並べるときは `slices.Sorted(maps.Keys(m))`。キーが `cmp.Ordered` でなければ `slices.SortedFunc` に比較関数を渡す [G22]
+- 1.24: テストの context は `t.Context()`（`t.Cleanup` の関数の中では取り消し済みなので使わない）、ベンチマークは `for b.Loop()` [G17]
 - 1.25: goroutine の起動と数えは `wg.Go(func() { ... })` [G18]
-- 1.26: `errors.AsType[T](err)` と、初期値つきの `new(式)` を使う [G19]
+- 1.26: `errors.AsType[T](err)`（`T` が error を実装する型のとき。そうでない interface は `errors.As`）と、初期値つきの `new(式)` を使う [G19]

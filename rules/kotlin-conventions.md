@@ -17,13 +17,13 @@ Codex CLI では `~/.agents/skills/code-learning/references/kotlin-conventions.m
 - 関数・変数は lowerCamelCase。`const val` と深く不変なトップレベル・object の `val` は SCREAMING_SNAKE_CASE [K01]
 - クラス一つのファイルはクラス名にする。`Util` のような名前のファイルを作らない [K02]
 - 変えないものは `val`。変更しないコレクションは `List`・`Set`・`Map` 型で、`listOf()` などで作る [K03]
-- オーバーロードより既定引数。同じ型が並ぶ引数と `Boolean` の引数は名前付きで渡す [K04]
+- オーバーロードより既定引数。同じ型が並ぶ引数と `Boolean` の引数は、意味が文脈から明らかでなければ名前付きで渡す（Java の関数には名前付き引数を使えない） [K04]
 - `if`・`when`・`try` は式で使う。二択は `when` ではなく `if` [K05]
 - nullable な `Boolean` は `== true` / `== false` で調べる [K06]
 - 変換は `filter`・`map` など。`forEach` より `for`。上限を含まない範囲は `0..<n` [K07]
 - 連結より文字列テンプレート。`\n` より複数行の文字列と `trimIndent` [K08]
 - 安く副作用の無い値はプロパティにする。一つのオブジェクトを扱う関数は拡張関数にし、可視性を狭める [K09]
-- `Unit` の戻り値型・セミコロン・単純な変数のテンプレートの波括弧を書かない [K10]
+- `Unit` の戻り値型・セミコロン・単純な変数のテンプレートの波括弧を書かない（メンバーを持つ enum の定数の後のセミコロンは要る） [K10]
 
 ## コルーチン
 

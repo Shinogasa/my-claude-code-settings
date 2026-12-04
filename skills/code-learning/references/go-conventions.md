@@ -127,14 +127,14 @@ AIが Go を書くときに守る書き方の根拠であり、演習用のカ�
 - 確認: 原文
 
 ### G16 ループ変数と整数の range（Go 1.22）
-- 書き方: ループ変数をクロージャや goroutine に渡すための `v := v` を書かない。0 から n-1 までの繰り返しは `for i := range n` と書く
+- 書き方: `for` が `:=` で宣言したループ変数を、クロージャや goroutine に渡すための `v := v` を書かない。`for _, v = range s` のように `=` で既存の変数に代入するループは、変数がループの外にあるので対象外で、コピーが要る。0 から n-1 までの繰り返しは `for i := range n` と書く
 - 理由: Go 1.22 から、ループ変数は繰り返しごとに新しく作られる
 - 出典: https://go.dev/doc/go1.22#language
 - 対象: Go 1.22 以降
 - 確認: 原文
 
 ### G17 テストの context とベンチマーク（Go 1.24）
-- 書き方: テストで使う context は `t.Context()` で得る（`context.Background()` にしない）。ベンチマークは `for b.Loop() { ... }` で書く（`for range b.N` にしない）
+- 書き方: テストで使う context は `t.Context()` で得る（`context.Background()` にしない）。`t.Context()` は `t.Cleanup` に登録した関数が呼ばれる直前に取り消されるので、Cleanup の関数の中では使わない。ベンチマークは `for b.Loop() { ... }` で書く（`for range b.N` にしない）
 - 理由: `t.Context()` はテストの終了時にキャンセルされる。`b.Loop()` は準備を1回だけ実行し、ループ本体が最適化で消えるのを防ぐ
 - 出典: https://go.dev/doc/go1.24#testingpkgtesting 、https://go.dev/doc/go1.24#new-benchmark-function
 - 対象: Go 1.24 以降
@@ -148,7 +148,7 @@ AIが Go を書くときに守る書き方の根拠であり、演習用のカ�
 - 確認: 原文
 
 ### G19 errors.AsType と new の式（Go 1.26）
-- 書き方: エラーの型を取り出すときは、変数を宣言して `errors.As` に渡す代わりに `errors.AsType[T](err)` を使う。省略可能な値をポインタで持つフィールドには、補助関数を作らずに `new(式)` で初期値つきの変数を作る
+- 書き方: エラーの型を取り出すときは、変数を宣言して `errors.As` に渡す代わりに `errors.AsType[T](err)` を使う。型パラメータは `E error` なので、`T` は error を実装する型に限る。`interface{ Timeout() bool }` のような error を実装しない interface は、これまでどおり `errors.As` を使う。省略可能な値をポインタで持つフィールドには、補助関数を作らずに `new(式)` で初期値つきの変数を作る
 - 理由: `AsType` は型安全で速い。`new` が式を受け取れるようになった
 - 出典: https://go.dev/doc/go1.26#errorspkgerrors 、https://go.dev/doc/go1.26#language
 - 対象: Go 1.26 以降
@@ -169,7 +169,7 @@ AIが Go を書くときに守る書き方の根拠であり、演習用のカ�
 - 確認: 原文
 
 ### G22 map のキーを並べる（Go 1.23）
-- 書き方: map のキーを並べ替えたスライスが要るときは、キーを集めるループと `sort` を書かずに `slices.Sorted(maps.Keys(m))` を使う
+- 書き方: map のキーを並べ替えたスライスが要るときは、キーを集めるループと `sort` を書かずに `slices.Sorted(maps.Keys(m))` を使う。`Sorted` はキーが `cmp.Ordered` のときだけ使えるので、`time.Time` のようなキーは `slices.SortedFunc(maps.Keys(m), 比較関数)` を使う
 - 理由: `maps.Keys` はキーのイテレータを返し、`slices.Sorted` はイテレータの値を新しいスライスに集めて並べ替える
 - 出典: https://go.dev/doc/go1.23#iterators
 - 対象: Go 1.23 以降
