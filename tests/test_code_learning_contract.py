@@ -351,6 +351,13 @@ class TestFormsContract(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, text)
 
+    def test_forms_reference_fixes_hint_counting_unit_and_task_frame(self):
+        # 2026-12-04 にユーザーが決めた線引き: 1回の発言で1、開始時の資料・手本の場所は数えない
+        text = self.FORMS_REFERENCE.read_text(encoding="utf-8")
+        for marker in ("1回の発言", "資料・手本の場所"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, text)
+
     def test_skill_points_to_forms_reference(self):
         self.assertIn("references/forms.md", SKILL.read_text(encoding="utf-8"))
 
