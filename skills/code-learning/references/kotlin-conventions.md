@@ -15,7 +15,7 @@ AIが Kotlin を書くときに守る書き方の根拠であり、演習用の�
 ## 項目の書式
 
 - 書き方: rule に書いた書き方
-- 理由: 一次資料が挙げている理由の要約
+- 理由: 一次資料が挙げている理由の要約。出典が理由を挙げていなければ「出典は理由を挙げていない」と書く
 - 出典: 一次資料の URL（節のアンカーつき）
 - 対象: 成り立つバージョン
 - 確認: 「原文」は2026-12-04にページの本文を読んで確かめたもの。「未確認」はまだ確かめていないもの
@@ -52,7 +52,7 @@ AIが Kotlin を書くときに守る書き方の根拠であり、演習用の�
 
 ### K05 式としての if・when・try
 - 書き方: `if`・`when`・`try` は式の形で使う（`return if (x) a else b`）。二択には `when` ではなく `if` を使う
-- 理由: 一度の代入・return で書け、分岐の取りこぼしが減る
+- 理由: 出典は理由を挙げていない。式の形のほうが好ましい（preferable）とだけ書いている
 - 出典: https://kotlinlang.org/docs/coding-conventions.html#conditional-statements 、https://kotlinlang.org/docs/coding-conventions.html#if-versus-when
 - 対象: Kotlin 2.1.0
 - 確認: 原文
@@ -73,7 +73,7 @@ AIが Kotlin を書くときに守る書き方の根拠であり、演習用の�
 
 ### K08 文字列
 - 書き方: 連結ではなく文字列テンプレートを使う。`\n` を埋め込まず、複数行の文字列と `trimIndent`・`trimMargin` を使う
-- 理由: 読みやすさ
+- 理由: 出典は理由を挙げていない。「〜を優先する（Prefer）」とだけ書いている
 - 出典: https://kotlinlang.org/docs/coding-conventions.html#strings
 - 対象: Kotlin 2.1.0
 - 確認: 原文
