@@ -150,7 +150,9 @@ class BlockOnceTests(HookCase):
         # 問いの形でない出力（原則集を読めなかった等）を「問い0件」と読んで流さない（最終レビュー Important 1）
         self.assertIn("問いの形でも最後の2行の形でもないときは、要約せずにそのまま見せ、コミットを実行し直さない", reason)
         # 先に stage 済みで commit だけを止めたとき、書き足した経緯がコミットから漏れる（最終レビュー Important 2）
-        self.assertIn("経緯を書き足したファイルは、git add してから実行し直す", reason)
+        # ファイル全体の git add は、ユーザーが未ステージで残した変更までコミットに入れる（PR #166 CodeRabbit）
+        self.assertIn("書き足す前に未ステージの変更が無いファイルだけ、git add してから実行し直す", reason)
+        self.assertIn("未ステージの変更があるファイルは、git add せずにユーザーに確かめる", reason)
         self.assertIn("ユーザーが答えるまで、自分の案・推奨・解説を出さない", reason)
         self.assertIn("問いが無ければ AskUserQuestion を呼ばない", reason)
         self.assertIn("AskUserQuestion が使えないときは、返ってきた問いを要約せずにユーザーへ出す", reason)
