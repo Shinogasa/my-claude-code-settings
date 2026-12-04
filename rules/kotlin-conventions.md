@@ -32,8 +32,8 @@ Codex CLI では `~/.agents/skills/code-learning/references/kotlin-conventions.m
 ## Ktor
 
 - ルートは `Route` の拡張関数に分けて `routing { }` から呼ぶ [K12]
-- アプリは `Application` の拡張関数のモジュールに機能ごとに分け、依存はモジュールの引数で渡す [K13]
-- 設定は `application.conf` に置き、環境ごとの値は `${ENV}` で環境変数から入れる [K14]
+- アプリは `Application` の拡張関数のモジュールに機能ごとに分け、依存はモジュールの引数で渡す。2.x で設定ファイルから読み込むモジュールは、`Application` 以外の引数に既定値が要る（無いと起動時に失敗する） [K13]
+- `EngineMain` で起動するときは、設定を `application.conf` に置き、環境ごとの値は `${ENV}` で環境変数から入れる [K14]
 
 ## Kotest
 

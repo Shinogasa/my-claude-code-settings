@@ -120,9 +120,9 @@ AIが Go を書くときに守る書き方の根拠であり、演習用のカ�
 - 確認: 原文
 
 ### G15 組み込みと標準パッケージ（Go 1.21）
-- 書き方: 最小・最大は組み込みの `min`・`max`、map の全削除は `clear` を使う。スライスと map の汎用操作（検索・並べ替え・比較など）は `slices`・`maps` パッケージを使い、手書きのループを書かない
+- 書き方: 最小・最大は組み込みの `min`・`max`、map の全削除は `clear` を使う。スライスと map の汎用操作（検索・並べ替え・比較など）は `slices`・`maps` パッケージに該当する関数があれば使う。1.21 の `maps` に `Keys` は無く、1.23 の `maps.Keys` はスライスではなくイテレータを返す
 - 理由: 標準に入った汎用の操作で、書き方が揃う
-- 出典: https://go.dev/doc/go1.21#language 、https://go.dev/doc/go1.21#slices 、https://go.dev/doc/go1.21#maps
+- 出典: https://go.dev/doc/go1.21#language 、https://go.dev/doc/go1.21#slices 、https://go.dev/doc/go1.21#maps 、https://go.dev/doc/go1.23#iterators （`maps.Keys` はイテレータを返す）
 - 対象: Go 1.21 以降
 - 確認: 原文
 

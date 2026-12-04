@@ -97,7 +97,7 @@ AIが Kotlin を書くときに守る書き方の根拠であり、演習用の�
 ### K11 構造化並行性
 - 書き方: コルーチンは寿命を管理する `CoroutineScope` の中で起動する。`GlobalScope` を使わない。関数の中で並行に動かすときは `coroutineScope { }` で囲み、子が終わるまで待つ
 - 理由: 親は子の完了を待ち、親が失敗・キャンセルされると子も再帰的にキャンセルされる。キャンセルとエラー処理が予測できる
-- 出典: https://kotlinlang.org/docs/coroutines-basics.html#coroutine-scope-and-structured-concurrency
+- 出典: https://kotlinlang.org/docs/coroutines-basics.html#coroutine-scope-and-structured-concurrency 、https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/-global-scope/ （`GlobalScope` は delicate API で、構造化並行性の利点を失う）
 - 対象: kotlinx.coroutines 1.10.1
 - 確認: 原文
 
@@ -111,11 +111,11 @@ AIが Kotlin を書くときに守る書き方の根拠であり、演習用の�
 - 確認: 原文（ktor.io 3.x）。2.3.12 で同じ書き方ができるかは未確認
 
 ### K13 モジュール構成
-- 書き方: アプリは `Application` の拡張関数（モジュール）に分け、機能ごとにルート・サービス・DTO をまとめる。依存はモジュールの引数で渡し、モジュールの中で作らない
+- 書き方: アプリは `Application` の拡張関数（モジュール）に分け、機能ごとにルート・サービス・DTO をまとめる。依存はモジュールの引数で渡し、モジュールの中で作らない。ただし 2.x で設定ファイルの `ktor.application.modules` から読み込むモジュールは、`Application`・`ApplicationEnvironment` 以外の引数に既定値が要る。既定値の無い引数は "is not supported" で起動時に失敗する
 - 理由: モジュールの境界で依存を差し替えられ、テストしやすい
 - 出典: https://ktor.io/docs/server-modules.html#defining-a-module 、https://ktor.io/docs/server-modules.html#passing-dependencies-through-parameters 、https://ktor.io/docs/server-application-structure.html#feature_modules
 - 対象: Ktor 2.3.12（読んだのは ktor.io 3.x の文書）
-- 確認: 原文（ktor.io 3.x）。2.3.12 で同じ書き方ができるかは未確認
+- 確認: 原文（ktor.io 3.x）。設定ファイルから読み込むモジュールの引数の制限は、原文（source jar）で確かめた（ktor-server-host-common-jvm 2.3.12 の `CallableUtils.kt`）。それ以外が 2.3.12 で同じかは未確認
 
 ### K14 設定ファイル
 - 書き方: `EngineMain` で起動するときは、設定を `resources` の `application.conf`（HOCON）に置き、読み込むモジュールを `ktor.application.modules` に書く。環境ごとに変わる値は `${ENV}` で環境変数から入れ、コードに書かない

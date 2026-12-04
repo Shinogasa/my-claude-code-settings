@@ -37,7 +37,7 @@ Codex CLI では `~/.agents/skills/code-learning/references/go-conventions.md` �
 
 ## 新しい書き方（`go.mod` の `go` 指令がそのバージョン以上のときだけ）
 
-- 1.21: `min`・`max`・`clear` と、`slices`・`maps` パッケージを手書きのループより優先する [G15]
+- 1.21: `min`・`max`・`clear` と、`slices`・`maps` パッケージに該当する関数があれば使う [G15]
 - 1.22: ループ変数の `v := v` を書かない。`for i := range n` を使う [G16]
 - 1.24: テストの context は `t.Context()`、ベンチマークは `for b.Loop()` [G17]
 - 1.25: goroutine の起動と数えは `wg.Go(func() { ... })` [G18]
