@@ -1745,22 +1745,16 @@ ECC由来のほかの資産も、同じように古いか誤っている可能�
 
 ECCから新しい資産は導入しない（ADR 0049）。ここで決めるのは、導入済みの資産の扱いだけである。
 
-### P3: 各言語の公式資料から、ベストプラクティスを導入する
+### P3: Codex のフックで言語の規約 rule を差し込むか決める
 
-ECCの言語スキルは、古さと誤りがあるので入れない（ADR 0049）。代わりに、一次資料からベストプラクティスを取り込む。候補は Effective Go、Go Code Review Comments、
-Google Go Style Guide、Goのリリースノート（1.21〜1.27）、Kotlinの Coding conventions、KotestとKtorの公式ドキュメント。
+ADR 0061 で、Go・Kotlin の規約 rule（`rules/go-conventions.md`・`rules/kotlin-conventions.md`）を入れた。
+Codex CLI は `paths:` で rule を読み込まないので、今は CLAUDE.md の一行で「書く前に読む」と指示しているだけである。
 
-**決めること**: (1) どの資料を対象にするか。(2) 置き場所をグローバルのスキルにするか、各プロジェクトの CLAUDE.md・docs にするか
-（プロジェクトの独自規約、たとえば Arrow の `Either` や `cockroachdb/errors` との優先順位も決める）。
-(3) Goは重点学習中なので、学習モードとどう両立させるか（答え合わせのとき一次資料の該当箇所を示す、など）。
+Codex の公式ドキュメント（https://developers.openai.com/codex/hooks 、2026-12-04 取得）では、PreToolUse が `apply_patch` を対象にでき、
+`additionalContext` でモデルに文脈を足せる。ただし文脈が届くのはパッチを書き終えた後なので、その編集には効かない。効かせるには一度 deny して rule を読ませる。
 
-**着手時期**: Kotlin パターンカタログのタスク（ADR 0060）の直後。着手時期を決めずに残すと進まないので、日付ではなくタスクの順番で決めた。
-
-対象に次を含める。
-- Ktor の設計の推奨（ルーティングの分割、モジュール構成、設定ファイルの構成）。実行で確かめられないので Kotlin カタログから外した（ADR 0060）
-- 慣例寄りの Go の書き方（早期 return、レシーバの命名、interface の置き場所）。Read から外したもの（ADR 0052）。
-  当初は revive の `indent-error-flow` と `receiver-naming` を lint で有効にして覚える案だった。しかし、AIが lint の指摘を読んで直してしまうので、本人が指摘を目にしない。
-  有力な案は、lint ではなく `paths:` で `**/*.go` を指定した rule として慣例を入れること（P3 のタスクで決め、ADR に残す）。チームで lint のルールを増やすかは、品質の話としてチームと相談する
+**決めること**: (1) deny して読ませる形にするか、`additionalContext` で次の編集から効かせる形にするか。(2) 手元の codex-cli で PreToolUse が `apply_patch` に届くかを確かめてから入れるか。
+固定している `codex-cli-best-practice` submodule（2026-06-04）は PreToolUse を「Bash only」と書いていて古い。submodule の更新も一緒に検討する。
 
 ---
 
