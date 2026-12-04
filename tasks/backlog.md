@@ -1869,3 +1869,11 @@ CLAUDE.md の文面を具体的にすること。
 安い手は、`claude plugin test mods/paste-blocks` を `tests/run.sh` の全件実行に入れること。ただし捕まるのはテストで検査できる範囲（hook の組み立て）までで、本物の画面で `CodeBlock` が呼ばれるかは分からない。
 
 **決めること**: `tests/run.sh` に入れるか。入れるなら、`claude` が無い環境（CI など）でどう扱うか。
+
+### `setup.sh` にこのリポジトリのマーケットプレイスを登録させるか
+
+2026-12-04、`paste-blocks` を `settings.json.template` の `enabledPlugins` に足した。新しいマシンでは、`setup.sh` の前に
+`/plugin marketplace add <本体のパス>` を手で打たないと、`paste-blocks` の導入が失敗する（README の「Claude Code の mod」に手順を書いた）。
+`setup.sh` が `claude plugin marketplace add "$SCRIPT_DIR"` を先に打てば、手順も入れ忘れも無くなる。パスは実行時に決まるので、公開リポジトリにユーザー名を書かずに済む。
+
+**決めること**: `setup.sh` に登録させるか（入れ忘れが実際に起きたら検討する、で保留中）。させるなら ADR 0059 の「入れる手間」を見直す。

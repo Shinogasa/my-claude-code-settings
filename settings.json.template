@@ -63,7 +63,8 @@
     "asana@claude-plugins-official": true,
     "superpowers@claude-plugins-official": true,
     "swift-lsp@claude-plugins-official": true,
-    "gopls-lsp@claude-plugins-official": true
+    "gopls-lsp@claude-plugins-official": true,
+    "paste-blocks@my-claude-code-settings": true
   },
   "env": {
     "CLAUDE_PROFILE": "default"
