@@ -158,6 +158,30 @@ git log --show-signature --format='%G?' -n 5
 
 導入内容は次回の Claude Code 起動時から有効になる。
 
+### Claude Code の mod（このリポジトリのもの）
+
+このリポジトリは、自作の mod を `mods/` に置き、リポジトリ直下の `.claude-plugin/marketplace.json` で
+手元のフォルダのマーケットプレイス `my-claude-code-settings` として配っている（ADR 0059）。
+
+| mod | 何をするか |
+|---|---|
+| `paste-blocks` | ほかの AI に貼る依頼文（```` ```paste-muse ```` / ```` ```paste-claudeai ````）を、貼る先ごとの色の枠と `▶ <AI> ／ <いつ>` の見出しで描く。ターミナルだけ |
+
+**新しいマシンでは、`setup.sh` の前に、このリポジトリをマーケットプレイスとして登録する。**
+`setup.sh` は `enabledPlugins` の `paste-blocks@my-claude-code-settings` を導入しようとするが、
+マーケットプレイスを登録していないと、その導入だけが失敗として報告される（ほかの導入は続く）。
+
+```
+/plugin marketplace add <このリポジトリの本体のパス>
+```
+
+登録の後で `bash setup.sh --claude` を実行すれば、`paste-blocks` も導入される。
+先に `setup.sh` を実行してしまったときは、登録の後に `/plugin install paste-blocks@my-claude-code-settings` を打つ。
+
+- マーケットプレイスは本体のフォルダを直接読むので、`mods/` と `.claude-plugin/` は本体で作業するパスである（`rules/parallel-worktree.md`）。
+  直したら `/reload-plugins` で反映する
+- mod のテストは `claude plugin test mods/<mod名>`、検査は `claude plugin validate mods/<mod名>`
+
 ### Claude Code の MCP サーバ
 
 MCP サーバの定義は `~/.claude.json` に入る。このファイルには OAuth の状態やプロジェクト履歴も入るので、
