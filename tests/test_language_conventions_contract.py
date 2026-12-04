@@ -15,19 +15,24 @@ REFS = ROOT / "skills" / "code-learning" / "references"
 
 RULES = {
     "go": ROOT / "rules" / "go-conventions.md",
+    "kotlin": ROOT / "rules" / "kotlin-conventions.md",
 }
 REFERENCES = {
     "go": REFS / "go-conventions.md",
+    "kotlin": REFS / "kotlin-conventions.md",
 }
 GLOBS = {
     "go": '"**/*.go"',
+    "kotlin": '"**/*.{kt,kts}"',
 }
 VERSIONS = {
     "go": ("Go 1.27",),
+    "kotlin": ("Kotlin 2.1.0", "Ktor 2.3.12", "Kotest 5.9.1"),
 }
 # 設計書で必ず扱うと決めた話題。項目に入れるか、「## 外した項目」に理由を書く
 REQUIRED_TOPICS = {
     "go": ("早期 return", "レシーバ", "interface"),
+    "kotlin": ("ルーティング", "モジュール", "設定ファイル"),
 }
 
 ID_IN_RULE = re.compile(r"\[([GK]\d{2})\]")
