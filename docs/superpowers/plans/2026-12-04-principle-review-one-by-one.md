@@ -16,7 +16,7 @@
 - 2つのリポジトリ: `~/garage/sakurai-transcripts`（以下 ST）と `~/garage/my-claude-code-settings`（以下 CS）。CS のブランチは `feat/principle-review-one-by-one`（作成済み）
 - ST は作業前に `git switch main && git pull --ff-only` し、`feat/principle-name` を切る（今いる `docs/runbook-sync-principles` は PR #4 でマージ済み）
 - `name`: `status: confirmed` の原則で必須、文字列、20字以内（`len()` で数える）
-- 問いは最大3問。4件目以降は `- ほかに引っかかった原則: <ID> <名前>、…` の1行
+- 問いは最大3問。4件目以降は `- ほかに引っかかった原則: <ID> <名前>、…` の1行。3はユーザーが自分で考えて答えられる上限（ユーザーの判断）。4件目以降を選べる形にしないのは、答える数が増えると惰性で選ぶようになるのをユーザーが心配したため。気になればユーザーが会話で聞けばよい
 - 親が各問いの最後に足す選択肢の文言: `会話で決着済み（経緯を成果物に足す）`
 - レビュワーの選択肢は2〜3個（親が1個足して、`AskUserQuestion` の上限4個に収める）。推奨も判断基準も書かない
 - `AskUserQuestion` の見出しは `Q<番号> <原則ID>`（12字以内に収まる）
@@ -214,7 +214,11 @@ Expected: PASS（`codex/hooks.json` に Orca の未コミットの変更があ�
 
 - [ ] **Step 4: 実物で確かめる**
 
-`principle-reviewer` を、この計画ファイルを `plan` として起動し、返ってきた形をフックの指示文どおりに `AskUserQuestion` で聞く。
-ユーザーに読みやすさを確かめてもらう。
+親のAI（このセッション）が、フックの指示文どおりに次の3つを実際に行い、ユーザーに見てもらう（原則レビューの問いP07aへのユーザーの答え）。
+- `plan`: この計画ファイルで `principle-reviewer` を起動し、`AskUserQuestion` で聞く。読みやすさをユーザーに確かめる
+- `spec`: 設計書で同じことをする
+- 指摘0件: 問いの無いレビュワーの出力（最後の2行だけ）を受けたとして、`AskUserQuestion` を呼ばずに2行を見せる
+
+親が仕組みの意図を知っている状態での確認なので、意図を知らない新しいセッションでの動きは未確認として報告する。
 
 - [ ] **Step 5: コミットし、push して PR を作る**（ST の PR へのリンクを本文に書く）
