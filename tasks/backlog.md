@@ -1656,6 +1656,8 @@ Python や Markdown だけを触る作業中も常に効いている。
 2026-10-07の棚卸しで `ecc-testing.md` を削除し、`ecc-development-workflow.md` を縮めた。
 候補は `ecc-coding-style.md` と `ecc-development-workflow.md` の2つになった。`paths:` を付けるかは、上の着手条件のとおり。
 
+2026-12-04、`ecc-coding-style.md` を削除した（ADR 0061）。候補は `ecc-development-workflow.md` だけになった。
+
 ### コンテナ環境で PreToolUse フックが fail-open している → `cw-workspace-local` へ移管する（先方への追記待ち）
 
 2026-08-16 に、Linux コンテナで `rtk: Permission denied` などの `hook_non_blocking_error` が
@@ -1721,7 +1723,18 @@ submoduleとプラグインの更新を洗い出したとき、次は版を比�
 
 **決めること**: 写したスキルを上流と比べるか、比べるなら写したcommitを記録する仕組み（READMEか、スキルの先頭のコメント）を作るか。
 
-### P3: ECC由来の資産を、上流submoduleへのsymlinkに置き換えるか決める
+### P3: ECC由来の資産を棚卸しする（古さの確認、削除、上流submoduleへのsymlink化）
+
+2026-12-04、利用者が棚卸しを決めた。P3「各言語の公式資料から、ベストプラクティスを導入する」の中で `rules/ecc-coding-style.md` を読み直したところ、
+命名の指示（`camelCase`・`UPPER_SNAKE_CASE`）が `paths:` に入っている言語の半分（Python・Ruby・Rust・shell・Go）で誤りだった。
+不変性の言い切りや行数の数字にも、一次資料の裏付けが無かった。このruleは P3 のタスクで削除した（ADR 0061）。
+ECC由来のほかの資産も、同じように古いか誤っている可能性がある。言語スキルについては、ADR 0049が古さと誤りを確かめている。
+
+棚卸しでは、資産ごとに次を確かめてから、下の「決めること」に進む。
+
+- 使われているか（会話記録で数える。2026-10-07 の削除と同じ方法）
+- 中身が古いか、誤っていないか（一次資料と照らす）
+- 自前で作り変えた部分があるか（下の「作り変えたもの」）
 
 2026-11-05、自作に近いコピーだった `skills/grill-me` を削除し、公式 `mattpocock/skills` のsubmoduleへのsymlink（`grilling` ほか）に置き換えた（PR #131、ADR 0035と同じ方式）。
 同じ扱いを、`0ca0337`（2026-04-07）で [affaan-m/ECC](https://github.com/affaan-m/ECC)（旧 everything-claude-code）から写した資産にも広げたい。
@@ -1731,7 +1744,7 @@ submoduleとプラグインの更新を洗い出したとき、次は版を比�
 - frontmatterだけ変えたもの: `agents/` の `build-error-resolver`・`code-architect`・`code-explorer`・`code-simplifier`・`refactor-cleaner`・`silent-failure-hunter`。
   ローカルの差は `tools:` の書き方と `color:` だけ。上流は後から「Prompt Defense Baseline」の節を足した
 - 作り変えたもの（自前の資産として残す想定）: `agents/security-reviewer`（読み取り専用・`permissionMode: plan`。`rules/security-review-policy.md` が前提にしている）、
-  `agents/planner`（`effort: high` と手順の追加）、`rules/ecc-development-workflow.md`（superpowersとの分担に書き換え）、`rules/ecc-coding-style.md`（ADR 0040で `paths:` を追加）
+  `agents/planner`（`effort: high` と手順の追加）、`rules/ecc-development-workflow.md`（superpowersとの分担に書き換え）、`rules/ecc-coding-style.md`（ADR 0040で `paths:` を追加。2026-12-04 に削除済み。ADR 0061）
 
 気をつける点は次のとおり。
 
@@ -1745,22 +1758,18 @@ submoduleとプラグインの更新を洗い出したとき、次は版を比�
 
 ECCから新しい資産は導入しない（ADR 0049）。ここで決めるのは、導入済みの資産の扱いだけである。
 
-### P3: 各言語の公式資料から、ベストプラクティスを導入する
+### P3: フックで言語の規約 rule を書く前に差し込むか決める
 
-ECCの言語スキルは、古さと誤りがあるので入れない（ADR 0049）。代わりに、一次資料からベストプラクティスを取り込む。候補は Effective Go、Go Code Review Comments、
-Google Go Style Guide、Goのリリースノート（1.21〜1.27）、Kotlinの Coding conventions、KotestとKtorの公式ドキュメント。
+ADR 0061 で、Go・Kotlin の規約 rule（`rules/go-conventions.md`・`rules/kotlin-conventions.md`）を入れた。2つの穴が残っている。
 
-**決めること**: (1) どの資料を対象にするか。(2) 置き場所をグローバルのスキルにするか、各プロジェクトの CLAUDE.md・docs にするか
-（プロジェクトの独自規約、たとえば Arrow の `Either` や `cockroachdb/errors` との優先順位も決める）。
-(3) Goは重点学習中なので、学習モードとどう両立させるか（答え合わせのとき一次資料の該当箇所を示す、など）。
+- Claude Code: 新しいファイルを Write で作るだけのとき、`paths:` の rule は書いた後に読み込まれ、そのファイルには効かない。CLAUDE.md の一行で「書く前に読む」と指示しても、確かめた2回とも効かなかった
+- Codex CLI: `rules/` の Markdown を指示として読まない。CLAUDE.md（＝`~/.codex/AGENTS.md`）を肥大させないため、読ませる一行も置いていない。Codex に合わせて設定を見直すときに一緒に扱う
 
-**着手時期**: Kotlin パターンカタログのタスク（ADR 0060）の直後。着手時期を決めずに残すと進まないので、日付ではなくタスクの順番で決めた。
+Codex の公式ドキュメント（https://developers.openai.com/codex/hooks 、2026-12-04 取得）では、PreToolUse が `apply_patch` を対象にでき、
+`additionalContext` でモデルに文脈を足せる。ただし文脈が届くのはパッチを書き終えた後なので、その編集には効かない。効かせるには一度 deny して rule を読ませる。
 
-対象に次を含める。
-- Ktor の設計の推奨（ルーティングの分割、モジュール構成、設定ファイルの構成）。実行で確かめられないので Kotlin カタログから外した（ADR 0060）
-- 慣例寄りの Go の書き方（早期 return、レシーバの命名、interface の置き場所）。Read から外したもの（ADR 0052）。
-  当初は revive の `indent-error-flow` と `receiver-naming` を lint で有効にして覚える案だった。しかし、AIが lint の指摘を読んで直してしまうので、本人が指摘を目にしない。
-  有力な案は、lint ではなく `paths:` で `**/*.go` を指定した rule として慣例を入れること（P3 のタスクで決め、ADR に残す）。チームで lint のルールを増やすかは、品質の話としてチームと相談する
+**決めること**: (1) deny して読ませる形にするか、`additionalContext` で次の編集から効かせる形にするか（Claude Code の PreToolUse の Write でも同じ）。(2) 手元の codex-cli で PreToolUse が `apply_patch` に届くかを確かめてから入れるか。(3) Codex では、フックの代わりに AGENTS.md の一行で済ませるか。
+固定している `codex-cli-best-practice` submodule（2026-06-04）は PreToolUse を「Bash only」と書いていて古い。submodule の更新も一緒に検討する。
 
 ---
 

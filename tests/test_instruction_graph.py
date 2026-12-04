@@ -68,6 +68,14 @@ class TestSharedInstructionIndex(unittest.TestCase):
     def test_codex_requires_model_routing_instructions(self):
         self.assertIn("~/.codex/MODEL_ROUTING.md", self.text)
 
+    def test_language_conventions_stay_out_of_global_instructions(self):
+        # CLAUDE.md は両ホストに常に読み込まれる。確かめた範囲で効かなかった一行は置かず、
+        # Codex での読ませ方は Codex に最適化するときに決める（ADR 0061）
+        self.assertNotIn("### 言語の規約", self.text)
+        for rule in ("rules/go-conventions.md", "rules/kotlin-conventions.md"):
+            with self.subTest(rule=rule):
+                self.assertNotIn(rule, self.text)
+
     def test_retains_existing_shared_summary_headings(self):
         for heading in (
             "## 言語",
@@ -91,8 +99,17 @@ class TestSharedInstructionIndex(unittest.TestCase):
                 self.assertNotIn("paths:", head)
 
     def test_code_only_rule_is_path_scoped(self):
-        text = (REPO_ROOT / "rules/ecc-coding-style.md").read_text(encoding="utf-8")
-        self.assertTrue(text.startswith("---\npaths:\n"))
+        # コードを書くときだけ要る言語の規約は、マッチするファイルを読んだときだけ読み込む
+        for rule in ("rules/go-conventions.md", "rules/kotlin-conventions.md"):
+            with self.subTest(rule=rule):
+                text = (REPO_ROOT / rule).read_text(encoding="utf-8")
+                self.assertTrue(text.startswith("---\npaths:\n"))
+
+    def test_ecc_coding_style_is_removed(self):
+        # 命名の指示が対象言語の半分で誤っていたので削除した（ADR 0061）
+        self.assertFalse((REPO_ROOT / "rules/ecc-coding-style.md").exists())
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertNotIn("ecc-coding-style", readme)
 
     def test_session_rules_exist_as_files(self):
         for rule in SESSION_RULES:

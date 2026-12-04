@@ -281,10 +281,17 @@ class ReadFormContract(unittest.TestCase):
                     self.assertIn("https://", item)
 
     def test_go_catalog_points_style_items_to_rules_not_linter(self):
-        # 慣例寄りの書き方は lint ではなく P3 の rule で扱う（ADR 0060）
+        # 慣例寄りの書き方は lint ではなく言語の規約 rule で扱う（ADR 0060、ADR 0061）
         text = GO_CATALOG.read_text(encoding="utf-8")
         self.assertNotIn("linter の指摘で扱う", text)
-        self.assertIn("P3", text)
+        self.assertIn("go-conventions", text)
+
+    def test_feedback_cites_conventions_only_on_difference(self):
+        # 出典は書き方が違ったときだけ示し、動く答えは成功に数える（ADR 0061）
+        text = SKILL.read_text(encoding="utf-8")
+        for marker in ("-conventions.md", "rule の書き方と違ったときだけ", "成功に数える"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, text)
 
     def test_kotlin_catalog_pins_versions_and_excludes_out_of_scope_libraries(self):
         text = KOTLIN_CATALOG.read_text(encoding="utf-8")
