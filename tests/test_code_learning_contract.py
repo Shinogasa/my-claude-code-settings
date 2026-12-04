@@ -2,6 +2,7 @@
 """コード学習skillの配布可能な構造を検査する。教育効果は別途実測する。"""
 
 import os
+import re
 import unittest
 from pathlib import Path
 import subprocess
@@ -15,6 +16,8 @@ OUTPUT_RULE = ROOT / "rules" / "output-formatting.md"
 RECORD_SCHEMA = ROOT / "learning" / "code" / "README.md"
 HOST_FIXTURE = ROOT / "tests" / "fixtures" / "code-learning-host-probe"
 GO_CATALOG = ROOT / "skills" / "code-learning" / "references" / "go-patterns.md"
+KOTLIN_CATALOG = ROOT / "skills" / "code-learning" / "references" / "kotlin-patterns.md"
+CATALOGS = sorted((ROOT / "skills" / "code-learning" / "references").glob("*-patterns.md"))
 
 
 class CodeLearningSkillContract(unittest.TestCase):
@@ -257,18 +260,65 @@ class ReadFormContract(unittest.TestCase):
             with self.subTest(added=added):
                 self.assertIn(added, text)
 
-    def test_go_catalog_items_cite_primary_sources_and_record_checks(self):
-        # 選定と主張の根拠を項目ごとに辿れるようにする（ADR 0052）
+    def test_every_catalog_hides_grading_and_cites_sources(self):
+        # 選定と主張の根拠を項目ごとに辿れるようにする（ADR 0052、ADR 0060）
+        self.assertGreaterEqual(len(CATALOGS), 2)
+        for catalog in CATALOGS:
+            text = catalog.read_text(encoding="utf-8")
+            items = text.split("\n### ")[1:]
+            with self.subTest(catalog=catalog.name):
+                self.assertIn("## 選定の基準", text)
+                self.assertIn("採点の観点", text)
+                self.assertIn("本人に見せない", text)
+                self.assertNotIn("問う範囲", text)
+                self.assertGreaterEqual(len(items), 1)
+            for item in items:
+                with self.subTest(catalog=catalog.name, item=item.splitlines()[0]):
+                    for field in ("- 検出: ", "- 予測できる変更の例: ", "- 採点の観点: ",
+                                  "- 検証: ", "- 出典: ", "- 確認: "):
+                        self.assertIn(field, item)
+                    self.assertIn("https://", item)
+
+    def test_go_catalog_points_style_items_to_rules_not_linter(self):
+        # 慣例寄りの書き方は lint ではなく P3 の rule で扱う（ADR 0060）
         text = GO_CATALOG.read_text(encoding="utf-8")
-        self.assertIn("## 選定の基準", text)
-        items = text.split("\n### ")[1:]
-        self.assertGreaterEqual(len(items), 1)
-        for item in items:
-            title = item.splitlines()[0]
-            with self.subTest(item=title):
-                self.assertIn("- 出典: ", item)
-                self.assertIn("https://", item)
-                self.assertIn("- 確認: ", item)
+        self.assertNotIn("linter の指摘で扱う", text)
+        self.assertIn("P3", text)
+
+    def test_kotlin_catalog_pins_versions_and_excludes_out_of_scope_libraries(self):
+        text = KOTLIN_CATALOG.read_text(encoding="utf-8")
+        for marker in ("Kotlin 2.1.0", "Ktor 2.3.12"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, text)
+        headings = [line for line in text.splitlines() if line.startswith("#")]
+        for excluded in ("Arrow", "Koin", "Exposed"):
+            with self.subTest(excluded=excluded):
+                self.assertFalse(any(excluded in h for h in headings))
+
+    def test_kotlin_catalog_items_name_existing_verification_tests(self):
+        # 「実行」の裏付けを再現できるようにする（原則レビュー P07a）
+        text = KOTLIN_CATALOG.read_text(encoding="utf-8")
+        for item in text.split("\n### ")[1:]:
+            verify = next(l for l in item.splitlines() if l.startswith("- 検証: "))
+            paths = re.findall(r"`(tools/catalog-verify/kotlin/[^`]+Test\.kt)`", verify)
+            with self.subTest(item=item.splitlines()[0]):
+                self.assertTrue(paths)
+                for path in paths:
+                    self.assertTrue((ROOT / path).is_file(), path)
+
+    def test_catalog_and_generation_check_cover_languages_with_catalogs(self):
+        # カタログ参照と生成時の判定は重点学習の宣言に結び付けない（ADR 0060）
+        router = ROUTER.read_text(encoding="utf-8")
+        self.assertIn("重点学習中かどうかにかかわらず", router)
+        self.assertNotIn("重点学習中の言語について", router)
+        self.assertIn("AIがカタログのある言語のコードを生成したとき", router)
+        self.assertNotIn("AIが重点学習中の言語のコードを生成したとき", router)
+        # 判定の一行は重点学習中の領域のまま（フックと対応させる）
+        self.assertIn("重点学習中の領域のコードを、そのターンで読む・書く・実行したときは", router)
+        skill = SKILL.read_text(encoding="utf-8")
+        self.assertNotIn("重点学習中の言語にパターンカタログ", skill)
+        self.assertNotIn("重点学習中の言語のパターンカタログ", skill)
+        self.assertIn("カタログのある言語", skill)
 
     def test_router_points_to_installed_catalog_paths_for_both_hosts(self):
         text = ROUTER.read_text(encoding="utf-8")

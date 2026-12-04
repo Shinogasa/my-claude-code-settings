@@ -118,3 +118,4 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0056](0056-personal-overlay-non-env-keys.md) | 個人プロファイルのoverlayに、`env` 以外のキーも通す | 2026-11-19 | accepted |
 | [0057](0057-grilling-fork-without-recommendation.md) | grilling skill を上流からフォークし、推奨回答を外す | 2026-11-25 | accepted |
 | [0059](0059-mods-in-settings-repo-folder-marketplace.md) | Claude Code の mod を設定リポジトリに置き、手元のフォルダのマーケットプレイスとして入れる | 2026-12-03 | accepted |
+| [0060](0060-pattern-catalog-for-any-language.md) | パターンカタログを、重点学習中でない言語にも使う | 2026-12-03 | accepted |
