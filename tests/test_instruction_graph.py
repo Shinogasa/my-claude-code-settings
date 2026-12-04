@@ -68,6 +68,12 @@ class TestSharedInstructionIndex(unittest.TestCase):
     def test_codex_requires_model_routing_instructions(self):
         self.assertIn("~/.codex/MODEL_ROUTING.md", self.text)
 
+    def test_codex_reads_language_conventions(self):
+        # Codex は paths: で rule を読み込まないので、書く前に読ませる（ADR 0061）
+        for rule in ("rules/go-conventions.md", "rules/kotlin-conventions.md"):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, self.text)
+
     def test_retains_existing_shared_summary_headings(self):
         for heading in (
             "## 言語",
