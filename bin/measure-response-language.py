@@ -93,6 +93,28 @@ def is_tool_result(entry: dict) -> bool:
     return isinstance(content, list) and any(isinstance(c, dict) and c.get("type") == "tool_result" for c in content)
 
 
+def message_text(entry: dict) -> str:
+    content = (entry.get("message") or {}).get("content")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text")
+    return ""
+
+
+def measure_summaries(path: Path):
+    """圧縮の要約ごとに (日付, 英語か) を返す。圧縮の後の文脈の先頭に入る、いちばん大きな文の塊なので別に数える。"""
+    summaries = []
+    for line in path.open(encoding="utf-8", errors="replace"):
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(entry, dict) and entry.get("isCompactSummary") and not entry.get("isSidechain"):
+            summaries.append(((entry.get("timestamp") or "")[:10] or "(時刻なし)", is_english(message_text(entry))))
+    return summaries
+
+
 def measure(path: Path):
     """(日付, 英語か, 場面, 直前, 圧縮後か) を text ブロックごとに返す。"""
     records = []
@@ -153,6 +175,7 @@ def main() -> int:
     for path in files:
         try:
             records = measure(path)
+            summaries = measure_summaries(path)
         except OSError:
             unreadable += 1
             continue
@@ -169,6 +192,10 @@ def main() -> int:
                 counter[f"english_{scene}"] += 1
                 counter[f"english_after_{context}"] += 1
                 counter["english_compacted"] += int(compacted)
+        for day, english in summaries:
+            counter = periods["後" if day >= args.since else "前"]
+            counter["summary"] += 1
+            counter["english_summary"] += int(english)
 
     print(f"区切り: {args.since}（UTC）。数える単位はメインの会話のアシスタントの text ブロック")
     for name, c in periods.items():
@@ -180,6 +207,8 @@ def main() -> int:
               + " ".join(f"{label} {c[f'english_{key}']}/{c[key]}" for label, key in (
                   ("ユーザー発言", "after_user"), ("ツール結果", "after_tool"),
                   ("通知", "after_notice"), ("圧縮後", "compacted"))))
+    for name, c in periods.items():
+        print(f"{name} 圧縮の要約 英語 {c['english_summary']}/{c['summary']}")
     print("日 応答 英語")
     for day in sorted(days):
         print(day, *days[day])
