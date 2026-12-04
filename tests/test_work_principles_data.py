@@ -10,7 +10,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA = REPO_ROOT / "skills" / "work-principles" / "principles.json"
-REQUIRED = {"id", "principle", "scenes", "checkpoints", "not_applicable", "source_url", "theme"}
+REQUIRED = {"id", "name", "principle", "scenes", "checkpoints", "not_applicable", "source_url", "theme"}
 ALLOWED = REQUIRED | {"review_question"}
 CHECKPOINTS = {"spec", "plan", "advice"}
 
@@ -49,6 +49,12 @@ class PrinciplesDataTests(unittest.TestCase):
         self.assertEqual(themed, set(ids))
         for pid in ids:
             self.assertRegex(pid, r"^P\d{2}[a-z]$")
+
+    def test_name_is_short(self):
+        # 原則レビューの画面に出す名前。長いと目が滑るので20字以内に収める
+        for item in self.data["principles"]:
+            with self.subTest(item["id"]):
+                self.assertLessEqual(len(item["name"]), 20)
 
     def test_source_is_a_youtube_url(self):
         for item in self.data["principles"]:
