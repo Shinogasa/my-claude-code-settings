@@ -76,6 +76,14 @@ class IsEnglishTests(unittest.TestCase):
         text = "結果をまとめました。\n~~~text\nThe build is broken and the tests fail.\nIt is not ok.\n~~~"
         self.assertFalse(self.is_english(text))
 
+    def test_shorter_fence_inside_code_does_not_close_it(self):
+        text = "結果をまとめました。\n~~~~text\n~~~\nThe build is broken and the tests fail.\nIt is not ok.\n~~~~"
+        self.assertFalse(self.is_english(text))
+
+    def test_closing_fence_must_use_the_same_character(self):
+        text = "結果をまとめました。\n```\n~~~\nThe build is broken and the tests fail.\nIt is not ok.\n```"
+        self.assertFalse(self.is_english(text))
+
     def test_text_without_prose_is_not_english(self):
         self.assertFalse(self.is_english("```\nthe and is to\n```"))
 
@@ -181,6 +189,13 @@ class MeasureTests(unittest.TestCase):
         output = self.run_script("--since", "2026-12-05T06:00")
         self.assertIn("前 応答 1 英語 1", output)
         self.assertIn("後 応答 1 英語 0", output)
+
+    def test_since_is_compared_as_a_time_not_as_a_string(self):
+        self.session("a", [
+            prompt("やって", "2026-12-05T06:00:00.100Z"),
+            say("The tests pass and the PR is open.", "2026-12-05T06:00:00.100Z"),
+        ])
+        self.assertIn("後 応答 1 英語 1", self.run_script("--since", "2026-12-05T06:00:00Z"))
 
     def test_compaction_before_since_is_not_counted_as_after_the_change(self):
         def summary(text, at):
