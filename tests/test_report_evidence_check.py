@@ -106,7 +106,10 @@ class ReportEvidenceCheckTests(unittest.TestCase):
     def test_ignores_negations_future_and_code(self):
         for text in ("まだpushしていない", "pushしてない", "これからpushする", "pushしようか？", "コミットしていません",
                      "PRはまだ作っていない", "```\ngit push した\n```", "`pushした` という文言を拾う",
-                     "pushしたら教えて"):
+                     "pushしたら教えて",
+                     # 過去の会話記録150件の走査で出た誤検知（2026-12-05）
+                     "push したかどうかを報告に書く", "「pushした」をどんな言い回しまで拾うか",
+                     "push して PR を作るね。PR を作ったら教えて", "コミット済みのファイルにも同じ記述がある"):
             with self.subTest(text=text):
                 self.assertEqual(self.run_hook([prompt(), say(text)]), {})
 
