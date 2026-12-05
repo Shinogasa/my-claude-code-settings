@@ -15,6 +15,9 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "bin"))
+from learning_store import schema  # noqa: E402
+
 CLI = ROOT / "bin" / "learning-store.py"
 FRONTMATTER_KEYS = (
     "schema_version", "id", "event_id", "observed_at", "kind", "mode",
@@ -93,6 +96,27 @@ class StoreFixture(unittest.TestCase):
         (self.store / ".learning-store.json").write_text(
             json.dumps(marker, sort_keys=True) + "\n", encoding="utf-8"
         )
+
+    def observation_payload(self, **overrides):
+        """学習外の観測（kind=observation、版2）の保存入力を作る（ADR 0063）。"""
+        value = {
+            "schema_version": 2,
+            "id": str(uuid.uuid4()),
+            "event_id": str(uuid.uuid4()),
+            "observed_at": "2026-12-05T00:00:00+00:00",
+            "kind": "observation",
+            "mode": "overturn",
+            "verdict": "valid",
+            "work_type": "design",
+            "layer": "L2",
+            "project": "my-claude-code-settings",
+            "session_id": str(uuid.uuid4()),
+            "supersedes": [],
+            "body": "## 本人の発言\n別の案にしたい\n\n## 覆されたAIの案\n案A\n\n"
+                    "## 本人の基準\n戻しやすさ\n\n## AIの穴\n戻し方を見ていなかった",
+        }
+        value.update(overrides)
+        return value
 
     def record_payload(self, *, record_id=None, event_id=None, supersedes=(),
                        body="## 担当範囲\n仮説を区別する", capability_id=None,
@@ -1305,6 +1329,61 @@ class CodeSchemaV2Tests(StoreFixture):
         for name, value in cases.items():
             with self.subTest(case=name):
                 self.assertEqual(self.error_code(self.cli_with_json(value)), "INVALID_RECORD")
+
+
+class ObservationSchemaTests(StoreFixture):
+    """学習外の観測 observation の schema を検証する（ADR 0063 決定1・4・5）。"""
+
+    def test_observation_round_trips_fields(self):
+        self.make_active_store()
+        value = self.observation_payload()
+        saved = self.cli_with_json(value)
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+        path = json.loads(saved.stdout)["path"]
+        self.assertTrue(path.startswith("records/observation/2026/"), path)
+        lines = (self.store / path).read_text(encoding="utf-8").splitlines()
+        keys = [line.split(": ", 1)[0] for line in lines[1:lines.index("---", 1)]]
+        self.assertEqual(tuple(keys), schema.OBSERVATION_KEYS)
+        self.assertIn('verdict: "valid"', lines)
+        self.assertIn('layer: "L2"', lines)
+
+    def test_observation_accepts_null_session_id(self):
+        self.make_active_store()
+        saved = self.cli_with_json(self.observation_payload(session_id=None))
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+        text = (self.store / json.loads(saved.stdout)["path"]).read_text(encoding="utf-8")
+        self.assertIn("session_id: null", text)
+
+    def test_observation_rejects_invalid_fields(self):
+        self.make_active_store()
+        no_hole = self.observation_payload(
+            body="## 本人の発言\nx\n\n## 覆されたAIの案\nx\n\n## 本人の基準\nx")
+        cases = {
+            "unknown_mode": self.observation_payload(mode="defer"),
+            "verdict": self.observation_payload(verdict="maybe"),
+            "work_type": self.observation_payload(work_type="coding"),
+            "layer": self.observation_payload(layer="L5"),
+            "empty_project": self.observation_payload(project=""),
+            "empty_session_id": self.observation_payload(session_id=""),
+            "schema_version_1": self.observation_payload(schema_version=1),
+            "missing_heading": no_hole,
+            "extra_capability_id": self.observation_payload(capability_id="x.y"),
+        }
+        for name, value in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(self.error_code(self.cli_with_json(value)), "INVALID_RECORD")
+
+    def test_observation_correction_replaces_head(self):
+        self.make_active_store()
+        first = self.observation_payload()
+        self.assertEqual(self.cli_with_json(first).returncode, 0)
+        fix = self.observation_payload(event_id=first["event_id"], supersedes=[first["id"]],
+                                       verdict="invalid")
+        saved = self.cli_with_json(fix)
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+        # 末尾でなくなった最初のidをもう一度訂正元にすると拒否される
+        stale = self.observation_payload(event_id=first["event_id"], supersedes=[first["id"]])
+        self.assertEqual(self.error_code(self.cli_with_json(stale)), "INVALID_SUPERSEDES")
 
 
 class FormsTests(StoreFixture):
