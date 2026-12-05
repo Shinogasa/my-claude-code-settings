@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""学習外の観測（ADR 0063）の rule・reference・運用文書の契約を検証する。
+
+文字列の契約なので、書いてあることしか確かめない。
+"""
+
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+RULE = ROOT / "rules" / "off-learning-observations.md"
+REFERENCE = ROOT / "skills" / "learning-mode" / "references" / "observations.md"
+README = ROOT / "learning" / "README.md"
+
+
+def read(path: Path) -> str:
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+class TestRule(unittest.TestCase):
+    def setUp(self):
+        self.assertTrue(RULE.is_file(), f"{RULE} がありません")
+        self.text = read(RULE)
+
+    def test_always_loaded_and_short(self):
+        self.assertNotIn("paths:", "\n".join(self.text.splitlines()[:5]))
+        self.assertLessEqual(len(self.text.splitlines()), 40)
+
+    def test_has_both_line_formats(self):
+        self.assertIn("学習外の観測: <mode> — <抽象化した要約>", self.text)
+        self.assertIn("学習外の観測: なし", self.text)
+
+    def test_has_criteria(self):
+        for phrase in ("案が結果として変わった", "問われずに", "学習イベントの中", "harness が生成した"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, self.text)
+
+    def test_points_to_reference_and_store(self):
+        self.assertIn("skills/learning-mode/references/observations.md", self.text)
+        self.assertIn("store を引き", self.text)
+        self.assertIn("過去の回数を確かめてから指摘", self.text)
+
+    def test_covers_off_mode_and_hosts(self):
+        self.assertIn("OFF", self.text)
+        self.assertIn("hooks/off-learning-observation-check.py", self.text)
+        self.assertIn("Codex", self.text)
+        self.assertIn("確かめるフックが無い", self.text)
+
+
+class TestReference(unittest.TestCase):
+    def setUp(self):
+        self.assertTrue(REFERENCE.is_file(), f"{REFERENCE} がありません")
+        self.text = read(REFERENCE)
+
+    def test_body_headings_and_frontmatter_fields(self):
+        for h in ("## 本人の発言", "## 覆されたAIの案", "## 本人の基準", "## AIの穴"):
+            with self.subTest(h=h):
+                self.assertIn(h, self.text)
+        for f in ("verdict", "work_type", "layer", "project", "session_id", "supersedes"):
+            with self.subTest(f=f):
+                self.assertIn(f, self.text)
+
+    def test_cli_and_abstraction(self):
+        self.assertIn("learning-store.py observations --mode critiqued", self.text)
+        self.assertIn("record --input", self.text)
+        self.assertIn("SKILL.md", self.text)
+        self.assertIn("抽象化ルール", self.text)
+
+    def test_cues_project_and_session(self):
+        self.assertIn("AI のおすすめに理由を書かずに乗る", self.text)
+        self.assertIn("H3", self.text)
+        self.assertIn("remote", self.text)
+        self.assertIn("本人に聞", self.text)
+        self.assertIn("CLAUDE_CODE_SESSION_ID", self.text)
+        self.assertIn("null", self.text)
+
+
+class TestReadme(unittest.TestCase):
+    def test_documents_observation(self):
+        text = read(README)
+        for phrase in ("observation", "棚卸し", "元の jsonl", "observations"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+
+if __name__ == "__main__":
+    unittest.main()
