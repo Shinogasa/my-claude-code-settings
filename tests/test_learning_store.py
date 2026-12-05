@@ -1386,6 +1386,90 @@ class ObservationSchemaTests(StoreFixture):
         self.assertEqual(self.error_code(self.cli_with_json(stale)), "INVALID_SUPERSEDES")
 
 
+class ObservationsListTests(StoreFixture):
+    """observations: 学習外の観測の一覧と集計（ADR 0063 決定9）。"""
+
+    def save_observation(self, **overrides):
+        saved = self.cli_with_json(self.observation_payload(**overrides))
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+
+    def observations_output(self, *arguments):
+        result = self.cli("observations", *arguments)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def seed(self):
+        self.make_active_store()
+        self.save_observation(mode="overturn", verdict="valid", layer="L2",
+                              observed_at="2026-11-30T00:00:00+00:00")
+        self.save_observation(mode="articulate", verdict="invalid", layer="L1",
+                              observed_at="2026-12-01T00:00:00+00:00")
+        self.save_observation(mode="critiqued", verdict="undetermined", layer="unknown",
+                              observed_at="2026-12-05T00:00:00+00:00")
+
+    def test_observations_lists_heads_and_counts(self):
+        self.seed()
+        output = self.observations_output()
+        self.assertEqual(output["count"], 3)
+        self.assertEqual(output["by_month"], {
+            "2026-11": {"overturn": 1, "articulate": 0, "critiqued": 0},
+            "2026-12": {"overturn": 0, "articulate": 1, "critiqued": 1},
+        })
+        self.assertEqual(output["by_verdict"], {"valid": 1, "invalid": 1, "undetermined": 1})
+        self.assertEqual(output["by_layer"],
+                         {"L1": 1, "L2": 1, "L3": 0, "L4": 0, "unknown": 1})
+        self.assertEqual({item["kind"] for item in output["records"]}, {"observation"})
+
+    def test_observations_filters_by_mode_and_period(self):
+        self.seed()
+        critiqued = self.observations_output("--mode", "critiqued")
+        self.assertEqual(critiqued["count"], 1)
+        self.assertEqual(critiqued["by_verdict"]["undetermined"], 1)
+        # 両端を含む
+        period = self.observations_output("--since", "2026-12-01", "--until", "2026-12-05")
+        self.assertEqual(period["count"], 2)
+        self.assertEqual(list(period["by_month"]), ["2026-12"])
+        edge = self.observations_output("--since", "2026-11-30", "--until", "2026-11-30")
+        self.assertEqual(edge["count"], 1)
+        combined = self.observations_output("--mode", "articulate", "--since", "2026-12-02")
+        self.assertEqual(combined["count"], 0)
+
+    def test_observations_counts_correction_once(self):
+        self.make_active_store()
+        first = self.observation_payload(observed_at="2026-11-30T00:00:00+00:00")
+        self.assertEqual(self.cli_with_json(first).returncode, 0)
+        fix = self.observation_payload(event_id=first["event_id"], supersedes=[first["id"]],
+                                       verdict="invalid", observed_at="2026-12-03T00:00:00+00:00")
+        self.assertEqual(self.cli_with_json(fix).returncode, 0)
+        output = self.observations_output()
+        self.assertEqual(output["count"], 1)
+        self.assertEqual(output["by_verdict"]["invalid"], 1)
+        self.assertEqual(output["by_verdict"]["valid"], 0)
+        # 月は最初のrecordの日
+        self.assertEqual(list(output["by_month"]), ["2026-11"])
+        self.assertTrue(output["records"][0]["observed_at"].startswith("2026-11-30"))
+
+    def test_list_axes_forms_ignore_observations(self):
+        self.seed()
+        self.write_record_fixture(self.record_payload())
+        listing = json.loads(self.cli("list").stdout)
+        self.assertEqual(listing["count"], 1)
+        self.assertEqual(self.cli("list", "--capability", "x.y").returncode, 0)
+        for name in ("axes", "forms"):
+            with self.subTest(command=name):
+                result = self.cli(name)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn("observation", result.stdout)
+
+    def test_observations_rejects_bad_arguments(self):
+        self.seed()
+        for arguments in (("--mode", "defer"), ("--since", "2026-13-01"),
+                          ("--until", "20261201"), ("--since", "2026-12-05", "--until", "2026-12-01")):
+            with self.subTest(arguments=arguments):
+                self.assertEqual(self.error_code(self.cli("observations", *arguments)),
+                                 "INVALID_INPUT")
+
+
 class FormsTests(StoreFixture):
     """forms: コード学習の言語×形式ごとの独立した成功とヒント数。"""
 
