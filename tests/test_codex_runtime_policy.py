@@ -195,6 +195,9 @@ class TestSecurityReviewPolicy(unittest.TestCase):
         self.assertIn("ユーザーの指示、またはAIが提案してユーザーが確認したとき", self.text)
         self.assertIn("`priority` の小さいものから", self.text)
         self.assertIn("`Reviewer-definition:`", self.text)
+        # 追加レビューのモデルは指示に従わず行を書かないことがある（実測）。判定は security-reviewer だけにする。
+        self.assertIn("`security-reviewer` のレビュー結果の1行目に `Reviewer-definition:` があれば", self.text)
+        self.assertIn("`security-reviewer-*` は、この行の有無で判定しない", self.text)
         self.assertIn("ユーザー側の定義で動いた", self.text)
 
 
