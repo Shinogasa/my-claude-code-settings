@@ -76,6 +76,16 @@ class TestReference(unittest.TestCase):
         self.assertIn("null", self.text)
 
 
+class TestThreshold(unittest.TestCase):
+    def test_critiqued_threshold_is_behavioral(self):
+        text = read(REFERENCE)
+        self.assertIn("この session の中で2回目以上", text)
+        self.assertIn("同種が1件以上", text)
+        self.assertIn("1回目は指摘せず、何も記録しない", text)
+        self.assertNotIn("心に留め", text)
+        self.assertIn("半分ずれ", text)
+
+
 class TestReadme(unittest.TestCase):
     def test_documents_observation(self):
         text = read(README)

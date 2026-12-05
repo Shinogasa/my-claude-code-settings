@@ -55,10 +55,15 @@ python3 ~/.claude/bin/learning-store.py record --input /absolute/path/to/abstrac
 python3 ~/.claude/bin/learning-store.py observations --mode critiqued
 ```
 
-繰り返し出ている癖だけをAIから指摘してよい。1回目は指摘せず、記録の材料として心に留める。
+AIから指摘してよいのは、次のどちらかのときだけである。
+
+- 同じ癖が、この session の中で2回目以上見えた
+- 上のコマンドで引いた過去のrecordに、同種が1件以上ある
+
+どちらでもない1回目は指摘せず、何も記録しない（critiquedは、指摘されたか本人が自分で認めたときに記録する）。
 手がかりは研究ノート `docs/research/2026-11-13-learning-usage-observation.md` の H1〜H4 と「5. 自己評価との突き合わせ」から作った。
 
-- H3: AI のおすすめに理由を書かずに乗る（defer が約10件）
+- H3: AI のおすすめに理由を書かずに乗る（defer が約10件。研究ノートの評価は「半分ずれ」で、overturn 約35件に対し一部しか支持されない）
 - H1: ヒントを受けて初めて正解に届くことが続く（Goのコード学習で、retry で pass になった分はすべてヒント後）
 - H4: 判断の基準を言葉にできているのに、思い付かないと自己評価する
 - 基準を言わずに結論だけ選ぶ、自分で認めたのに次の判断で同じことを繰り返す
