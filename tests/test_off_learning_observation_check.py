@@ -57,6 +57,21 @@ class OffLearningObservationCheckTests(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(self.run_hook([prompt(), say(f"本文\n{line}")]), {})
 
+    def test_accepts_common_formatting_variants(self):
+        for line in ("学習外の観測: なし ", "学習外の観測: なし。", "`学習外の観測: なし`",
+                     "**学習外の観測**: なし", "学習外の観測: なし\r",
+                     "学習外の観測: overturn ― 案が変わった", "学習外の観測: overturn ー 案が変わった",
+                     "学習外の観測: overturn − 案が変わった", "学習外の観測: overturn — 案が変わった",
+                     "学習外の観測: overturn – 案が変わった", "学習外の観測: Overturn - 案が変わった",
+                     "`学習外の観測: critiqued — 指摘した`"):
+            with self.subTest(line=line):
+                self.assertEqual(self.run_hook([prompt(), say(f"本文\n{line}\n")]), {})
+
+    def test_rejects_malformed_lines(self):
+        for line in ("学習外の観測: なしでした", "学習外の観測: defer — 何か", "学習外の観測: overturn — "):
+            with self.subTest(line=line):
+                self.assertEqual(self.run_hook([prompt(), say(line)]).get("decision"), "block")
+
     def test_rejects_unknown_mode(self):
         output = self.run_hook([prompt(), say("学習外の観測: guess — 何か")])
         self.assertEqual(output.get("decision"), "block")
