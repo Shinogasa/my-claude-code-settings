@@ -19,7 +19,7 @@
 | `body` | 次の節の4見出しを持つ本文（文字列） |
 
 `schema_version`・`kind`・上の全欄・`body` が必須で、欠けても余分でも保存に失敗する（エラーに足りないキーと余分なキーが出る）。
-最小の例（`id`・`event_id`・`observed_at` は書かない）:
+最小の例を次に示す（`id`・`event_id`・`observed_at` は書かない）。
 
 ```json
 {
