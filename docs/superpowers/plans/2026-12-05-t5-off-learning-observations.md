@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Value:** 本人の判断力が実際に表れる学習イベントの外の場面を、強みと弱みの両面で後から数えて振り返れるようにする（自己評価の補正、推移の追跡、学習の題材、評価面談の資料）。各タスクは、この記録が欠けずに残り、後で読めることに効く。
+
 **Goal:** 学習イベントの外で出た overturn・articulate・critiqued を、学習store に kind `observation` として1件ずつ保存・集計でき、AI が毎回の応答で一行を出すよう rule とフックで促す。
 
 **Architecture:** `bin/learning_store/schema.py` に observation の検証を足し、`records/observation/` へ既存の保存・訂正の仕組みで書く。CLI に `observations` サブコマンド（一覧と集計）を足す。拾い方は `rules/off-learning-observations.md`（毎セッション読まれる）に短く書き、手順と手がかりの一覧は `skills/learning-mode/references/observations.md` に置く。Claude Code の Stop フックが一行の有無を確かめる。
@@ -22,6 +24,7 @@
 - 一行の書式: `学習外の観測: <mode> — <抽象化した要約>` か `学習外の観測: なし`
 - 既存の decision・code・operation の挙動は変えない
 - コメントと文書は日本語。ADR の番号は 0063
+- Codex CLI には一行を確かめるフックを付けない（rule の文面だけで守る。原則レビュー P07a でユーザーが選択、2026-12-05）。rule に、Codex では確かめる仕組みが無く、書き忘れは年1回の棚卸しまで分からないことを書く
 
 ## Review Focus
 
@@ -138,7 +141,7 @@ Expected: PASS（既存のテストも含めて全部）
 **Interfaces:**
 - Consumes: Task 1〜3 の書式・CLI・フック名
 
-- [ ] **Step 1: 失敗する契約テストを書く**。rule について: 一行の書式2つ、3種の基準の要点（「案が結果として変わった」「問われずに」「学習イベントの中は対象外」「harness が生成した」）、`references/observations.md` へのパス、「store を引き、過去の回数を確かめてから指摘」、学習OFF でも拾う旨、`hooks/off-learning-observation-check.py` を含む。行数は40行以下（毎回読まれるため）。reference について: 4見出し、frontmatter の欄、`learning-store.py observations --mode critiqued`、抽象化ルール（`SKILL.md` の「抽象化ルール」）への参照、手がかりの一覧（研究ノートの H3「AI のおすすめに理由を書かずに乗る」など）、業務か個人かの判定（remote の持ち主、判定できなければ聞く）、`session_id` の取り方（Claude Code は `CLAUDE_CODE_SESSION_ID`、取れなければ null）。`learning/README.md` に「observation」と「棚卸し」と「元の jsonl」
+- [ ] **Step 1: 失敗する契約テストを書く**。rule について: 一行の書式2つ、3種の基準の要点（「案が結果として変わった」「問われずに」「学習イベントの中は対象外」「harness が生成した」）、`references/observations.md` へのパス、「store を引き、過去の回数を確かめてから指摘」、学習OFF でも拾う旨、`hooks/off-learning-observation-check.py`、Codex には確かめるフックが無い旨を含む。行数は40行以下（毎回読まれるため）。reference について: 4見出し、frontmatter の欄、`learning-store.py observations --mode critiqued`、抽象化ルール（`SKILL.md` の「抽象化ルール」）への参照、手がかりの一覧（研究ノートの H3「AI のおすすめに理由を書かずに乗る」など）、業務か個人かの判定（remote の持ち主、判定できなければ聞く）、`session_id` の取り方（Claude Code は `CLAUDE_CODE_SESSION_ID`、取れなければ null）。`learning/README.md` に「observation」と「棚卸し」と「元の jsonl」
 
 - [ ] **Step 2: 失敗を確かめる**（`python3 -m pytest tests/test_off_learning_observations_contract.py tests/test_instruction_graph.py -q` が FAIL）
 
