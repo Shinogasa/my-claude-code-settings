@@ -5,7 +5,7 @@
 ## 記録の形
 
 `kind: "observation"`、`schema_version: 2` のrecordを保存する。
-`id`・`event_id`・`observed_at` は省略し、CLIに入れさせる。1件ごとに別の `event_id` になり、訂正は `supersedes` で同じeventの中で行う。
+初版では `id`・`event_id`・`observed_at` を省略し、CLIに入れさせる。初版ごとに別の `event_id` になる。訂正は `supersedes` に訂正元の `id` を入れ、訂正元の `event_id` を写す（省略すると新しいeventになり、保存は拒否される）。
 
 | 欄 | 値 |
 |---|---|

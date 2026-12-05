@@ -97,8 +97,11 @@ storeを `active` にする。中断後は同じ `import --source` を再実行�
 `observations` で引く。種類と期間で絞り込め、種類×月の件数、当否と層の内訳を出す。
 
 ```bash
-"$LEARNING_STORE" observations [--mode overturn|articulate|critiqued] [--since YYYY-MM-DD] [--until YYYY-MM-DD]
+"$LEARNING_STORE" observations
+"$LEARNING_STORE" observations --mode overturn --since 2026-12-01 --until 2026-12-05
 ```
+
+`--mode` は `overturn`・`articulate`・`critiqued` のどれか。`--since`・`--until` は `YYYY-MM-DD` で、両端を含む。どれも省略できる。
 
 保存に失敗した場合は、session内の演習と通常作業を続け、抽象化済みの記録案を会話へ返す。
 元の作業repoやこの設定リポジトリへfallbackしない。

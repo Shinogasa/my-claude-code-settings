@@ -32,10 +32,10 @@ from hook_support import (  # noqa: E402
 
 MODES = "overturn|articulate|critiqued"
 # 推敲で起きやすい揺れ（全角コロン、ダッシュの種類、行頭の装飾、太字・バッククォート、末尾の句点や空白、
-# modeの大文字）は受け付ける。行頭は code-learning-check.py の JUDGMENT_LINE と同じく `^\W*` で装飾を許す
+# modeの大文字）は受け付ける。区切りの空白は [ \t] に限り、改行をまたいで次の行を要約と取り違えない。行頭は code-learning-check.py の JUDGMENT_LINE と同じく `^\W*` で装飾を許す
 DASHES = "—–―ー−-"
 OBSERVATION_LINE = re.compile(
-    rf"^\W*学習外の観測\**[:：]\s*(?:なし(?=[\s。.`*]*$)|(?:{MODES})\s*[{DASHES}]+\s*\S)",
+    rf"^\W*学習外の観測\**[:：][ \t]*(?:なし(?=[ \t\r。.`*]*$)|(?:{MODES})[ \t]*[{DASHES}]+[ \t]*\S)",
     re.MULTILINE | re.IGNORECASE)
 FORMATS = "学習外の観測: <mode> — <抽象化した要約>\n学習外の観測: なし"
 
