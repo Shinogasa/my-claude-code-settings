@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Value:** 本人の判断力が実際に表れる学習イベントの外の場面を、強みと弱みの両面で後から数えて振り返れるようにする（自己評価の補正、推移の追跡、学習の題材、評価面談の資料）。各タスクは、この記録が欠けずに残り、後で読めることに役立つ。
+**Value:** 本人の判断力が実際に表れる学習イベントの外の場面を、強みと弱みの両面で後から数えて振り返れるようにする（自己評価の補正、推移の追跡、学習の題材、評価面談の資料）。各タスクは、この記録が欠けずに残り、後で読めることに役立つ。ただし Codex CLI には一行を確かめるフックが無いので、Codex での書き忘れは年1回の棚卸しまで見つからず、記録が欠けることがある。
 
 **Goal:** 学習イベントの外で出た overturn・articulate・critiqued を、学習store に kind `observation` として1件ずつ保存・集計でき、AI が毎回の応答で一行を出すよう rule とフックで促す。
 
