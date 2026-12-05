@@ -5,7 +5,7 @@
 """
 import json
 import re
-from typing import List, Optional, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 ToolUse = Tuple[str, dict]
 TASK_NOTIFICATION = "<task-notification>"  # バックグラウンドの作業の完了通知。userの行として残る
@@ -119,6 +119,17 @@ def tool_use_ids(entries: List[dict]) -> List[Tuple[str, str, dict]]:
                 tool_input = part.get("input")
                 result.append((part["id"], str(part.get("name", "")), tool_input if isinstance(tool_input, dict) else {}))
     return result
+
+
+def tool_results(entries: List[dict]) -> Dict[str, bool]:
+    """ツールの結果を、tool_useのid → is_error（失敗なら真）の対応にして返す。結果の無い呼び出しは含まれない。"""
+    results: Dict[str, bool] = {}
+    for entry in entries:
+        content = _content(entry) if entry.get("type") == "user" else None
+        for part in content if isinstance(content, list) else []:
+            if isinstance(part, dict) and part.get("type") == "tool_result" and isinstance(part.get("tool_use_id"), str):
+                results[part["tool_use_id"]] = bool(part.get("is_error"))
+    return results
 
 
 NOTIFICATION_BLOCK = re.compile(r"<task-notification>.*?</task-notification>", re.DOTALL)
