@@ -95,6 +95,8 @@ class TestReference(unittest.TestCase):
     def test_cli_and_abstraction(self):
         self.assertIn("learning-store.py observations --mode critiqued", self.text)
         self.assertIn("record --input", self.text)
+        # 訂正で event_id を省略すると新しい event になり、supersedes の検査で拒否される
+        self.assertIn("訂正元の `event_id` を写す", self.text)
         self.assertIn("SKILL.md", self.text)
         self.assertIn("抽象化ルール", self.text)
 
@@ -123,6 +125,10 @@ class TestReadme(unittest.TestCase):
         for phrase in ("observation", "棚卸し", "元の jsonl", "observations"):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
+
+    def test_usage_examples_run_in_bash(self):
+        # コードブロックの `[--mode a|b]` は bash でパイプになる（PR #176 のレビュー）
+        self.assertNotIn("[--mode", read(README))
 
 
 if __name__ == "__main__":

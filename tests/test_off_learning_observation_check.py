@@ -68,7 +68,10 @@ class OffLearningObservationCheckTests(unittest.TestCase):
                 self.assertEqual(self.run_hook([prompt(), say(f"本文\n{line}\n")]), {})
 
     def test_rejects_malformed_lines(self):
-        for line in ("学習外の観測: なしでした", "学習外の観測: defer — 何か", "学習外の観測: overturn — "):
+        # 区切りの空白で改行をまたぐと、次の行の本文を要約と取り違える（PR #176 のレビュー）
+        for line in ("学習外の観測: なしでした", "学習外の観測: defer — 何か", "学習外の観測: overturn — ",
+                     "学習外の観測: overturn —\n通常の本文", "学習外の観測:\nなし",
+                     "学習外の観測: overturn\n— 要約"):
             with self.subTest(line=line):
                 self.assertEqual(self.run_hook([prompt(), say(line)]).get("decision"), "block")
 
