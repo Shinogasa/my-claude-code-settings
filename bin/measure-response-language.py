@@ -10,7 +10,7 @@
 数える単位は、メインの会話（サブエージェントを除く）のアシスタントの text ブロック1つ。
 - 場面: 同じターンの後ろにツール呼び出しが続くものを「途中経過」、続かないものを「ターン末」とする
 - 直前: その text より前で最後に来た、ユーザー発言・ツール結果・ハーネスの通知（タグで始まる発言）のどれか。圧縮の後かどうかも別に数える
-- 前後は会話記録の timestamp（UTC）と --since を文字列で比べて分ける。--since に日付だけを渡すと、その日の
+- 前後は会話記録の timestamp（UTC）と --since を、UTC の日時にそろえて比べて分ける。--since に日付だけを渡すと、その日の
   0時（UTC）から後になる。変更を入れた時刻から数えたいときは `2026-12-05T06:00` のように時刻まで渡す
 - 区切りより前に圧縮したセッションの続きは、「圧縮後の英語」の行で「区切り前の圧縮」に分ける
 
@@ -24,9 +24,11 @@ import json
 import re
 import sys
 from collections import Counter, defaultdict
+from datetime import datetime, timezone
 from pathlib import Path
 
-FENCED_CODE = re.compile(r"```.*?(?:```|\Z)|~~~.*?(?:~~~|\Z)", re.S)
+# CommonMark のコードフェンス。閉じるのは、開いたときと同じ文字が同じ長さ以上並び、後ろが空白だけの行
+FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 INLINE_CODE = re.compile(r"`[^`\n]*`")
 QUOTED = re.compile(r"「[^」]*」|『[^』]*』")
 URL = re.compile(r"https?://\S+")
@@ -38,8 +40,23 @@ will would can could should not no all done has have had do does did here there 
 """.split())
 
 
+def strip_fenced_code(text: str) -> str:
+    kept = []
+    fence = None  # 開いているフェンスの文字列（``` や ~~~~ など）
+    for line in text.splitlines():
+        if fence is None:
+            opened = FENCE_OPEN.match(line)
+            if opened:
+                fence = opened.group(1)
+            else:
+                kept.append(line)
+        elif re.match(rf"^ {{0,3}}{re.escape(fence[0])}{{{len(fence)},}}\s*$", line):
+            fence = None
+    return "\n".join(kept)
+
+
 def prose_lines(text: str):
-    text = FENCED_CODE.sub("\n", text)
+    text = strip_fenced_code(text)
     text = INLINE_CODE.sub(" ", text)
     text = QUOTED.sub(" ", text)
     text = URL.sub(" ", text)
@@ -73,6 +90,19 @@ def language_of(text: str) -> str:
     if japanese > 0 and japanese >= english:
         return "ja"
     return "unknown"
+
+
+def parse_time(value: str) -> datetime:
+    """ISO 8601 の日付か日時を UTC の datetime にする。タイムゾーンの無いものは UTC とみなす。
+
+    文字列のまま比べると、`06:00:00.100Z` が `06:00:00Z` より前に並ぶので、日時にしてから比べる。
+    読めない時刻（記録に timestamp が無いなど）は、いちばん古い時刻として「前」に入れる。
+    """
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        return datetime.min.replace(tzinfo=timezone.utc)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
 def is_english(text: str) -> bool:
@@ -178,6 +208,11 @@ def main() -> int:
     parser.add_argument("--since", default="2026-12-03", help="この日付か日時（UTC、例 2026-12-05T06:00）以降を「後」とする")
     parser.add_argument("--project", default="", help="プロジェクトのディレクトリ名にこの文字列を含むものだけ数える")
     args = parser.parse_args()
+    since = parse_time(args.since)
+    if since == datetime.min.replace(tzinfo=timezone.utc):
+        # 読めない区切りで黙って全件を「後」に入れないよう、目立つ形で失敗させる
+        print(f"--since を日時として読めない: {args.since!r}", file=sys.stderr)
+        return 2
 
     files = sorted(p for p in args.root.glob("*/*.jsonl") if args.project in p.parent.name)
     if not files:
@@ -197,10 +232,10 @@ def main() -> int:
             continue
         for at, english, scene, context, compaction in records:
             compacted = compaction is not None
-            after = at >= args.since
+            after = parse_time(at) >= since
             if not compacted:
                 summary_lang = None
-            elif after and compaction[1] < args.since:
+            elif after and parse_time(compaction[1]) < since:
                 # 区切りより前に圧縮したセッションの続き。区切りの後の変更が効いた圧縮ではないので分ける
                 summary_lang = "carried"
             else:
@@ -221,7 +256,7 @@ def main() -> int:
                 counter["english_compacted"] += int(compacted)
                 counter[f"english_summary_{summary_lang}"] += 1
         for at, lang in summaries:
-            counter = periods["後" if at >= args.since else "前"]
+            counter = periods["後" if parse_time(at) >= since else "前"]
             counter["summary"] += 1
             counter[f"summary_lang_{lang}"] += 1
 
