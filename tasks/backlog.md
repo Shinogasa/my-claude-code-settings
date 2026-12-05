@@ -1894,3 +1894,10 @@ CLAUDE.md の文面を具体的にすること。
 `setup.sh` が `claude plugin marketplace add "$SCRIPT_DIR"` を先に打てば、手順も入れ忘れも無くなる。パスは実行時に決まるので、公開リポジトリにユーザー名を書かずに済む。
 
 **決めること**: `setup.sh` に登録させるか（入れ忘れが実際に起きたら検討する、で保留中）。させるなら ADR 0059 の「入れる手間」を見直す。
+
+### Codex で学習外の観測の `session_id` を取る手段
+
+2026-12-05、ADR 0063 のレビューで出た。Claude Code は環境変数 `CLAUDE_CODE_SESSION_ID` で取れるが、Codex では取れない見込みで、今は `null` で記録する。
+Codex のフックの stdin で渡る session ID を使う経路などが考えられる。
+
+**決めること**: Codex で `session_id` を取る手段を作るか、`null` のまま受け入れるか。着手条件: Codex で observation を記録し始めたとき。
