@@ -29,6 +29,8 @@ CODE_MODES = ("investigate", "review", "modify", "write", "read")
 def frontmatter_keys(version: int, kind: str) -> Tuple[str, ...]:
     if version == 2 and kind == "code":
         return FRONTMATTER_KEYS_CODE_V2
+    if version == 2 and kind == "observation":
+        return OBSERVATION_KEYS
     return FRONTMATTER_KEYS_BY_VERSION[version]
 AXES = ("tradeoff", "failure_mode", "assumption_check")
 AXIS_VALUES = {"met", "partial", "missing", "not_applicable"}
@@ -40,6 +42,17 @@ MODES = {
     "decision": {"predict"},
     "code": set(CODE_MODES),
 }
+# 学習外の観測（ADR 0063）。能力IDを持たず、学習の成長判定には数えない。版2だけ
+OBSERVATION_KEYS = (
+    "schema_version", "id", "event_id", "observed_at", "kind", "mode",
+    "verdict", "work_type", "layer", "project", "session_id", "supersedes",
+)
+OBSERVATION_MODES = ("overturn", "articulate", "critiqued")
+VERDICTS = ("valid", "invalid", "undetermined")
+WORK_TYPES = ("design", "implementation", "review", "investigation", "operation", "other")
+LAYERS = ("L1", "L2", "L3", "L4", "unknown")
+OBSERVATION_HEADINGS = ("## 本人の発言", "## 覆されたAIの案", "## 本人の基準", "## AIの穴")
+MODES["observation"] = set(OBSERVATION_MODES)
 OPERATION_KEYS = {
     "schema_version", "id", "event_id", "observed_at", "kind",
     "capability_id", "end_reason", "wait_count",
@@ -97,6 +110,42 @@ def _validate_code_v2(value: dict) -> Dict[str, object]:
     return {"language": language, "hints": hints}
 
 
+def _validate_observation(value: dict) -> Record:
+    if value.get("schema_version") != 2 or isinstance(value.get("schema_version"), bool):
+        raise StoreError("INVALID_RECORD", "observationはschema_version 2だけが使えます")
+    if set(value) != set(OBSERVATION_KEYS) | {"body"}:
+        raise StoreError("INVALID_RECORD", "observationのキー集合が不正です")
+    for field, allowed in (
+        ("mode", OBSERVATION_MODES), ("verdict", VERDICTS),
+        ("work_type", WORK_TYPES), ("layer", LAYERS),
+    ):
+        if not isinstance(value[field], str) or value[field] not in allowed:
+            raise StoreError("INVALID_RECORD", f"{field}は{', '.join(allowed)}のどれかです")
+    if not isinstance(value["project"], str) or not value["project"].strip():
+        raise StoreError("INVALID_RECORD", "projectは空でない文字列である必要があります")
+    session_id = value["session_id"]
+    if session_id is not None and (not isinstance(session_id, str) or not session_id.strip()):
+        raise StoreError("INVALID_RECORD", "session_idは空でない文字列かnullです")
+    body = value["body"]
+    if not isinstance(body, str) or not body.strip():
+        raise StoreError("INVALID_RECORD", "bodyは空でない文字列である必要があります")
+    lines = body.splitlines()
+    for heading in OBSERVATION_HEADINGS:
+        if heading not in lines:
+            raise StoreError("INVALID_RECORD", f"bodyに見出し「{heading}」が必要です")
+    supersedes = value["supersedes"]
+    if not isinstance(supersedes, list):
+        raise StoreError("INVALID_RECORD", "supersedesはUUID配列である必要があります")
+    result = dict(value)
+    result["id"] = _uuid(value["id"], "id")
+    result["event_id"] = _uuid(value["event_id"], "event_id")
+    result["observed_at"] = _observed_at(value["observed_at"])
+    result["supersedes"] = [_uuid(item, "supersedes") for item in supersedes]
+    if len(set(result["supersedes"])) != len(result["supersedes"]):
+        raise StoreError("INVALID_RECORD", "supersedesに重複があります")
+    return result
+
+
 def validate_input(value: dict) -> Record:
     if not isinstance(value, dict):
         raise StoreError("INVALID_RECORD", "能力記録のキー集合が不正です")
@@ -104,6 +153,8 @@ def validate_input(value: dict) -> Record:
     if not isinstance(version, int) or isinstance(version, bool) or version not in FRONTMATTER_KEYS_BY_VERSION:
         raise StoreError("INVALID_RECORD", "未知のrecord schema versionです")
     kind = value.get("kind")
+    if kind == "observation":
+        return _validate_observation(value)
     if version == 2 and kind not in ("decision", "code"):
         raise StoreError("INVALID_RECORD", "schema_version 2はdecisionとcode recordだけが使えます")
     if set(value) != set(frontmatter_keys(version, kind)) | {"body"}:
