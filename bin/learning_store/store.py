@@ -420,7 +420,8 @@ def list_records(env: Mapping[str, str], capability: Optional[str]) -> Dict[str,
             "訂正履歴に複数の有効末尾があります",
             {"conflicts": {key: list(value) for key, value in conflicts.items()}},
         )
-    heads = [heads[0] for heads in history.heads_by_event.values()]
+    # observation は capability_id を持たず、能力の集計に入らない（ADR 0063）
+    heads = [heads[0] for heads in history.heads_by_event.values() if heads[0]["kind"] != "observation"]
     heads.sort(key=lambda item: (str(item["observed_at"]), str(item["id"])))
     if capability is not None:
         selected = [item for item in heads if item["capability_id"] == capability]
@@ -508,6 +509,78 @@ def list_axes(env: Mapping[str, str]) -> Dict[str, object]:
             ][:AXES_RECENT_LIMIT],
         })
     return {"ok": True, "axes": summaries, "unassessed": len(decisions) - len(assessed)}
+
+
+def _parse_day(name: str, value: Optional[str]) -> Optional[str]:
+    """YYYY-MM-DD だけを受け付ける。不正なら INVALID_INPUT。"""
+    import datetime
+    import re
+
+    if value is None:
+        return None
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        raise StoreError("INVALID_INPUT", f"{name} は YYYY-MM-DD で指定してください")
+    try:
+        datetime.date.fromisoformat(value)
+    except ValueError:
+        raise StoreError("INVALID_INPUT", f"{name} は実在する日付で指定してください") from None
+    return value
+
+
+def list_observations(
+    env: Mapping[str, str], mode: Optional[str], since: Optional[str], until: Optional[str]
+) -> Dict[str, object]:
+    """学習外の観測を、末尾のrecordで一覧し、月・verdict・layerごとに集計する（ADR 0063）。
+
+    期間の判定と月の集計は、eventの最初のrecordの日（_first_seen）で行う。両端を含む。
+    """
+    from learning_store.schema import (
+        LAYERS, OBSERVATION_MODES, VERDICTS, analyze_history, conflicting_events,
+    )
+
+    if mode is not None and mode not in OBSERVATION_MODES:
+        raise StoreError("INVALID_INPUT", f"mode は {', '.join(OBSERVATION_MODES)} のどれかです")
+    since = _parse_day("--since", since)
+    until = _parse_day("--until", until)
+    if since is not None and until is not None and since > until:
+        raise StoreError("INVALID_INPUT", "--since は --until 以前の日付にしてください")
+    store = load_store(env)
+    records, _operations = scan_records(store)
+    history = analyze_history(records)
+    conflicts = conflicting_events(history)
+    if conflicts:
+        raise StoreError(
+            "EVENT_CONFLICT",
+            "訂正履歴に複数の有効末尾があります",
+            {"conflicts": {key: list(value) for key, value in conflicts.items()}},
+        )
+    first_seen = _first_seen(records)
+    selected = []
+    for heads in history.heads_by_event.values():
+        item = heads[0]
+        if item["kind"] != "observation":
+            continue
+        first = first_seen[str(item["event_id"])]
+        day = first[:10]
+        if mode is not None and item["mode"] != mode:
+            continue
+        if (since is not None and day < since) or (until is not None and day > until):
+            continue
+        selected.append(dict(item, observed_at=first))
+    selected.sort(key=lambda item: (str(item["observed_at"]), str(item["id"])))
+    by_month: Dict[str, Dict[str, int]] = {}
+    for item in selected:
+        month = by_month.setdefault(
+            str(item["observed_at"])[:7], {name: 0 for name in OBSERVATION_MODES})
+        month[str(item["mode"])] += 1
+    return {
+        "ok": True,
+        "records": selected,
+        "count": len(selected),
+        "by_month": by_month,
+        "by_verdict": {name: sum(1 for i in selected if i["verdict"] == name) for name in VERDICTS},
+        "by_layer": {name: sum(1 for i in selected if i["layer"] == name) for name in LAYERS},
+    }
 
 
 def list_forms(env: Mapping[str, str]) -> Dict[str, object]:

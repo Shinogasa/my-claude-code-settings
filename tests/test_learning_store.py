@@ -15,6 +15,9 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "bin"))
+from learning_store import schema  # noqa: E402
+
 CLI = ROOT / "bin" / "learning-store.py"
 FRONTMATTER_KEYS = (
     "schema_version", "id", "event_id", "observed_at", "kind", "mode",
@@ -93,6 +96,27 @@ class StoreFixture(unittest.TestCase):
         (self.store / ".learning-store.json").write_text(
             json.dumps(marker, sort_keys=True) + "\n", encoding="utf-8"
         )
+
+    def observation_payload(self, **overrides):
+        """学習外の観測（kind=observation、版2）の保存入力を作る（ADR 0063）。"""
+        value = {
+            "schema_version": 2,
+            "id": str(uuid.uuid4()),
+            "event_id": str(uuid.uuid4()),
+            "observed_at": "2026-12-05T00:00:00+00:00",
+            "kind": "observation",
+            "mode": "overturn",
+            "verdict": "valid",
+            "work_type": "design",
+            "layer": "L2",
+            "project": "my-claude-code-settings",
+            "session_id": str(uuid.uuid4()),
+            "supersedes": [],
+            "body": "## 本人の発言\n別の案にしたい\n\n## 覆されたAIの案\n案A\n\n"
+                    "## 本人の基準\n戻しやすさ\n\n## AIの穴\n戻し方を見ていなかった",
+        }
+        value.update(overrides)
+        return value
 
     def record_payload(self, *, record_id=None, event_id=None, supersedes=(),
                        body="## 担当範囲\n仮説を区別する", capability_id=None,
@@ -1307,6 +1331,163 @@ class CodeSchemaV2Tests(StoreFixture):
                 self.assertEqual(self.error_code(self.cli_with_json(value)), "INVALID_RECORD")
 
 
+class ObservationSchemaTests(StoreFixture):
+    """学習外の観測 observation の schema を検証する（ADR 0063 決定1・4・5）。"""
+
+    def test_observation_round_trips_fields(self):
+        self.make_active_store()
+        value = self.observation_payload()
+        saved = self.cli_with_json(value)
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+        path = json.loads(saved.stdout)["path"]
+        self.assertTrue(path.startswith("records/observation/2026/"), path)
+        lines = (self.store / path).read_text(encoding="utf-8").splitlines()
+        keys = [line.split(": ", 1)[0] for line in lines[1:lines.index("---", 1)]]
+        self.assertEqual(tuple(keys), schema.OBSERVATION_KEYS)
+        self.assertIn('verdict: "valid"', lines)
+        self.assertIn('layer: "L2"', lines)
+
+    def test_observation_accepts_null_session_id(self):
+        self.make_active_store()
+        saved = self.cli_with_json(self.observation_payload(session_id=None))
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+        text = (self.store / json.loads(saved.stdout)["path"]).read_text(encoding="utf-8")
+        self.assertIn("session_id: null", text)
+
+    def test_observation_rejects_invalid_fields(self):
+        self.make_active_store()
+        no_hole = self.observation_payload(
+            body="## 本人の発言\nx\n\n## 覆されたAIの案\nx\n\n## 本人の基準\nx")
+        cases = {
+            "unknown_mode": self.observation_payload(mode="defer"),
+            "verdict": self.observation_payload(verdict="maybe"),
+            "work_type": self.observation_payload(work_type="coding"),
+            "layer": self.observation_payload(layer="L5"),
+            "empty_project": self.observation_payload(project=""),
+            "empty_session_id": self.observation_payload(session_id=""),
+            "schema_version_1": self.observation_payload(schema_version=1),
+            "missing_heading": no_hole,
+            "extra_capability_id": self.observation_payload(capability_id="x.y"),
+        }
+        for name, value in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(self.error_code(self.cli_with_json(value)), "INVALID_RECORD")
+
+    def test_observation_key_error_names_missing_and_extra_keys(self):
+        self.make_active_store()
+        value = self.observation_payload(capability_id="x.y")
+        del value["layer"]
+        result = self.cli_with_json(value)
+        self.assertEqual(self.error_code(result), "INVALID_RECORD")
+        message = json.loads(result.stderr)["error"]["message"]
+        self.assertIn("layer", message)
+        self.assertIn("capability_id", message)
+
+    def test_observation_correction_replaces_head(self):
+        self.make_active_store()
+        first = self.observation_payload()
+        self.assertEqual(self.cli_with_json(first).returncode, 0)
+        fix = self.observation_payload(event_id=first["event_id"], supersedes=[first["id"]],
+                                       verdict="invalid")
+        saved = self.cli_with_json(fix)
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+        # 末尾でなくなった最初のidをもう一度訂正元にすると拒否される
+        stale = self.observation_payload(event_id=first["event_id"], supersedes=[first["id"]])
+        self.assertEqual(self.error_code(self.cli_with_json(stale)), "INVALID_SUPERSEDES")
+
+
+class ObservationsListTests(StoreFixture):
+    """observations: 学習外の観測の一覧と集計（ADR 0063 決定9）。"""
+
+    # axes・formsを呼ぶ確認のために、ほかのクラスのヘルパーを借りる
+    axes_output = DecisionAxesTests.axes_output
+
+    def save_observation(self, **overrides):
+        saved = self.cli_with_json(self.observation_payload(**overrides))
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+
+    def observations_output(self, *arguments):
+        result = self.cli("observations", *arguments)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def seed(self):
+        self.make_active_store()
+        self.save_observation(mode="overturn", verdict="valid", layer="L2",
+                              observed_at="2026-11-30T00:00:00+00:00")
+        self.save_observation(mode="articulate", verdict="invalid", layer="L1",
+                              observed_at="2026-12-01T00:00:00+00:00")
+        self.save_observation(mode="critiqued", verdict="undetermined", layer="unknown",
+                              observed_at="2026-12-05T00:00:00+00:00")
+
+    def test_observations_lists_heads_and_counts(self):
+        self.seed()
+        output = self.observations_output()
+        self.assertEqual(output["count"], 3)
+        self.assertEqual(output["by_month"], {
+            "2026-11": {"overturn": 1, "articulate": 0, "critiqued": 0},
+            "2026-12": {"overturn": 0, "articulate": 1, "critiqued": 1},
+        })
+        self.assertEqual(output["by_verdict"], {"valid": 1, "invalid": 1, "undetermined": 1})
+        self.assertEqual(output["by_layer"],
+                         {"L1": 1, "L2": 1, "L3": 0, "L4": 0, "unknown": 1})
+        self.assertEqual({item["kind"] for item in output["records"]}, {"observation"})
+
+    def test_observations_filters_by_mode_and_period(self):
+        self.seed()
+        critiqued = self.observations_output("--mode", "critiqued")
+        self.assertEqual(critiqued["count"], 1)
+        self.assertEqual(critiqued["by_verdict"]["undetermined"], 1)
+        # 両端を含む
+        period = self.observations_output("--since", "2026-12-01", "--until", "2026-12-05")
+        self.assertEqual(period["count"], 2)
+        self.assertEqual(list(period["by_month"]), ["2026-12"])
+        edge = self.observations_output("--since", "2026-11-30", "--until", "2026-11-30")
+        self.assertEqual(edge["count"], 1)
+        combined = self.observations_output("--mode", "articulate", "--since", "2026-12-02")
+        self.assertEqual(combined["count"], 0)
+
+    def test_observations_counts_correction_once(self):
+        self.make_active_store()
+        first = self.observation_payload(observed_at="2026-11-30T00:00:00+00:00")
+        self.assertEqual(self.cli_with_json(first).returncode, 0)
+        fix = self.observation_payload(event_id=first["event_id"], supersedes=[first["id"]],
+                                       verdict="invalid", observed_at="2026-12-03T00:00:00+00:00")
+        self.assertEqual(self.cli_with_json(fix).returncode, 0)
+        output = self.observations_output()
+        self.assertEqual(output["count"], 1)
+        self.assertEqual(output["by_verdict"]["invalid"], 1)
+        self.assertEqual(output["by_verdict"]["valid"], 0)
+        # 月は最初のrecordの日
+        self.assertEqual(list(output["by_month"]), ["2026-11"])
+        self.assertTrue(output["records"][0]["observed_at"].startswith("2026-11-30"))
+
+    def test_list_axes_forms_ignore_observations(self):
+        self.seed()
+        self.write_record_fixture(self.record_payload())
+        listing = json.loads(self.cli("list").stdout)
+        self.assertEqual(listing["count"], 1)
+        self.assertEqual(self.cli("list", "--capability", "x.y").returncode, 0)
+        # seedした3件のobservationを数えていれば、下の値が変わる
+        output, axes = self.axes_output()
+        self.assertEqual(output["unassessed"], 0)
+        for item in axes.values():
+            self.assertEqual(item["met_count"], 0)
+            self.assertTrue(item["waiting"])
+        forms = self.forms_output()
+        self.assertEqual([g["language"] for g in forms["languages"]], ["go"])
+        self.assertEqual(forms["unassessed"], 0)
+
+    def test_observations_rejects_bad_arguments(self):
+        self.seed()
+        for arguments in (("--mode", "defer"), ("--since", "2026-13-01"),
+                          ("--until", "20261201"), ("--since", "2026-12-05", "--until", "2026-12-01")):
+            with self.subTest(arguments=arguments):
+                result = self.cli("observations", *arguments)
+                self.assertEqual(result.returncode, 2, result.stdout)
+                self.assertEqual(self.error_code(result), "INVALID_INPUT")
+
+
 class FormsTests(StoreFixture):
     """forms: コード学習の言語×形式ごとの独立した成功とヒント数。"""
 
@@ -1397,6 +1578,9 @@ class FormsTests(StoreFixture):
         output = self.forms_output()
         self.assertEqual(output["languages"], [])
         self.assertEqual(output["unassessed"], 0)
+
+
+ObservationsListTests.forms_output = FormsTests.forms_output
 
 
 if __name__ == "__main__":

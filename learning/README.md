@@ -92,8 +92,33 @@ storeを `active` にする。中断後は同じ `import --source` を再実行�
 それぞれ別の状態として確認・報告する。commitする場合は新規対象ファイルだけをstageし、store内の
 無関係なdirty差分を含めない。
 
+学習外の観測は `kind: "observation"`（`schema_version: 2`）で保存する。書式は
+`skills/learning-mode/references/observations.md`、設計はADR 0063。`list` には出ず、専用の
+`observations` で引く。種類と期間で絞り込め、種類×月の件数、当否と層の内訳を出す。
+
+```bash
+"$LEARNING_STORE" observations
+"$LEARNING_STORE" observations --mode overturn --since 2026-12-01 --until 2026-12-05
+```
+
+`--mode` は `overturn`・`articulate`・`critiqued` のどれか。`--since`・`--until` は `YYYY-MM-DD` で、両端を含む。どれも省略できる。
+
 保存に失敗した場合は、session内の演習と通常作業を続け、抽象化済みの記録案を会話へ返す。
 元の作業repoやこの設定リポジトリへfallbackしない。
+
+## observation と棚卸し
+
+observation の本文は、本人の発言とAIの案を抽象化して言い換えたものを含む。
+「会話やコードを入れない」決まりの例外はこの言い換えだけで、発言の引用や業務の固有名は入れない。
+
+当否（`verdict`）は覆された当事者のAIが付けるので、迎合して `valid` に寄りうる。年1回の棚卸し（ADR 0055）で次のとおり見直す。
+
+1. 退避した元の jsonl（`session_id` でたどる）を材料にする
+2. 判定を書いたときの文脈を持たないサブエージェントが、recordの `verdict` を見ずに当否を判定し直す
+3. 食い違った件を本人が見て決め、訂正recordで直す
+4. 元の jsonl が残っていない分と `session_id` が `null` の分は見直せない。そのまま残し、見直せなかった件数を棚卸しの結果に書く
+
+あわせて、セッションをさらい直して拾い漏れを record と突き合わせる。
 
 ## 別マシンと移設
 
