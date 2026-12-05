@@ -1,7 +1,7 @@
 ---
 adr: 63
 date: 2026-12-05
-status: proposed
+status: accepted
 ---
 
 # 学習イベントの外で出た観測を、学習store に1件ずつ記録する
