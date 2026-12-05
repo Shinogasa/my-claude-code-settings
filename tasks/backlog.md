@@ -166,6 +166,17 @@ grilling のフォーク（ADR 0057）には、submodule を進めて上流が�
 
 ---
 
+## Codex の security-reviewer などを GPT-6.2 世代へ上げる（ADR 0063 の残り）
+
+Claude Code 側は、別系列のモデルを使える環境で `gpt-6.2-sol` に上書きできるようになった（ADR 0063）。
+Codex 側の `CODEX_AGENT_PROFILES`（`bin/generate-codex-agents.py`）は `gpt-6-sol` / `gpt-6-luna` のまま。
+
+**決めること**: 全roleを6.2世代へ上げるか、`security-reviewer` だけか。handoff validator に許可するペアをどうするか（ADR 0018 の旧ペアの扱いに倣うか）。
+
+**着手条件**: Codex で `gpt-6.2-sol` が使えることを `codex exec -m gpt-6.2-sol` で確かめたとき。
+
+---
+
 ## Claude Codeのプロファイル切り替え
 
 ### P3: 2026-10-14のセキュリティレビュー（ADR 0036）で残ったLow
