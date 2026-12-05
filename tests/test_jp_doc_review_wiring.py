@@ -184,7 +184,8 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(commands("SubagentStop"), [guarded("skill-read-check.py", " subagent-stop")])
 
     def test_session_start_is_kept(self):
-        self.assertEqual(commands("SessionStart"), ["~/.claude/hooks/detect-parallel-sessions.sh"])
+        self.assertEqual(commands("SessionStart"), ["~/.claude/hooks/detect-parallel-sessions.sh",
+                                                    guarded("compact-language.py")])
 
     def test_every_hook_has_a_timeout(self):
         for event, groups in SETTINGS["hooks"].items():
