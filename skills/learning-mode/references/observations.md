@@ -12,10 +12,29 @@
 | `mode` | `overturn`・`articulate`・`critiqued` |
 | `verdict` | `valid`・`invalid`・`undetermined`。本人の主張が妥当だったかを、その場でAIが判定する。後で分かったら訂正recordで直す |
 | `work_type` | `design`・`implementation`・`review`・`investigation`・`operation`・`other` |
-| `layer` | `L1`〜`L4`（`rules/learning-mode.md` の表）か `unknown` |
+| `layer` | `L1`・`L2`・`L3`・`L4`（`rules/learning-mode.md` の表）・`unknown` |
 | `project` | remoteの持ち主が本人なら repo 名。それ以外（業務）は抽象化したラベル |
 | `session_id` | Claude Codeは環境変数 `CLAUDE_CODE_SESSION_ID`（Bashで読める）。取れなければ `null`。Codexは取れない見込みで `null` |
-| `supersedes` | 訂正のときだけ、現在の有効版のID |
+| `supersedes` | 初版は `[]`。訂正のときは現在の有効版のID |
+| `body` | 次の節の4見出しを持つ本文（文字列） |
+
+`schema_version`・`kind`・上の全欄・`body` が必須で、欠けても余分でも保存に失敗する（エラーに足りないキーと余分なキーが出る）。
+最小の例（`id`・`event_id`・`observed_at` は書かない）:
+
+```json
+{
+  "schema_version": 2,
+  "kind": "observation",
+  "mode": "overturn",
+  "verdict": "valid",
+  "work_type": "design",
+  "layer": "L2",
+  "project": "my-claude-code-settings",
+  "session_id": null,
+  "supersedes": [],
+  "body": "## 本人の発言\n別の案にしたい\n\n## 覆されたAIの案\n案A\n\n## 本人の基準\n戻しやすさ\n\n## AIの穴\n戻し方を見ていなかった"
+}
+```
 
 ## 本文の4見出し
 

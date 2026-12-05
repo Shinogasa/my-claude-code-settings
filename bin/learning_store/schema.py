@@ -113,8 +113,14 @@ def _validate_code_v2(value: dict) -> Dict[str, object]:
 def _validate_observation(value: dict) -> Record:
     if value.get("schema_version") != 2 or isinstance(value.get("schema_version"), bool):
         raise StoreError("INVALID_RECORD", "observationはschema_version 2だけが使えます")
-    if set(value) != set(OBSERVATION_KEYS) | {"body"}:
-        raise StoreError("INVALID_RECORD", "observationのキー集合が不正です")
+    expected = set(OBSERVATION_KEYS) | {"body"}
+    if set(value) != expected:
+        missing = sorted(expected - set(value))
+        extra = sorted(set(value) - expected)
+        raise StoreError(
+            "INVALID_RECORD",
+            f"observationのキー集合が不正です（足りない: {', '.join(missing) or 'なし'}、"
+            f"余分: {', '.join(extra) or 'なし'}）")
     for field, allowed in (
         ("mode", OBSERVATION_MODES), ("verdict", VERDICTS),
         ("work_type", WORK_TYPES), ("layer", LAYERS),
