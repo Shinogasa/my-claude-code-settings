@@ -179,11 +179,23 @@ class TestSecurityReviewPolicy(unittest.TestCase):
             self.text,
         )
         self.assertIn(
-            "`security-reviewer` は `gpt-6-sol` + `high` による意味レビューであり、\n"
+            "`security-reviewer` は、ホストで決まるモデルによる意味レビューであり、\n"
             "静的解析、テスト、secret scan、\n"
             "依存関係監査などの決定的検査を置き換えない。",
             self.text,
         )
+
+    def test_policy_does_not_pin_a_model_name(self):
+        # モデルはホストと配る側が決める。rules に書くと、モデルの更新のたびに rules を直すことになる。
+        section = self.text.split("## 意味レビューの発火条件", 1)[1].split("\n## ", 1)[0]
+        self.assertNotRegex(section, r"gpt-\d|claude-(opus|sonnet|haiku)")
+
+    def test_additional_review_requires_user_and_reports_definition(self):
+        self.assertIn("`security-reviewer-*`", self.text)
+        self.assertIn("ユーザーの指示、またはAIが提案してユーザーが確認したとき", self.text)
+        self.assertIn("`priority` の小さいものから", self.text)
+        self.assertIn("`Reviewer-definition:`", self.text)
+        self.assertIn("ユーザー側の定義で動いた", self.text)
 
 
 if __name__ == "__main__":
