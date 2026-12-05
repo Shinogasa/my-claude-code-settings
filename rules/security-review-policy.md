@@ -22,13 +22,36 @@
 上記の security boundary に一致する変更だけ、完了前に `security-reviewer` による
 意味レビューを必須とする。ordinary changes では自動LLM security reviewを起動してはいけない。
 
-`security-reviewer` は `gpt-6-sol` + `high` による意味レビューであり、
+`security-reviewer` は、ホストで決まるモデルによる意味レビューであり、
 静的解析、テスト、secret scan、
 依存関係監査などの決定的検査を置き換えない。決定的検査は変更内容に応じて別途実行する。
+
+| ホスト | モデルの決まり方 |
+|---|---|
+| Codex CLI | 生成された `codex/agents/security-reviewer.toml` のモデルと effort |
+| Claude Code | `agents/security-reviewer.md` の `model:`。作業中のリポジトリが同名の定義を持つと、そちらが優先される（実装と別系列のモデルにするため。ADR 0063） |
 
 `security-reviewer` が Critical findings または `Confidence: insufficient` を報告した場合は、
 結果を人間へ提示して確認を得る。Astraなど上位モデルを使う追加レビューは、人間の確認前に
 自動でspawnしてはいけない。
+
+### 追加レビュー
+
+`security-reviewer-*` の定義があるときだけ、別のモデルによる追加レビューを起動できる。
+起動するのは、ユーザーの指示、またはAIが提案してユーザーが確認したときに限る。
+AIは、次の場面で追加レビューを提案する。
+
+- 影響が大きい、または取り返しのつかない変更（認証・認可、決済、secrets、暗号など）
+- `security-reviewer` が Critical findings または `Confidence: insufficient` を報告したとき（上の人間確認と合わせて提案する）
+
+提案するのは、定義の description にある `priority` の小さいものから1本、特に慎重を期すときは2本とする。
+変更の種類によって選び分けない（選び分けの根拠になる比較が無いため）。
+
+### どの定義で動いたか
+
+レビュー結果の1行目に `Reviewer-definition:` があれば、その行をそのままユーザーへ伝える。
+無ければ、ユーザー側の定義で動いたと伝える。作業中のリポジトリの定義が届かない場所
+（子リポジトリや worktree など）で起動すると、上書きが効かず、ユーザー側の定義のまま動くため。
 
 ## 指摘の仕分け
 
