@@ -14,6 +14,7 @@ from learning_store.store import (
     init_store,
     list_axes,
     list_forms,
+    list_observations,
     list_records,
     load_store,
     read_record_input,
@@ -35,6 +36,10 @@ def parser() -> argparse.ArgumentParser:
     listing.add_argument("--capability")
     subcommands.add_parser("axes", help="設計Predictの軸ごとの独立した成功と再挑戦待ちを返す")
     subcommands.add_parser("forms", help="コード学習の言語×形式ごとの独立した成功とヒント数を返す")
+    observations = subcommands.add_parser("observations", help="学習外の観測の一覧と、月・verdict・layerごとの件数を返す")
+    observations.add_argument("--mode")
+    observations.add_argument("--since", help="YYYY-MM-DD（この日を含む）")
+    observations.add_argument("--until", help="YYYY-MM-DD（この日を含む）")
     record = subcommands.add_parser("record")
     record.add_argument("--input", required=True)
     record.add_argument("--resolve-conflict", action="store_true")
@@ -58,6 +63,8 @@ def main() -> int:
             response = list_axes(os.environ)
         elif arguments.command == "forms":
             response = list_forms(os.environ)
+        elif arguments.command == "observations":
+            response = list_observations(os.environ, arguments.mode, arguments.since, arguments.until)
         elif arguments.command == "record":
             value = read_record_input(Path(arguments.input))
             response = save_record(load_store(os.environ), value, arguments.resolve_conflict)
