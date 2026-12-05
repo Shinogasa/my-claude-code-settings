@@ -4,6 +4,9 @@
 文字列の契約なので、書いてあることしか確かめない。
 """
 
+import importlib.util
+import re
+import sys
 import unittest
 from pathlib import Path
 
@@ -12,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RULE = ROOT / "rules" / "off-learning-observations.md"
 REFERENCE = ROOT / "skills" / "learning-mode" / "references" / "observations.md"
 README = ROOT / "learning" / "README.md"
+HOOK = ROOT / "hooks" / "off-learning-observation-check.py"
 
 
 def read(path: Path) -> str:
@@ -41,6 +45,22 @@ class TestRule(unittest.TestCase):
         self.assertIn("store を引き", self.text)
         self.assertIn("過去の回数を確かめてから指摘", self.text)
 
+    def test_example_lines_pass_the_hook_pattern(self):
+        """ruleに書いた例の一行が、フックの正規表現を通る（プレースホルダは実値に置き換えて照合する）。"""
+        spec = importlib.util.spec_from_file_location("off_observation_hook", HOOK)
+        hook = importlib.util.module_from_spec(spec)
+        sys.path.insert(0, str(HOOK.parent))
+        try:
+            spec.loader.exec_module(hook)
+        finally:
+            sys.path.remove(str(HOOK.parent))
+        lines = re.findall(r"`(学習外の観測: [^`]+)`", self.text)
+        self.assertGreaterEqual(len(lines), 2, lines)
+        for line in lines:
+            concrete = line.replace("<mode>", "overturn").replace("<抽象化した要約>", "案が変わった")
+            with self.subTest(line=line):
+                self.assertTrue(hook.OBSERVATION_LINE.search(concrete), concrete)
+
     def test_covers_off_mode_and_hosts(self):
         self.assertIn("OFF", self.text)
         self.assertIn("hooks/off-learning-observation-check.py", self.text)
@@ -60,6 +80,17 @@ class TestReference(unittest.TestCase):
         for f in ("verdict", "work_type", "layer", "project", "session_id", "supersedes"):
             with self.subTest(f=f):
                 self.assertIn(f, self.text)
+
+    def test_lists_every_schema_enum_value(self):
+        sys.path.insert(0, str(ROOT / "bin"))
+        try:
+            from learning_store import schema
+        finally:
+            sys.path.remove(str(ROOT / "bin"))
+        for name in ("OBSERVATION_MODES", "VERDICTS", "WORK_TYPES", "LAYERS"):
+            for value in getattr(schema, name):
+                with self.subTest(enum=name, value=value):
+                    self.assertIn(f"`{value}`", self.text)
 
     def test_cli_and_abstraction(self):
         self.assertIn("learning-store.py observations --mode critiqued", self.text)

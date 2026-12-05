@@ -1373,6 +1373,16 @@ class ObservationSchemaTests(StoreFixture):
             with self.subTest(case=name):
                 self.assertEqual(self.error_code(self.cli_with_json(value)), "INVALID_RECORD")
 
+    def test_observation_key_error_names_missing_and_extra_keys(self):
+        self.make_active_store()
+        value = self.observation_payload(capability_id="x.y")
+        del value["layer"]
+        result = self.cli_with_json(value)
+        self.assertEqual(self.error_code(result), "INVALID_RECORD")
+        message = json.loads(result.stderr)["error"]["message"]
+        self.assertIn("layer", message)
+        self.assertIn("capability_id", message)
+
     def test_observation_correction_replaces_head(self):
         self.make_active_store()
         first = self.observation_payload()
@@ -1388,6 +1398,9 @@ class ObservationSchemaTests(StoreFixture):
 
 class ObservationsListTests(StoreFixture):
     """observations: 学習外の観測の一覧と集計（ADR 0063 決定9）。"""
+
+    # axes・formsを呼ぶ確認のために、ほかのクラスのヘルパーを借りる
+    axes_output = DecisionAxesTests.axes_output
 
     def save_observation(self, **overrides):
         saved = self.cli_with_json(self.observation_payload(**overrides))
@@ -1455,19 +1468,24 @@ class ObservationsListTests(StoreFixture):
         listing = json.loads(self.cli("list").stdout)
         self.assertEqual(listing["count"], 1)
         self.assertEqual(self.cli("list", "--capability", "x.y").returncode, 0)
-        for name in ("axes", "forms"):
-            with self.subTest(command=name):
-                result = self.cli(name)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertNotIn("observation", result.stdout)
+        # seedした3件のobservationを数えていれば、下の値が変わる
+        output, axes = self.axes_output()
+        self.assertEqual(output["unassessed"], 0)
+        for item in axes.values():
+            self.assertEqual(item["met_count"], 0)
+            self.assertTrue(item["waiting"])
+        forms = self.forms_output()
+        self.assertEqual([g["language"] for g in forms["languages"]], ["go"])
+        self.assertEqual(forms["unassessed"], 0)
 
     def test_observations_rejects_bad_arguments(self):
         self.seed()
         for arguments in (("--mode", "defer"), ("--since", "2026-13-01"),
                           ("--until", "20261201"), ("--since", "2026-12-05", "--until", "2026-12-01")):
             with self.subTest(arguments=arguments):
-                self.assertEqual(self.error_code(self.cli("observations", *arguments)),
-                                 "INVALID_INPUT")
+                result = self.cli("observations", *arguments)
+                self.assertEqual(result.returncode, 2, result.stdout)
+                self.assertEqual(self.error_code(result), "INVALID_INPUT")
 
 
 class FormsTests(StoreFixture):
@@ -1560,6 +1578,9 @@ class FormsTests(StoreFixture):
         output = self.forms_output()
         self.assertEqual(output["languages"], [])
         self.assertEqual(output["unassessed"], 0)
+
+
+ObservationsListTests.forms_output = FormsTests.forms_output
 
 
 if __name__ == "__main__":
