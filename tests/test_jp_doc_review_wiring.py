@@ -178,6 +178,7 @@ class WiringTests(unittest.TestCase):
         # 原則レビューの書き写し漏れの確認も、親が問いを聞いたあとの応答を見るのでStopだけに置く
         self.assertEqual(commands("Stop"), [guarded("skill-read-check.py", " stop"),
                                             guarded("code-learning-check.py", " stop"),
+                                            guarded("off-learning-observation-check.py", " stop"),
                                             guarded("principle-relay-check.py", " stop")])
 
     def test_subagent_stop_runs_read_check(self):
