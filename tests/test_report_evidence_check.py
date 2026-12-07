@@ -113,6 +113,64 @@ class ReportEvidenceCheckTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(self.run_hook([prompt(), say(text)]), {})
 
+    # PR #178 の CodeRabbit のレビューで出た指摘
+    def test_polite_question_is_not_a_claim(self):
+        for text in ("pushしましたか？", "コミットしましたか", "PRを作成しましたか？"):
+            with self.subTest(text=text):
+                self.assertEqual(self.run_hook([prompt(), say(text)]), {})
+
+    def test_detects_completion_noun_forms(self):
+        for text in ("PR作成完了", "PR を作成完了した"):
+            with self.subTest(text=text):
+                self.assert_blocked(self.run_hook([prompt(), say(text)]), "PR")
+
+    def test_heredoc_body_is_not_evidence(self):
+        command = "cat <<'EOF'\ngit push\ngh pr create --title t\nEOF"
+        entries = [prompt(), bash("t1", command), result("t1"), say("pushした。PRを作った")]
+        output = self.run_hook(entries)
+        self.assert_blocked(output, "push")
+        self.assertIn("PR作成", output["reason"])
+
+    def test_or_list_is_not_evidence(self):
+        for command in ("git push || true", "true || git push", "git push || echo failed"):
+            with self.subTest(command=command):
+                entries = [prompt(), bash("t1", command), result("t1"), say("pushしたよ")]
+                self.assert_blocked(self.run_hook(entries), "push")
+
+    def test_and_list_is_evidence(self):
+        entries = [prompt(), bash("t1", "git add a && git commit -m x && git push"), result("t1"),
+                   say("コミットしてpushしたよ")]
+        self.assertEqual(self.run_hook(entries), {})
+
+    def test_background_run_is_not_evidence(self):
+        cases = (
+            [bash("t1", "git push &"), result("t1")],
+            [{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash",
+                                                            "input": {"command": "git push", "run_in_background": True}}]}},
+             result("t1", text="Command running in background with ID: x")],
+            [bash("t1", "git push"), result("t1", text="Command was moved to the background with ID: x")],
+        )
+        for case in cases:
+            with self.subTest(case=case[0]["message"]["content"][0]["input"]):
+                self.assert_blocked(self.run_hook([prompt(), *case, say("pushしたよ")]), "push")
+
+    def test_dry_run_is_not_evidence(self):
+        for command, text in (("git push --dry-run", "pushしたよ"), ("git push -n origin x", "pushしたよ"),
+                              ("git push --dry origin x", "pushしたよ"), ("git commit --dry-run", "コミットした")):
+            with self.subTest(command=command):
+                entries = [prompt(), bash("t1", command), result("t1"), say(text)]
+                self.assertEqual(self.run_hook(entries).get("decision"), "block")
+
+    def test_commit_no_verify_short_flag_is_still_evidence(self):
+        # git commit の -n は --no-verify で、予行実行ではない
+        entries = [prompt(), bash("t1", "git commit -n -m x"), result("t1"), say("コミットした")]
+        self.assertEqual(self.run_hook(entries), {})
+
+    def test_reason_does_not_push_for_unapproved_writes(self):
+        reason = self.run_hook([prompt(), say("pushしたよ")])["reason"]
+        self.assertIn("頼まれていない", reason)
+        self.assertIn("未確認", reason)
+
     def test_stop_hook_active_only_warns(self):
         output = self.run_hook([prompt(), say("pushしたよ")], stop_hook_active=True)
         self.assertNotIn("decision", output)
