@@ -12,7 +12,7 @@ status: accepted
 
 1. 依頼文に、リポジトリのディレクトリの絶対パスと、ファイル名だけ（`Job-history.md` など）を書いた。
    `pre-tool-use-agent` は `/` を含む語だけをパスの候補にするので、ファイル名は拾われない。
-   ディレクトリは通常ファイルではないので落ちる。取り出せたパスは0件だった。
+   ディレクトリは通常ファイルではないので候補から外れる。取り出せたパスは0件だった。
    0件のときは `systemMessage` を出して起動を通していたが、メインのAIはこの表示に気づかず、レビュワーの報告を待った。
    レビュワーの Edit は6回とも止められ、リンターの差分検査も「原文の写しが無い」で動かなかった。
    絶対パスで書き直して再起動すると通った
@@ -41,7 +41,7 @@ status: accepted
 
 ### 0件のときは systemMessage で知らせるだけにする（現状維持、却下）
 
-今回の事故そのもの。表示はレビュワーの起動後に届き、メインのAIは気づかないまま待った。
+今回の事故は、この形で起きた。表示はレビュワーの起動後に届き、メインのAIは気づかないまま待った。
 止めるなら、起動の前に deny で差し戻すしかない。
 
 ### ファイル名だけの語を、cwd を起点に解決する（却下）
@@ -79,6 +79,6 @@ status: accepted
 ## 根拠
 
 - 引き継ぎメモ `tasks/handoff/jp-doc-reviewer-launch-guard.md`（2026-12-07、追跡対象外）と、その元のセッションの記録
-- `hooks/jp-doc-review.py` の `_requested_files`・`handle_pre_tool_use_agent`・`_write_pr_diff`（変更前の版を読んで確かめた）
+- `hooks/jp-doc-review.py` の `_requested_files`・`handle_pre_tool_use_agent`・`_write_pr_diff`（変更前のコードを読んで確かめた）
 - `claude-code-best-practice/.claude/hooks/HOOKS-README.md`（submodule）。PreToolUse の `updatedInput` の記述。
   既存の `pre-tool-use-reviewer-bash` が `permissionDecision: allow` と `updatedInput` を同じ形で使っている
