@@ -18,7 +18,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Dict, List, Mapping, Optional, Set
+from typing import Dict, List, Mapping, Optional, Set, Tuple
 
 HOOK_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(HOOK_DIR))
@@ -29,19 +29,25 @@ from hook_support import (  # noqa: E402
 # 完了形だけを拾う。「したら」「したい」「したか」は条件・希望・疑問なので、「済みの」は状態の説明なので除く。
 # 否定（していない）と未来（する）は形が合わない
 NOT_AFTER_TA = r"(?![らいくがか])"
-DONE = rf"(?:し(?:た{NOT_AFTER_TA}|ました)|済み(?!の)|済(?![みの])|完了)"
+POLITE = r"ました(?!か)"  # 「しましたか」は疑問
+DONE = rf"(?:し(?:た{NOT_AFTER_TA}|{POLITE})|済み(?!の)|済(?![みの])|完了)"
 CLAIMS: Dict[str, re.Pattern] = {
     "push": re.compile(rf"(?:push|プッシュ)[ \t]*(?:を)?[ \t]*{DONE}", re.IGNORECASE),
     "PR作成": re.compile(
         r"(?:PR|プルリク(?:エスト)?|pull request)(?:[ \t]*#?\d+)?[ \t]*(?:を)?[ \t]*"
-        rf"(?:作(?:った{NOT_AFTER_TA}|りました)|作成(?:し(?:た{NOT_AFTER_TA}|ました)|済み(?!の))"
-        rf"|出し(?:た{NOT_AFTER_TA}|ました)|立て(?:た{NOT_AFTER_TA}|ました))",
+        rf"(?:作(?:った{NOT_AFTER_TA}|り{POLITE})|作成(?:し(?:た{NOT_AFTER_TA}|{POLITE})|済み(?!の)|完了)"
+        rf"|出し(?:た{NOT_AFTER_TA}|{POLITE})|立て(?:た{NOT_AFTER_TA}|{POLITE}))",
         re.IGNORECASE),
     "コミット": re.compile(rf"(?:コミット|commit)[ \t]*(?:を)?[ \t]*{DONE}", re.IGNORECASE),
 }
 FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[`~]*[ \t]*$", re.MULTILINE | re.DOTALL)
 INLINE_CODE = re.compile(r"`[^`\n]*`")
 QUOTED = re.compile(r"「[^「」\n]*」")  # 文言として引いた語（「pushした」をどう拾うか）は報告ではない
+# 結果が成功でも、操作の完了を示さない区切り。|| の両側は、失敗しても成功で終わるか、実行されないことがある。
+# & は終わるのを待たない
+UNPROVEN_SEPARATORS = {"||", "&"}
+BACKGROUND_RESULT = re.compile(r"\A\s*Command (?:running in background|was moved to the background)")
+Segment = Tuple[List[str], str, str]  # (語, 前の区切り, 後の区切り)
 
 
 @functools.lru_cache(maxsize=None)
@@ -53,12 +59,18 @@ def _jp_doc_review():
     return module
 
 
-def _simple_commands(command: str, depth: int = 0) -> List[List[str]]:
-    """コマンドを単純コマンドの語の並びに分ける。前置きの環境変数と rtk などは外す。bash -c の中も1段だけ見る。"""
+def _simple_commands(command: str, depth: int = 0) -> List[Segment]:
+    """コマンドを単純コマンドに分け、前後の区切りと一緒に返す。
+
+    ヒアドキュメントの本文は実行されないので先に外す。前置きの環境変数と rtk などは外す。bash -c の中も1段だけ見る。
+    """
     module = _jp_doc_review()
-    found: List[List[str]] = []
+    guard = module.guard()
+    text = guard.strip_heredocs(guard.strip_line_continuations(command))
+    found: List[Segment] = []
     segment: List[str] = []
-    for word in [*module._shell_words(command), ";"]:
+    before = ";"
+    for word in [*module._shell_words(text), ";"]:
         if word and all(char in module.SEPARATOR_CHARS for char in word):
             words, segment = segment, []
             while words and (module.ENV_ASSIGNMENT.match(words[0]) or words[0] in module.COMMAND_PREFIXES):
@@ -66,26 +78,36 @@ def _simple_commands(command: str, depth: int = 0) -> List[List[str]]:
             if depth == 0 and words and Path(words[0]).name in module.SHELLS and "-c" in words[1:-1]:
                 found.extend(_simple_commands(words[words.index("-c", 1) + 1], depth + 1))
             elif words:
-                found.append(words)
+                found.append((words, before, word))
+            before = word
             continue
         segment.append(word)
     return found
 
 
+def _is_dry_run(subcommand: str, args: List[str]) -> bool:
+    """予行実行か。push の -n は --dry-run だが、commit の -n は --no-verify なので commit では見ない。"""
+    guard = _jp_doc_review().guard()
+    if any(guard.is_long_option_prefix(arg, "--dry-run") for arg in args):
+        return True
+    return subcommand == "push" and any(guard.short_cluster_has(arg, {"n"}) for arg in args)
+
+
 def evidence_kinds(command: str) -> Set[str]:
     """コマンドが裏付けになる報告の種類を返す。"""
+    module = _jp_doc_review()
     kinds: Set[str] = set()
-    if _jp_doc_review().is_pr_create(command):
-        kinds.add("PR作成")
-    extract = _jp_doc_review().guard().extract_subcommand
-    for words in _simple_commands(command):
+    for words, before, after in _simple_commands(command):
+        if before in UNPROVEN_SEPARATORS or after in UNPROVEN_SEPARATORS:
+            continue
+        if module._is_gh_pr_create(words):
+            kinds.add("PR作成")
+            continue
         if Path(words[0]).name != "git":
             continue
-        subcommand, _ = extract(["git", *words[1:]])
-        if subcommand == "push":
-            kinds.add("push")
-        elif subcommand == "commit":
-            kinds.add("コミット")
+        subcommand, args = module.guard().extract_subcommand(["git", *words[1:]])
+        if subcommand in ("push", "commit") and not _is_dry_run(subcommand, args):
+            kinds.add("push" if subcommand == "push" else "コミット")
     return kinds
 
 
@@ -112,7 +134,10 @@ def proven_kinds(entries: List[dict]) -> Set[str]:
         command = tool_input.get("command")
         if name != "Bash" or not isinstance(command, str):
             continue
-        if tool_id in results and not results[tool_id]:  # 結果が無い（中断など）ものも裏付けにしない
+        if tool_input.get("run_in_background"):
+            continue
+        is_error, text = results.get(tool_id, (True, ""))  # 結果が無い（中断など）ものも裏付けにしない
+        if not is_error and not BACKGROUND_RESULT.match(text):
             kinds |= evidence_kinds(command)
     return kinds
 
@@ -136,8 +161,9 @@ def check(payload: dict, env: Mapping[str, str]) -> Optional[dict]:
     if payload.get("stop_hook_active"):
         return {"systemMessage": f"報告の裏付けの確認: {names}の報告に、成功したコマンドの裏付けが無いまま応答が終わった"}
     reason = (f"応答に{names}を済ませたという報告があるが、このセッション（最後のcompact以降）に、"
-              f"それを裏付ける成功したBashコマンドが無い。コマンドを実行して出力（ハッシュ・URL）を添えるか、"
-              f"確かめていないなら「未確認」と書き直して。サブエージェントなど別の場所で実行したなら、その出力を確かめてから書いて。")
+              f"それを裏付ける成功したBashコマンドが無い。読むだけのコマンド（git log・git status・gh pr view など）で"
+              f"今の状態を確かめて出力（ハッシュ・URL）を添えるか、確かめられないなら「未確認」と書き直して。"
+              f"この差し戻しを理由に、頼まれていない操作（push・PR作成・コミット）を実行しない。")
     return {"decision": "block", "reason": reason}
 
 

@@ -121,14 +121,23 @@ def tool_use_ids(entries: List[dict]) -> List[Tuple[str, str, dict]]:
     return result
 
 
-def tool_results(entries: List[dict]) -> Dict[str, bool]:
-    """ツールの結果を、tool_useのid → is_error（失敗なら真）の対応にして返す。結果の無い呼び出しは含まれない。"""
-    results: Dict[str, bool] = {}
+def _result_text(content) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(part["text"] for part in content
+                         if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str))
+    return ""
+
+
+def tool_results(entries: List[dict]) -> Dict[str, Tuple[bool, str]]:
+    """ツールの結果を、tool_useのid → (is_error（失敗なら真）, 本文) の対応にして返す。結果の無い呼び出しは含まれない。"""
+    results: Dict[str, Tuple[bool, str]] = {}
     for entry in entries:
         content = _content(entry) if entry.get("type") == "user" else None
         for part in content if isinstance(content, list) else []:
             if isinstance(part, dict) and part.get("type") == "tool_result" and isinstance(part.get("tool_use_id"), str):
-                results[part["tool_use_id"]] = bool(part.get("is_error"))
+                results[part["tool_use_id"]] = (bool(part.get("is_error")), _result_text(part.get("content")))
     return results
 
 
