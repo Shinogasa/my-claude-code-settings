@@ -618,7 +618,9 @@ class ReviewerAllowTests(HookCase):
 
     def test_path_in_backticks_is_recorded(self):
         doc = self.write_file("docs/a.md", "x")
-        self.assertEqual(self.agent(f"次を直して。\n- `{doc}`"), (0, {}, ""))
+        # この repo は .git だけの偽物なので、差分を書き出せなかったことが依頼文に足される（ReviewerDiffTests）。止めはしない
+        result = self.agent(f"次を直して。\n- `{doc}`")
+        self.assertEqual((result[0], decision_of(result)), (0, "allow"))
         self.assertEqual(self.allowed(), [os.path.realpath(doc)])
 
     def test_path_between_japanese_characters_is_recorded(self):
