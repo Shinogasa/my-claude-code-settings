@@ -410,6 +410,15 @@ SessionStartの検査（`hooks/check-codex-base-provider.py`）にもplugin監�
 
 **着手条件**: Codexの作業を再開したとき。
 
+### P3: CLAUDE.md の superpowers の表で、Codex の行が実態と食い違う
+
+`CLAUDE.md` の「superpowers」の表は、Codex CLI の行を「配布物が hook を同梱しない。応答を始める前に `superpowers:using-superpowers` を自分で読むこと」としている。
+実際は、`codex/hooks.json` の SessionStart が `inject-superpowers.sh` を呼んでいる（852a986、2026-08-26）。
+2026-12-04 の Codex のセッション2件（`codex exec`）では、フックが注入した文が会話に入っていた（2026-12-05 の棚卸しで確認）。対話画面（TUI）では確かめていない。
+
+**決めること**: 表の Codex の行を「SessionStart のフックで注入する」に直すか。直すなら、TUI ではまだ確かめていない（注入されない根拠があるわけではない）ので、確かめるまでの間に備えて「自分で読む」の一文も残すか。
+`CLAUDE.md` は動いている設定なので、本体の作業ツリーで直す（`rules/parallel-worktree.md`）。
+
 ### P3: `setup.sh` が `.env` の値を環境変数で子プロセスへ渡す
 
 2026-10-14の `--dry-run` のセキュリティレビュー（Low、以前からある挙動）。`validate_claude_generation_inputs` が、
@@ -1366,6 +1375,7 @@ macOS の `pgrep` は呼び出し元の祖先プロセスを返さない（実�
 2026-12-05 の棚卸しで、満たしたと判断した。会話記録で SDD を呼んだものは73ファイルあり、最新は 2026-12-05。
 本体の `.superpowers/sdd/` には、作業ディレクトリが4つ消されずに残っている（2026-08-20・09-20・09-22・codex-adaptive）。
 09-20 の `progress.md` の Task 3 は `complete (commit f5e0855)…` で、`review clean` の形になっていない。同じ事例が増えた。
+残っている4つの作業ディレクトリを片付けるかどうかも決める。検査の機構を作るなら、この4つは機構を試す材料に使えるので、片付けるのは方針を決めた後にする。
 
 ---
 
