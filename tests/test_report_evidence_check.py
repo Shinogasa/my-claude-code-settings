@@ -142,6 +142,11 @@ class ReportEvidenceCheckTests(unittest.TestCase):
                    say("コミットしてpushしたよ")]
         self.assertEqual(self.run_hook(entries), {})
 
+    def test_command_after_background_separator_is_evidence(self):
+        # & で後ろに回るのは前のコマンドだけで、後ろのコマンドは同期で走る（PR #178 の2回目のレビュー）
+        entries = [prompt(), bash("t1", "true & git push"), result("t1"), say("pushしたよ")]
+        self.assertEqual(self.run_hook(entries), {})
+
     def test_background_run_is_not_evidence(self):
         cases = (
             [bash("t1", "git push &"), result("t1")],
