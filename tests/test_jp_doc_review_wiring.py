@@ -178,13 +178,15 @@ class WiringTests(unittest.TestCase):
         # 原則レビューの書き写し漏れの確認も、親が問いを聞いたあとの応答を見るのでStopだけに置く
         self.assertEqual(commands("Stop"), [guarded("skill-read-check.py", " stop"),
                                             guarded("code-learning-check.py", " stop"),
+                                            guarded("off-learning-observation-check.py", " stop"),
                                             guarded("principle-relay-check.py", " stop")])
 
     def test_subagent_stop_runs_read_check(self):
         self.assertEqual(commands("SubagentStop"), [guarded("skill-read-check.py", " subagent-stop")])
 
     def test_session_start_is_kept(self):
-        self.assertEqual(commands("SessionStart"), ["~/.claude/hooks/detect-parallel-sessions.sh"])
+        self.assertEqual(commands("SessionStart"), ["~/.claude/hooks/detect-parallel-sessions.sh",
+                                                    guarded("compact-language.py")])
 
     def test_every_hook_has_a_timeout(self):
         for event, groups in SETTINGS["hooks"].items():

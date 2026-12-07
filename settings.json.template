@@ -202,6 +202,11 @@
           },
           {
             "type": "command",
+            "command": "if [ -f ~/.claude/hooks/off-learning-observation-check.py ]; then python3 ~/.claude/hooks/off-learning-observation-check.py stop; else echo '{\"systemMessage\":\"フック（~/.claude/hooks/off-learning-observation-check.py）が見つからないので検査しなかった。設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi",
+            "timeout": 10
+          },
+          {
+            "type": "command",
             "command": "if [ -f ~/.claude/hooks/principle-relay-check.py ]; then python3 ~/.claude/hooks/principle-relay-check.py stop; else echo '{\"systemMessage\":\"フック（~/.claude/hooks/principle-relay-check.py）が見つからないので検査しなかった。設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi",
             "timeout": 10
           }
@@ -225,6 +230,27 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/detect-parallel-sessions.sh",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -f ~/.claude/hooks/compact-language.py ]; then python3 ~/.claude/hooks/compact-language.py; else echo '{\"systemMessage\":\"フック（~/.claude/hooks/compact-language.py）が見つからないので検査しなかった。設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -f ~/.claude/hooks/compact-language.py ]; then python3 ~/.claude/hooks/compact-language.py; else echo '{\"systemMessage\":\"フック（~/.claude/hooks/compact-language.py）が見つからないので検査しなかった。設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi",
             "timeout": 10
           }
         ]
