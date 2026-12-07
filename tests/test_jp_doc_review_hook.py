@@ -657,6 +657,8 @@ class ReviewerAllowTests(HookCase):
         self.assertEqual((result[0], decision_of(result)), (0, "deny"))
         reason = result[1]["hookSpecificOutput"]["permissionDecisionReason"]
         self.assertIn("絶対パス", reason)
+        # 日本語やスペースを含むパスは絶対パスで書いても取り出せない。書き直しで行き詰まらないよう、制約を伝える
+        self.assertIn("日本語やスペース", reason)
         self.assertIsNone(self.allowed())
         self.assertFalse((self.state / "sources" / "s1").exists())
 
