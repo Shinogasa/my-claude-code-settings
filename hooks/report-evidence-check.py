@@ -98,7 +98,8 @@ def evidence_kinds(command: str) -> Set[str]:
     module = _jp_doc_review()
     kinds: Set[str] = set()
     for words, before, after in _simple_commands(command):
-        if before in UNPROVEN_SEPARATORS or after in UNPROVEN_SEPARATORS:
+        # & で後ろに回るのは前のコマンドだけなので、前の区切りは || だけを見る
+        if before == "||" or after in UNPROVEN_SEPARATORS:
             continue
         if module._is_gh_pr_create(words):
             kinds.add("PR作成")
