@@ -104,15 +104,27 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0030](0030-setup-state-batch-invocation.md) | setup.sh から setup-state.py を対象ごとではなく一括で呼ぶ | 2026-10-09 | accepted |
 | [0031](0031-config-repo-worktree-scope.md) | 設定リポジトリでworktreeを使ってよい範囲を、動作中の設定に効かない作業へ広げる | 2026-10-09 | accepted |
 | [0032](0032-jp-doc-review-pr-target-from-cd.md) | 日本語文書のレビューで、PRを作るリポジトリを cd の移動先から決める | 2026-10-09 | accepted |
+| [0033](0033-jp-doc-review-confluence-permit-on-success.md) | Confluence投稿のレビューで、許可を投稿の成功時に消し、レビュワーの完了を確かめる | 2026-10-13 | accepted |
+| [0034](0034-jp-doc-review-lint-wrapper.md) | jp-doc-reviewerのリンターを、HTMLをテキストに直すラッパー経由で呼ぶ | 2026-10-13 | accepted |
 | [0035](0035-aws-skills-via-upstream-submodule.md) | AWSスキルを上流submoduleへのsymlinkとmanifestで配布する | 2026-10-14 | accepted |
 | [0036](0036-child-codex-follows-session-profile.md) | 個人プロファイルのセッションから起動する `codex` を、環境変数で個人用に固定する | 2026-10-14 | accepted |
 | [0037](0037-persona-switch-by-copy.md) | ペルソナの版を `personas/` に置き、使う版を `rules/persona.md` へ書き写して切り替える | 2026-10-22 | accepted |
 | [0038](0038-yomiyasu-v2-review-report.md) | yomiyasu v2をsymlinkで配り、差分の検査をラッパー経由で記録なしに使う | 2026-10-22 | accepted |
 | [0039](0039-fix-completion-criteria-rule.md) | 作業のぶれを、並列化ではなく完了条件の固定と仕分けで防ぐ | 2026-10-22 | accepted |
+| [0040](0040-align-with-official-best-practices.md) | 運用方針を公式の best-practices ページに合わせる | 2026-10-27 | accepted |
+| [0041](0041-setup-removes-dropped-template-keys.md) | テンプレートから消したキーを、前回の記録との3-wayで settings.json から消す | 2026-10-27 | accepted |
+| [0042](0042-retire-review-and-design-style.md) | ReviewAndDesignスタイルを廃止し、完了報告の3点をruleへ移す | 2026-10-28 | accepted |
+| [0043](0043-secret-read-guard.md) | secret を含むファイルの読み取りを、deny・場所と権限のフック・構造だけの読み口で止める | 2026-10-30 | accepted |
+| [0044](0044-security-finding-triage.md) | セキュリティレビューの指摘を、レビュワーの重さではなく2つの条件で仕分ける | 2026-10-30 | accepted |
+| [0045](0045-allow-model-invocation-of-pr-create.md) | `pr-create` をモデルから呼べるように戻す | 2026-10-30 | accepted |
+| [0046](0046-confluence-markdown-overwrite-guard.md) | 既存の Confluence ページを Markdown で上書きする呼び出しを、フックで送る前に止める | 2026-11-02 | accepted |
+| [0047](0047-unmerged-branch-delete-guard.md) | origin/main に取り込まれていないローカルブランチの削除を、フックで止める | 2026-11-03 | accepted |
+| [0048](0048-depth-questions-and-instruments.md) | 完了条件を深くする4問と、道具で測ったかの区別を既存のruleに足す | 2026-11-04 | accepted |
 | [0049](0049-no-new-assets-from-ecc.md) | ECC（affaan-m/ECC）からは、新しい資産を導入しない | 2026-11-06 | accepted |
 | [0050](0050-code-learning-judgment-line-hook.md) | コード学習の判定を、開示の前に一行で残させ、Stopフックで有無を確かめる（学習storeの `observed_at` の自動化を含む） | 2026-11-12 | accepted |
 | [0051](0051-unify-worktree-location.md) | worktreeの置き場所を、ホストごとにrepoの中の1か所へ固定する | 2026-11-17 | accepted |
 | [0052](0052-code-learning-read-form.md) | AIが書いた正しいコードの読解を、コード学習の形式「Read」として切り出す | 2026-11-17 | accepted |
+| [0053](0053-session-rename-nudge-hook.md) | ブランチ作成後の /rename 提案を、PostToolUse フックで促す | 2026-11-18 | accepted |
 | [0054](0054-handoff-fork-into-repo-tasks.md) | handoff skill を上流からフォークし、引き継ぎ資料を作業repoの `tasks/handoff/` に置く | 2026-11-19 | accepted |
 | [0055](0055-transcript-retention-one-year.md) | Claude Code のセッションログの保持期間 | 2026-11-19 | accepted |
 | [0056](0056-personal-overlay-non-env-keys.md) | 個人プロファイルのoverlayに、`env` 以外のキーも通す | 2026-11-19 | accepted |
@@ -125,3 +137,4 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0063](0063-off-learning-observations.md) | 学習イベントの外で出た観測を、学習store に1件ずつ記録する | 2026-12-05 | accepted |
 | [0064](0064-security-reviewer-cross-model-in-workspace.md) | security-reviewer を、作業リポジトリが同名の定義で別系列のモデルへ上書きできるようにする | 2026-12-05 | accepted |
 | [0065](0065-report-evidence-stop-hook.md) | push・PR作成・コミットの報告を、成功したコマンドで裏付ける Stop フック | 2026-12-05 | accepted |
+| [0066](0066-persona-source-check-record.md) | ペルソナと原作との照合結果を `docs/research/` に残し、違和感が出たら読み直して追記する | 2026-11-03 | accepted（旧番号0047。0047の重複を2026-12-07に解消） |

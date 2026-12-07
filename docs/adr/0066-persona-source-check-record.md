@@ -1,5 +1,5 @@
 ---
-adr: 47
+adr: 66
 date: 2026-11-03
 status: accepted
 ---
