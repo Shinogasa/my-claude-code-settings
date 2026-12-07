@@ -643,10 +643,20 @@ class ReviewerAllowTests(HookCase):
 
     def test_missing_files_directories_and_words_without_slash_are_not_recorded(self):
         self.write_file("docs/a.md", "x")
-        code, output, _ = self.agent("docs/missing.md と docs と a.md と /etc/ と docs/")
-        self.assertEqual(code, 0)
+        result = self.agent("docs/missing.md と docs と a.md と /etc/ と docs/")
+        self.assertEqual((result[0], decision_of(result)), (0, "deny"))
         self.assertIsNone(self.allowed())
-        self.assertIn("依頼文にパスが無い", output["systemMessage"])
+
+    def test_prompt_with_only_file_names_is_denied(self):
+        # 2026-12-07の事故: ディレクトリの絶対パスとファイル名だけの依頼文で起動し、レビュワーは1か所も直せなかった。
+        # 0件のときの systemMessage にメインのAIは気づかなかったので、起動そのものを止める
+        self.write_file("docs/Job-history.md", "x")
+        result = self.agent(f"{self.repo} のブランチ。対象は Job-history.md の節と axis_of_work.md 全体です")
+        self.assertEqual((result[0], decision_of(result)), (0, "deny"))
+        reason = result[1]["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertIn("絶対パス", reason)
+        self.assertIsNone(self.allowed())
+        self.assertFalse((self.state / "sources" / "s1").exists())
 
     def test_symlink_is_recorded_as_real_path(self):
         target = self.write_file("docs/real.md", "x")
