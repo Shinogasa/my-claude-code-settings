@@ -123,4 +123,5 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0061](0061-language-conventions-from-primary-sources.md) | 言語の規約を、一次資料に基づく短い rule と出典つき参照資料に分けて入れる | 2026-12-04 | accepted |
 | [0062](0062-code-learning-count-by-form.md) | コード学習を形式ごとに数え、ヒントの数を記録に持たせる | 2026-12-03 | accepted |
 | [0063](0063-off-learning-observations.md) | 学習イベントの外で出た観測を、学習store に1件ずつ記録する | 2026-12-05 | accepted |
-| [0064](0064-report-evidence-stop-hook.md) | push・PR作成・コミットの報告を、成功したコマンドで裏付ける Stop フック | 2026-12-05 | accepted |
+| [0064](0064-security-reviewer-cross-model-in-workspace.md) | security-reviewer を、作業リポジトリが同名の定義で別系列のモデルへ上書きできるようにする | 2026-12-05 | accepted |
+| [0065](0065-report-evidence-stop-hook.md) | push・PR作成・コミットの報告を、成功したコマンドで裏付ける Stop フック | 2026-12-05 | accepted |

@@ -180,7 +180,7 @@ class WiringTests(unittest.TestCase):
                                             guarded("code-learning-check.py", " stop"),
                                             guarded("off-learning-observation-check.py", " stop"),
                                             guarded("principle-relay-check.py", " stop"),
-                                            # 報告の裏付けの確認（ADR 0064）。ユーザーへの報告は親の応答なのでStopだけに置く
+                                            # 報告の裏付けの確認（ADR 0065）。ユーザーへの報告は親の応答なのでStopだけに置く
                                             guarded("report-evidence-check.py", " stop")])
 
     def test_subagent_stop_runs_read_check(self):

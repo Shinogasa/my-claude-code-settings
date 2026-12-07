@@ -2,7 +2,7 @@
 """push・PR作成・コミットを済ませたという報告に、成功したコマンドの裏付けが無ければ差し戻すClaude Codeフック。
 
 使い方: report-evidence-check.py stop（入力はstdinのJSON）
-設計: docs/adr/0064-report-evidence-stop-hook.md
+設計: docs/adr/0065-report-evidence-stop-hook.md
 
 報告の検出: このターンのアシスタントの本文から、コードフェンスとインラインコードを除き、肯定の完了形を拾う。
 裏付け: 最後のcompact以降に、同じ種類のBashコマンド（git push / gh pr create / git commit）があり、

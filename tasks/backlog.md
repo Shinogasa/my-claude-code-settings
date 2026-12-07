@@ -34,7 +34,7 @@ record 本文の「支援と再試行」に書いたヒントの数が、同じ�
 **決めること**: 1タスクの上限を増やすか、据え置くか、Readをやめるか。
 
 **着手条件**: 言語ごとに、mode=read の record が5件たまったとき（ADR 0060。重点学習中かどうかで上限が違うので混ぜない）。
-2026-11-24 時点で mode=read の record は0件だった。
+2026-12-05 時点でも、mode=read の record はどの言語も0件（`learning-store.py forms`）。
 
 ### Kotlin でコード学習が判定されているか
 
@@ -53,18 +53,6 @@ Kotlin では判定の一行を求めていないので、正しく「候補な�
 
 **着手条件**: 業務コードが Arrow 2.x へ移行した後。
 
-### P2: 判定の一行のStopフックが、最後の本文を書き込む前の会話記録を読んで誤検知する
-
-`hooks/code-learning-check.py`（ADR 0050）は、会話記録の `since_last_prompt` の範囲から判定の一行を探す。
-2026-11-17、ツールを使った後のまとめの本文の冒頭に一行を書いたのに、差し戻された。
-会話記録を最後の本文の直前の行までで切ってフックに通すと `block`、最後の本文の行まで含めると通過した。
-Stop フックが呼ばれた時点で、最後の本文がまだ会話記録に書き込まれていなかったと見ている
-（推論。Claude Code が Stop フックを呼ぶ時点で会話記録をどこまで書いているかは、ドキュメントで確かめていない）。
-ツールを使った後に本文を書いて終わる応答では、同じことが起きうる。
-
-**決めること**: 直し方。候補は、Stop フックの入力に最後の応答の本文があればそれも検査する、
-または会話記録に最後の本文が現れるまで短く待つ。まず Stop フックの入力の仕様を一次資料で確かめる。
-
 ---
 
 ## Depthの4問と道具の区別（ADR 0048）の残り
@@ -79,6 +67,7 @@ ADR 0048 は成功の判定を2つ決めた。「未確認（読んだだけ）�
 **決めること**: いつ数えるか（期間か、計画を書いたタスクの件数か）。どちらの判定も出ていなければ、置き場所を変えるか取り下げるか。
 
 **着手条件**: 2026-11-04 以降、計画を書くタスクが10件程度たまったとき。
+2026-12-05 の棚卸しで、満たしたと判断した（`tasks/todo/` へ Write したセッションが64件。サブエージェントの分を含むので多めに出ている）。残るのは「いつ数えるか」を決めることだけ。
 
 ---
 
@@ -87,12 +76,12 @@ ADR 0048 は成功の判定を2つ決めた。「未確認（読んだだけ）�
 ### 0047 の重複と一覧の欠けを直す
 
 `docs/adr/` に 0047 が2本ある（`0047-persona-source-check-record.md` と `0047-unmerged-branch-delete-guard.md`）。
-READMEは番号を再利用しないとしている。また `docs/adr/README.md` の一覧に 0033・0034・0040〜0047 が載っていない（2026-11-04 時点）。
+READMEは番号を再利用しないとしている。また `docs/adr/README.md` の一覧に 0033・0034・0040〜0048・0053 が載っていない（2026-12-05 時点。どれもファイルはある）。
 
 **決めること**: どちらの0047を別の番号へ移すか。移すと、他のADR・rules・テスト・コミットメッセージからの参照（`ADR 0047`）が
 どちらを指すか曖昧になるので、参照の書き換えまで含めるか、重複を注記するだけにするか。
 
-**着手条件**: 次にADRを足すとき、またはADRの一覧を参照して困ったとき。
+**着手条件**: 次にADRを足すとき、またはADRの一覧を参照して困ったとき。0049 以降の ADR が足されたので、満たしている（2026-12-05 の棚卸し）。
 
 ---
 
@@ -135,6 +124,10 @@ grilling のフォーク（ADR 0057）には、submodule を進めて上流が�
 - `--all` を何回か流し、落ちるテストが毎回同じか、別のものかを見る
 - 同じテストだけを `-p no:xdist`（直列）で流し、並列のときだけ落ちるのかを確かめる
 
+2026-12-05 の棚卸しで、会話記録に「1 failed」がほかに2回見つかった。開発途中の正当な失敗か、たまに起きる失敗かは見分けていない。
+`test_jp_doc_review_wiring` の `test_stop_runs_read_check_and_code_learning_check` と、
+`test_guard_dangerous_bash` の `test_omitted_refspec_with_simple_push_default_is_allowed` が候補になる。
+
 **決めること**: 落ちたテストが分かったあと、直すか、並列から外すか、再実行で吸収するか。
 
 ### CIで全件テストを流す
@@ -163,6 +156,17 @@ grilling のフォーク（ADR 0057）には、submodule を進めて上流が�
 
 **決めること**: 1〜3のどれをやるか。
 **着手条件**: テストにまた時間がかかるようになったと観測したとき（2026-10-23 にユーザーが決めた。この時点の実測は、既定の組が約35秒、`--all` が約1分）。
+
+---
+
+## Codex の security-reviewer などを GPT-6.2 世代へ上げる（ADR 0064 の残り）
+
+Claude Code 側は、別系列のモデルを使える環境で `gpt-6.2-sol` に上書きできるようになった（ADR 0064）。
+Codex 側の `CODEX_AGENT_PROFILES`（`bin/generate-codex-agents.py`）は `gpt-6-sol` / `gpt-6-luna` のまま。
+
+**決めること**: 全roleを6.2世代へ上げるか、`security-reviewer` だけか。handoff validator に許可するペアをどうするか（ADR 0018 の旧ペアの扱いに倣うか）。
+
+**着手条件**: Codex で `gpt-6.2-sol` が使えることを `codex exec -m gpt-6.2-sol` で確かめたとき。
 
 ---
 
@@ -285,7 +289,8 @@ PR作成の手順を扱うskillの側に書くか。足す前に、実際のブ�
 - worktreeの中でのsubmoduleの判定
 - 対話のセッションで、SubagentStop の誤った表示が出ないか（利用中に見る）
 - Confluenceへの投稿が失敗したとき（403など）に、PostToolUseが動かず、記録と下書きが残るか（ADR 0033）。
-  根拠は、公式ドキュメントの説明と、2026-10-13の会話記録で失敗の結果が `is_error: true` だったことだけ
+  根拠は、公式ドキュメントの説明と、2026-10-13の会話記録で失敗の結果が `is_error: true` だったことだけ。
+  応答が `ok:false` のときに状態と下書きを残すよう、805b2f0（2026-12-02）で直してテストした。403 の実機ではまだ確かめていない
 - Confluenceの事前チェックが `ask` を返したときに、auto modeとバックグラウンドのセッションで、確認画面が実際に出るか
 - サブエージェントがConfluenceへ投稿したときの判定。レビュワーを起動できないので、毎回 `ask` になる見込み
 
@@ -410,7 +415,20 @@ code-review、context7、learning-output-style、security-guidance、serena、su
 **決めたこと**: 既存のsetupの監査（`bin/audit-codex-plugins.py`）で検知する。取り込み後に気づけるよう、
 SessionStartの検査（`hooks/check-codex-base-provider.py`）にもplugin監査を足す。
 
+2026-12-05 の棚卸しの時点では、setup の監査は動いていて、違反は0件だった（`setup.sh:1015` から `bin/audit-codex-plugins.py` を呼ぶ）。
+残っているのは、SessionStart の検査へ plugin 監査を足すことだけ。
+`~/.codex/config.toml` の `desktop.external-agent-import-sync-enabled` が true なら、取り込みが自動で繰り返されうる。値はまだ確かめていない。
+
 **着手条件**: Codexの作業を再開したとき。
+
+### P3: CLAUDE.md の superpowers の表で、Codex の行が実態と食い違う
+
+`CLAUDE.md` の「superpowers」の表は、Codex CLI の行を「配布物が hook を同梱しない。応答を始める前に `superpowers:using-superpowers` を自分で読むこと」としている。
+実際は、`codex/hooks.json` の SessionStart が `inject-superpowers.sh` を呼んでいる（852a986、2026-08-26）。
+2026-12-04 の Codex のセッション2件（`codex exec`）では、フックが注入した文が会話に入っていた（2026-12-05 の棚卸しで確認）。対話画面（TUI）では確かめていない。
+
+**決めること**: 表の Codex の行を「SessionStart のフックで注入する」に直すか。直すなら、TUI ではまだ確かめていない（注入されない根拠があるわけではない）ので、確かめるまでの間に備えて「自分で読む」の一文も残すか。
+`CLAUDE.md` は動いている設定なので、本体の作業ツリーで直す（`rules/parallel-worktree.md`）。
 
 ### P3: `setup.sh` が `.env` の値を環境変数で子プロセスへ渡す
 
@@ -420,6 +438,7 @@ SessionStartの検査（`hooks/check-codex-base-provider.py`）にもplugin監�
 
 **決めること**: exportを `prepare_claude_files` の直前まで遅らせるか、引数かファイルで渡す形に替えるか。
 **着手条件**: `setup.sh` の生成処理に手を入れる別の作業が来たとき。
+この条件は、98188fb（10-27）・fa63067（10-28）・5f19bdf（11-19）ですでに満たしていたが、そのときは直さなかった（2026-12-05 の棚卸しで確認。`setup.sh:303`・`:343` は `export SETUP_ENV_JSON` のまま）。
 
 ### P3: `setup.sh` が毎回出す Codex の注意を片付ける
 
@@ -451,16 +470,24 @@ SessionStartの検査（`hooks/check-codex-base-provider.py`）にもplugin監�
 `code-simplifier`、高reasoningの`planner`を実際にspawnし、modelとsandboxを確認する。
 静的TOML検査だけで完了扱いにしない。read-onlyの確認では、ファイルを1つ作らせて失敗するところまで見る。
 
-2026-08-18に `codex exec` で1回試したが、結論は出ていない。`agent_type` を指定したspawnは、
-「Full-history forked agents inherit the parent agent type」というメッセージで拒否された。この文面はforkの使い方についてのもので、
-定義が読まれていない証拠にはならない。指定を外して再試行した直後に、ゲートウェイが高負荷で落ちた。
-`~/.codex/agents/*.toml` が適用されない不具合（openai/codex#26868）は2026-06-09にclosedになったが、手元では確かめていない。
+2026-08-31 に Codex 0.150.1 で実測した（`docs/codex-runtime-smoke-test.md:207-295`）。親が read-only のとき、
+`code-explorer` と `planner` の書き込みは拒否された。親が workspace-write なら子も workspace-write になり、これは公式の仕様と合う。
+
+残っているのは次の2点（2026-12-05 の棚卸しで確認）。
+
+- 子が実際に使った model と reasoning effort は、まだ確かめていない
+- 9/28 の GPT-6 移行（2ddbb06）の後と、Codex 0.173.0 では測り直していない
 
 Codexのモデルには別名が無い（`codex debug models` の `alias` が全件null）。そのため、モデルの世代交代のたびに
 `bin/generate-codex-agents.py` の `CODEX_AGENT_PROFILES` などを書き換える必要がある。
 更新箇所の集約は下の「P2 TODO」で扱う。
 
 ### P2: `codex/agents/*.toml`のモデル・推論ペアを公式基準で再評価する
+
+**2026-12-05 の棚卸しの時点**: toml は今も `gpt-6-sol` / `gpt-6-luna` で、会社用 config の既定は `gpt-6.1-sol`。
+未マージのブランチ `feat/security-reviewer-cross-model`（d7f625b）が、GPT-6.2 世代を前提にした項目
+「Codex の security-reviewer などを GPT-6.2 世代へ上げる」を足している。マージするときは、この項目と下の「P2 TODO」に統合する。
+下の本文は GPT-6.1 を前提に書いているので、着手するときは最新の世代に読み替える。
 
 **追加要望（2026-09-30）**: GPT-6.1の登場に追従し、既存のGPT-6基準ペアを
 性能・推論ベンチマークから再評価する。旧形式skills親symlinkの移行とは別タスクで扱う。
@@ -523,6 +550,10 @@ Python 3.9の深いJSONによるhook例外も拒否へ変換し、providerへ配
 ADR 0013と`docs/superpowers/specs/2026-09-18-codex-review-runner-design.md`の初回実装は、
 read-onlyなsecurity / integration reviewの起動・回収・resume-once・重複実行抑止に限定する。
 次は初回へ混ぜず、着手条件が成立した項目だけを独立タスクへ移す。
+
+2026-12-05 の時点で、初回の runner そのものがまだ実装されていない（あるのは ADR 0013 と spec・plan だけ）。
+そのため、runner を前提にした下の項目は着手条件を満たしていない。
+「spawn gatewayがtool引数を空objectへ落とす問題を切り分ける」は runner を待たない独立した調査なので、いつでも着手できる。
 
 #### P1: Markdown reportを`--output-schema`へ移行する → 安定性評価待ち
 
@@ -688,52 +719,6 @@ external callを毎回のtestへ入れない。
 
 結果は棚卸しした日付と件数をこの項目に追記し、次回の日付を更新する。
 
-### Everything Claude Code由来資産の残り（agents 6件） → Codex再開待ち
-
-commit `0ca03372` でECCから取り込んだ資産を、2026-10-07に棚卸しした。直近60日のClaude Codeの会話記録206件で
-利用を数え、使っていないcommand 10件・skill 7件と、対応する `skills/source-command-*` 6件を削除した。
-rulesは、superpowersと重なる `ecc-testing.md` を削除し、`ecc-development-workflow.md` を重ならない部分だけに縮めた。
-
-`verify`・`code-review`・`security-review` は、Claude Code本体の組み込みスキルを同名で上書きしていた。
-消したことで組み込み版が使えるようになった。名前の衝突は、上の定期の棚卸しで確かめる。
-
-**残り**: agentsのうち、60日の利用が0件の6件（build-error-resolver、code-architect、code-simplifier、planner、
-refactor-cleaner、silent-failure-hunter）。`codex/agents/*.toml` がこの定義から生成されるため、消すとCodex側も変わる。
-
-**着手条件**: Codexの作業を再開したとき。Codexでの利用も合わせて数えてから決める。
-
-### superpowers の自動注入をプラグイン同梱フックで賄えるか → 決めること
-
-今は、`AGENTS.md` に「応答の前に `using-superpowers` を読む」と散文で書いて発火させている。
-2026-08-18に、`codex exec` の1ターンでCodexがSKILL.mdを自分で読みに行くことを確かめた。
-観測したのはその1ターンだけで、毎セッション同じように読むかは確かめていない。散文指示が守られなかったことに気づく手段も無い。
-
-Codex は**プラグイン同梱の `hooks/hooks.json` を読む**（実測: `[hooks.state]` に
-`security-guidance@claude-plugins-official:hooks/hooks.json` と
-`learning-output-style@claude-plugins-official:hooks/hooks.json` のエントリがある）。
-
-一方、採用している `superpowers@openai-api-curated` は**配布物に `hooks/` を含まない**
-（`assets` / `CODE_OF_CONDUCT.md` / `LICENSE` / `README.md` / `skills` のみ）。
-`superpowers@claude-plugins-official` の方は `hooks/hooks.json` を同梱し、
-`SessionStart` で `run-hook.cmd session-start` を呼ぶ形になっていた。
-
-つまり **Claude 版を採ればフックによる自動注入が成立した可能性がある**。
-ただし当該プラグインの trust エントリは存在しなかったため、
-**Codex 上で実際に発火したかは未確認**（matcher が `startup|clear|compact` である点が
-関係する可能性がある）。2026-08-18 に重複解消のため Claude 版は削除済み。
-
-**決めること**: 散文指示のままにするか、自動注入の機構を作るか。
-機構にするなら (a) `codex/hooks.json` の `SessionStart` で
-`using-superpowers` を読ませる、(b) Claude 版を再導入して同梱フックに任せる、
-のどちらか。(b) は重複が復活するため `setup.sh` の重複削除と衝突する。
-
-2026-10-23 の hooks 調査で、(a) がすでに配線されていると分かった（`codex/hooks.json` の `SessionStart` が `inject-superpowers.sh` を呼ぶ）。
-冒頭の「今は散文で発火させている」は古い可能性がある。ただし、Codex が `SessionStart` の標準出力を文脈に入れるかは未確認で、
-入れないなら注入は効いていない。着手するときは、まずこの項目の現状を確かめ直す。
-
-**着手条件**: 散文指示が守られなかった事例を観測したとき、または
-Codex を主ホストとして使う頻度が上がったとき。
-
 ---
 
 ## 学習モード
@@ -747,42 +732,18 @@ Codex を主ホストとして使う頻度が上がったとき。
   `{"kind": "operation", "capability_id", "end_reason": "started", "wait_count": 0}` を渡した。
   正しいキー集合は `learning/code/README.md` にあるはずだが、`guard-secret-read.py` に読み込みを止められ、確かめられなかった。
   `record --help` にも schema が出ない。
+  2026-12-05 の棚卸しで、必須キーは `bin/learning_store/schema.py:56-59` にあり、`schema_version` を含むと分かった。
+  渡したキー集合には `schema_version` が無かった。CLI がこれを補わないなら、それが失敗の原因の候補になる（補うかは確かめていない）。`learning/code/README.md:100-109` にも必須キーは書かれていない。
   **決めること**: エラーメッセージに期待するキー集合を出すか、`record --help` に schema を載せるか
 - **`guard-secret-read.py` の誤検知。** `python3 -c` 内の `int(u, 16)` やシェルの `16#$u` を「`/` を読む」と判定した。
   運用文書 `~/.claude/learning/code/README.md` も secret を含みうる場所として止めた。
+  2026-12-05 の棚卸しでも、`cut -d/`・`awk -F'/'`・`~/.claude/projects` を glob するスクリプトを heredoc で渡す形が止められた。
+  再現入力に使える。`int(u, 16)` は再現できなかった。`cat ~/.claude/learning/code/README.md` は今も exit 2 で止まる。
   **決めること**: 判定式を直すか、運用文書を許可リストに入れるか（再現入力を先に作る）
 - **`code-learning-check.py` の差し戻しが続いた。** DB 名を確かめたり YAML・HCL を読んだりしただけのターンでも、
   Go の repo にいるだけで判定の一行を求められ、3回差し戻された。
-  **決めること**: 「重点学習中の領域のコードを読む・書く・実行した」を、拡張子などで絞るか
-
-### 利用実態の観測（2026-11-19）から決めた修正 T1〜T6
-
-2026-09〜11 の業務用ワークスペースのセッション71件と学習storeを観測し、スキルの改善候補を6つ出した。
-候補の採否と順番は、2026-11-19 にユーザーが決めた。観測の詳細は `docs/research/2026-11-13-learning-usage-observation.md` にある。T3〜T5 の ADR はこの資料を根拠として参照する。
-**着手する順は T3 → T4 → T5**。T3〜T5 はどれも学習storeのCLIかschemaを触るので、並列にしない。
-T1（判定の一行のフックの誤判定）は 2026-11-24 に直した（ADR 0050 の追記）。
-T2（grilling の推奨回答）は 2026-11-25 にフォークで外した（ADR 0057）。答えの先渡し4回はそれまでの変更で手当て済みだった。
-T6（研究ノートの切り出し）は 2026-12-01 に済んだ。
-
-#### T3: 設計Predict を固定3軸で数え、追加の問いを足す → 済み（ADR 0058）
-
-2026-12-03 に実装した。見直す条件は下の「設計Predictの軸の運用を見直す」。
-
-#### T4: コード学習を形式で数え、Go 重点学習を外す目安を変える → 済み（ADR 0062）
-
-2026-12-03 に実装した。既存の code record のまとめ直しは、マージして本体を pull した後に行う。見直す条件は下の「コード学習の形式と言語の一覧を見直す」。
-
-#### T5: 学習外の観測を記録する
-
-学習イベントの外で出た、AI の案を覆した・根拠を問うた（overturn）、判断の基準を自分の言葉で言った（articulate）、
-自分の癖を指摘された・認めた（critiqued）を記録する。強みにも弱みにもなる。
-目的は、自己評価の補正、推移の追跡、学習の題材、転職や評価面談の資料。
-
-- **拾い方**: AI がその場で拾い、その場で一行だけ知らせる。対象はすべてのプロジェクト
-- **残し方**: 1件ずつの一覧。発言は AI が抽象化して言い換える。日付と場面の種類を付けて、元のログ（1年保持、ADR 0055）へたどれるようにする
-- **置き場所**: まず学習storeに新しい種類として足す。学習と違うものに育ったら、別へ移す。
-  store の「会話を入れない」決まりに例外を作るので、ADR に残す
-- **拾い漏れの確かめ方**: AI の判定は閉ループになる。年1回の棚卸し（ADR 0055）でセッションをさらい直し、突き合わせる
+  拡張子と Go のツールでの絞り込み（`hooks/code-learning-check.py:36-49`）は、報告の時点ですでに入っていた（2026-12-05 の棚卸しで確認）。
+  **決めること**: 絞り込みが入っているのに差し戻された理由を、再現入力で確かめてから直し方を決める
 
 ### 設計Predictの軸の運用を見直す（ADR 0058） → 着手条件待ち
 
@@ -815,6 +776,8 @@ ADR 0050で、検出側を直した（判定の場面を調査・説明へ広げ
 フックが見るのは一行の有無だけなので、中身の無い「候補なし」で形だけになっていないかを確かめる必要がある。
 
 **着手条件**: ADR 0050の導入後、Goを主に扱うタスクを5件こなしたとき。
+2026-12-05 の棚卸しで、満たしたと判断した。11-12 以降、Go の業務ワークスペースで判定の一行を含むセッションが11件あった。
+一行の内訳は、候補なし53・出題1・見送り1・継続中1。operation は fired 62・started 16・cap_reached 3。
 
 **決めること**: 一行の要求を続けるか、緩めるか。判断の材料は、operationの `fired` と `cap_reached` の件数、
 「候補なし」の根拠が具体的か（読んだ範囲を挙げているか）、ユーザーが「スキップされてる？」と聞いた回数。
@@ -829,15 +792,18 @@ ADR 0050のフックはClaude Codeの会話記録の形式に依存していて�
 ### 学習storeの end_reason の語彙と、未来の時刻で保存された記録 → 判断待ち
 
 `end_reason` は自由な文字列で、同じ「発火」を `fired` と書いた記録と `started` と書いた記録がある。
-また、ADR 0050の導入前に、`observed_at` を手書きして実際より先の時刻で保存した記録が3件ある
-（operation `17158767`、`2db3f188`、decision `57fabd92`。どれも2026-11-12）。
+2026-12-05 の時点で、値は12種類ある（fired 62、started 16 など）。
+また、ADR 0050の導入前に、`observed_at` を手書きして実際より先の時刻で保存した operation が2件ある
+（`17158767`、`2db3f188`。どちらも2026-11-12）。同じ日の decision `57fabd92` は、版2への移行で `9c90b022` に置き換わった。
 
-**決めること**: `end_reason` を列挙型にするか（既存の記録の扱いを含む）。先の時刻の3件を訂正するか。
-能力recordは `supersedes` で訂正できるが、operationには訂正の仕組みが無い。
+**決めること**: `end_reason` を列挙型にするか（既存の記録の扱いを含む）。先の時刻の operation 2件を訂正するか。
+operationには訂正の仕組みが無い。
 
-### 書籍・一次資料の提示を検証付きで解禁する → 着手条件待ち
+### 書籍の提示を検証付きで解禁する → 着手条件待ち
 
 捏造を防ぐため、`skills/learning-mode/references/delta-supplements.md` は書籍名・記事名・URLを出すことを禁止している。
+一次資料の URL は、`code-learning` の解説で出せるようになった（`skills/code-learning/SKILL.md:123-125`、`references/go-conventions.md`、PR #168）。
+残っているのは、書籍の解禁と、★ Delta への広げ方だけ（2026-12-05 の棚卸し）。
 2026-08-14 に**検証を通したものだけ解禁する**方針で合意したが、
 レビュー訓練モードと同時に入れるとスコープが膨らむため保留。
 レビュー訓練は、2026-09-17に `code-learning` skillの `Review` 形式として導入した（ADR 0012）。
@@ -852,40 +818,16 @@ ADR 0050のフックはClaude Codeの会話記録の形式に依存していて�
 **着手条件**: `code-learning` の `Review` で、見逃しの背景を説明するために出典を示したくなったとき。
 単独で入れても使いどころが無い。
 
-**決めること**: 解禁するか。解禁するなら、`code-learning` の解説だけに限るか、★ Delta の `概念` 欄にも広げるか。
+**決めること**: 書籍を解禁するか。解禁するなら、`code-learning` の解説だけに限るか、★ Delta の `概念` 欄にも広げるか。
 
-### 確信度（1〜5）の追加 → 決めること
-
-正誤に確信度を掛けて「自信満々で外した」セルを拾う。追加コストは選択肢1問と安く、
-最優先の再学習対象を特定できる。ADR 0001 の A2 で**保留**にした。
-
-**保留理由**: 生成効果という根本原因には触れないため、
-D1/D4（結論のみの選択肢＋理由の自由記述）の是正を先行させた。
-
-**決めること**: `result` に確信度の次元を足すか。足すなら frontmatter を
-`result: hit` から `result: hit` + `confidence: 4` の2フィールドに分けるか、
-`result: hit-confident` のような複合値にするか。
-**複合値は集計時に分解が必要になるため、2フィールドが素直**。
-
-**着手条件**: D1/D4 での記録が10件たまり、hit 率が実際に下がったことを確認できたとき。
-
-### 難易度サーボ（85%ルール） → 決めること
-
-直近7件の正答率が90%超なら発火の難易度を上げ、70%未満なら下げる。
-ADR 0001 の A3 で**保留**にした。
-
-**保留理由**: 正答率の自動集計が先に必要で、機構が増える。
-D5（発火条件の3ゲート）で発火を絞った結果として難易度がどう動くかを観測してから決める。
-
-**決めること**: 自動集計を入れるか、`grep '^result: ' | tail -7` の手動確認で足りるとするか。
-手動なら「いつ確認するか」を決めないと形骸化する。
-
-**着手条件**: D1/D4/D5 の運用が20件たまったとき。
-
-### ヒント梯子（5段階） → 決めること
+### 設計Predict の ★ Delta のヒント梯子（5段階） → 決めること
 
 予測を外したとき、★ Delta で全開示せず段階的にヒントを出す。
 ADR 0001 の A4 で**保留**にした。
+
+2026-12-05 の棚卸しの時点で、範囲は設計Predict の ★ Delta に絞られた。コード学習はヒントを数えている（`skills/code-learning/SKILL.md:85-86`）。
+設計Predict には、軸が足りないときの追加の問いが入った（ADR 0058）。★ Delta を段階的に開示する仕組みは無い。
+下の「確信度が高かった miss」は、確信度の案を取り下げたので選べない。
 
 **保留理由**: D4 で既に往復が1回増えている。同時に入れると摩擦が過大になる。
 
@@ -918,7 +860,7 @@ D1/D4 改訂後のエントリは7件（2026-08-16 時点）で、判定に足�
 
 ### 概念ノート層を新設してエントリと相互リンクする → 決めること
 
-ADR 0005 の A2。2026-08-21 の測定で、供給した概念名（`fail-safe defaults` /
+ADR 0007 の A2（`docs/adr/0007-learning-mode-decision-layer-gate.md`）。2026-08-21 の測定で、供給した概念名（`fail-safe defaults` /
 `failure domain` / `policy-mechanism separation` 等）は抽象度としては十分だが、
 **23件に付いたまま一度も再訪されていない**ことが分かった。
 エントリ間の相互リンク（wiki 記法・相対 `.md` リンク）は実質0件で、
@@ -935,25 +877,12 @@ A5 の却下理由をこの案の却下根拠に流用してはいけない。
 - エントリ側からの参照記法（`[[name]]` か通常の相対リンクか）
 - バックリンクを手で書くか、生成物として作るか（生成物ならソースのみコミットする運用が要る）
 
-**着手条件**: 無し。ADR 0005 の層ゲートが効いたかを判定する経路でもあるため、
-D1〜D3 の運用が数週間回った時点で着手する。
-
-### エントリ書式を機械可読に固定する → 決めること
-
-ADR 0005 の A3。`### 判断点` 見出しの一致は76件中31件で、
-`## 判断点` / `### 判断点1` / 見出し無し が混在している。
-2026-08-31 に `learning/README.md` のテンプレート側は実態へ合わせたが、
-**過去エントリは揃っていない**。このため全件を母数にした見出し grep は信頼できない。
-
-**決めること**: 過去エントリを遡って統一するか、「2026-08-21 以降のみ」で切るか。
-遡ると ADR 0001 が依存している「1エントリ1ファイル移行時に本文を1文字も変更していない」
-という保証が失われる。
-
-**着手条件**: 上の概念ノート層と同時に決める（どちらも書式に触るため）。
+**着手条件**: 無し。ADR 0007 の層ゲートが効いたかを判定する経路でもあるため、
+D1〜D3 の運用が数週間回った時点で着手する。数週間はすでに過ぎた。2026-12-05 の時点で、store の records に相互リンク（`[[`）は0件。
 
 ### 実作業の外から題材を持ってくる → 決めること
 
-ADR 0005 の A4。現在の発火は実作業に完全従属しており、
+ADR 0007 の A4。現在の発火は実作業に完全従属しており、
 設定リポジトリを触っている期間は設定リポジトリの判断しか出題対象にならない
 （2026-08-19 は11件中10件がメタ作業）。
 
@@ -962,7 +891,7 @@ AI が正解を作ると差分フィードバックの信頼性が落ちるた�
 **正解が外部に既に存在する題材**（マージ済み OSS PR、公開 postmortem）に
 限定できるかを先に決める必要がある。
 
-**着手条件**: 層ゲート（ADR 0005 D1）を入れた結果、題材の偏りがどれだけ解消したかを
+**着手条件**: 層ゲート（ADR 0007 D1）を入れた結果、題材の偏りがどれだけ解消したかを
 測ってから。層ゲートだけで足りるなら不要になる可能性がある。
 
 ---
@@ -986,6 +915,9 @@ Codex のランタイムテストが1件落ちた。`~/.claude/settings.json` �
 このときは利用者の判断で Orca のフックを外し、setup.sh で作り直した（元のファイルは setup.sh のバックアップにある）。
 同じ日の18:36にも、Orca が `codex/hooks.json` へ再び差し込み（`codex/hooks.json.bak` も作った）、同じテストが落ちた。外して作り直しても、また差し込まれる。
 
+2026-12-05 の棚卸しの時点では、差し込まれていない（`~/.claude/settings.json` の hook の数は template と同じ21件。`codex/hooks.json` に orca は0件）。
+ただし `~/.orca/agent-hooks/*.sh` は 2026-12-03 に更新されていて、Orca はどこかで今も動いている可能性がある。
+
 **決めること**: Orca を使い続けるか。使うなら、Orca のフックをテンプレートに取り込むか、
 Orca がsymlink先（リポジトリ）へ書き込まないようにする方法があるか（Orca がいつ再び差し込むかは未確認）。
 
@@ -1001,7 +933,9 @@ Orca がsymlink先（リポジトリ）へ書き込まないようにする方�
 
 ### P3: secret 読み取りガード（ADR 0043）の残り
 
-2026-10-30に、Claude Code の Read・Grep・Bash を対象にして入れた。次の点は残っている。
+2026-10-30に、Claude Code の Read・Grep・Bash を対象にして入れた。
+その後、案内を `show-config-structure` のフルパスにし（9ad60b4）、判定できないときのメッセージに発生箇所を出すようにした（886d467）。
+次の点は残っている（2026-12-05 の棚卸しで確認）。
 
 - **Codex への展開**: Codex には `permissions.deny` に当たる層が無いので、入れるならフックだけが守りになる。
   利用者は2026-10-29の時点でCodexを使っていない
@@ -1221,8 +1155,9 @@ guard-dangerous-bash にも値を取る前置きのオプションなど同じ�
 派になったが、これは「多数派だから正しい」根拠にはならない。揃っていない問題
 そのものは未解決のまま。
 
-**着手条件**: ホストが `cwd` を渡さない事例を実際に観測したとき、
-またはフックを別ホスト（Codex CLI）へ配線するとき。
+**着手条件**: ホストが `cwd` を渡さない事例を実際に観測したとき。
+（旧条件の「フックを別ホスト（Codex CLI）へ配線するとき」は、666d4c5（2026-08-18）でガードを Codex へ配線したときにすでに満たしていたので外した。
+2026-12-05 の棚卸し）
 
 ---
 
@@ -1279,8 +1214,14 @@ Claude Codeのworktree分離チェックは、rtkが書き換えた `rtk git ...
 - rtk https://github.com/rtk-ai/rtk/pull/3879
 - rtk https://github.com/rtk-ai/rtk/pull/4490
 
-**着手条件**: どれかが直ったとき。直ったら、settings.json.templateを `rtk hook claude` に戻し、
-ラッパーとテスト（`tests/test_rtk_rewrite_hook.py`）を消す。配線のテストにあるtimeoutの例外も戻す。
+2026-12-05 の棚卸しで確かめた状態は次のとおり。
+
+- claude-code#99895 は 2026-11-29 に COMPLETED で閉じた（2.1.321 で直したというコメントがある）。手元の Claude Code は 2.1.337
+- rtk#3879 は 2026-10-17 にマージされた。手元の rtk（1.0.1）に入っているかは未確認
+- rtk#4490 はマージされずに 2026-10-17 に閉じた
+
+**着手条件**: 満たした。settings.json.templateを `rtk hook claude` に戻して、linked worktree で `rtk git ...` が拒否されないことを確かめる。
+通れば、ラッパーとテスト（`tests/test_rtk_rewrite_hook.py`）を消す。配線のテストにあるtimeoutの例外も戻す。
 
 ### P3: `bin/detect-parallel-sessions` をworktreeから実行すると、本体のセッションが出ない
 
@@ -1375,10 +1316,14 @@ macOS の `pgrep` は呼び出し元の祖先プロセスを返さない（実�
 **決めること**: そもそも作るか。作るなら、形・発火・任せる範囲・名前。
 
 **着手条件**: 2026-11-22ごろの見直しで、事例を見て「作る・作らない・もう少し待つ」を決める。
+2026-12-05 の棚卸しの時点で、見直しの日は過ぎたが、まだ見直していない。事例は2件になった。
+見直しの日を付け直すか、今決めるかを決める。
 
 **事例欄**（作業中に「並列にできた（または並列にした）」と気づいたら、ここに1行追記する。`rules/fix-completion-criteria.md` の指示）
 
 - 2026-10-22、ある脆弱性への対応: 修正のPRと報告資料（社内wiki）を並列で進めた。下の材料を参照
+- 2026-12-05、backlog の棚卸し: 131項目を章ごとに6つへ分け、読み取り専用のサブエージェントで並列に照合した。メインは根拠を抜き取りで確かめて集約した。
+  6つのうち3つは auto mode の分類器に起動を止められ、利用者が権限モードを変えてから起動し直した。2つは報告を返さずに終わり、催促して受け取った
 
 #### 材料: 2026-10-22の事例
 
@@ -1442,6 +1387,10 @@ macOS の `pgrep` は呼び出し元の祖先プロセスを返さない（実�
   誤検知でセッション終了を妨げない設計にできるかが論点
 
 **着手条件**: 次に SDD で実装を回すとき。それまでは台帳を目視する運用で足りる。
+2026-12-05 の棚卸しで、満たしたと判断した。会話記録で SDD を呼んだものは73ファイルあり、最新は 2026-12-05。
+本体の `.superpowers/sdd/` には、作業ディレクトリが4つ消されずに残っている（2026-08-20・09-20・09-22・codex-adaptive）。
+09-20 の `progress.md` の Task 3 は `complete (commit f5e0855)…` で、`review clean` の形になっていない。同じ事例が増えた。
+残っている4つの作業ディレクトリを片付けるかどうかも決める。検査の機構を作るなら、この4つは機構を試す材料に使えるので、片付けるのは方針を決めた後にする。
 
 ---
 
@@ -1465,14 +1414,8 @@ macOS の `pgrep` は呼び出し元の祖先プロセスを返さない（実�
 
 **決めること**: 検証するか、フォールバック側の設計に倒すか。
 **着手条件**: プロファイル切り替えを実際に使うとき。
-
-### Codex 配線スクリプトの `set -euo pipefail` 下での挙動
-
-`docs/superpowers/specs/2026-08-05-codex-superpowers-design.md:131` — 未確認のまま。
-**全体停止のリスク**があると spec 自身が書いている。
-
-**着手条件**: 同じ実行経路なので、「superpowers の自動注入をプラグイン同梱フックで賄えるか」に着手するときに一緒に確認する。
-分けると2度手間になる。superpowersがCodexで発火することは、2026-08-18に1ターンだけ確かめた。
+2026-12-05 の棚卸しで、満たしたと判断した。`bin/ccp` は使われている（f0647fe、ADR 0056:24 で会社用の modelPicker が消えることを確かめた）。
+ただし確かめたのは modelPicker で、env の優先順位を検証した記録は無い。`ccp` で切り替えたセッションで、spec の未検証事項5に書かれた env の値が実際に効いているかを見る。
 
 ---
 
@@ -1516,34 +1459,15 @@ macOS の `pgrep` は呼び出し元の祖先プロセスを返さない（実�
 
 ### P2: 1回のBashにつき、PreToolUseのフックが2回呼ばれているらしい
 
-2026-10-04に、`claude bg-spare` で動くバックグラウンドのセッションで起きた。PR作成時の日本語レビューのフックが、
-2回目の `gh pr create` 相当の呼び出しでも止め続けた。状態ファイル（`~/.claude/state/jp-doc-review/<session>.pr-dispatched.json`）には、
-2回目の呼び出しのときの会話記録の位置が残っていた。1回目の呼び出しの記録は残っていなかった。
+2026-10-04に、`claude bg-spare` のバックグラウンドのセッションで、PR作成時の日本語レビューのフックが2回目の呼び出しでも止め続けた。
+状態ファイルから、1回のBashでフックが2回呼ばれたと推定した。
 
-1回のBashでフックが2回呼ばれたと考えると説明がつく。どちらのBashでも、一方の呼び出しが止めて記録し、
-もう一方がその記録を見て通して記録を消した。止める判定が優先されるので、結果はどちらも止まる。
-2回目のBashでも同じことが起き、最後に止めた側の記録だけが残った、という見立てである。
+2026-10-11に記録用のフックを置いて数えた。バックグラウンドと対話のセッション（どちらも自動モード）で計125件、同じ `tool_use_id` で2回呼ばれた例は無かった。
+10/04 と違う条件（Claude Code のバージョン、`claude bg-spare` かどうか、権限の確認が出たか）は確かめていない。
+PR作成時のレビューは、2回呼ばれても判定が変わらない形に直してある（ADR 0025）。
 
-確かめたことは次のとおり。
-- フックを単体で同じ入力から2回動かすと、2回目は設計どおり通る
-- `jp-doc-review.py pre-tool-use-bash` の登録は `~/.claude/settings.json` に1件だけで、プロジェクトの設定には無い
-
-確かめていないことは次のとおり。
-- 本当に2回呼ばれているか。推定の根拠は状態ファイルだけで、呼び出しの回数を直接数えていない
-- 対話のセッションでも起きるのか、バックグラウンドのセッションだけなのか
-- 自動モード（auto mode）でツールの実行を許すか判定するときに、フックが余分に1回実行されているのか
-
-PR作成時のレビューは止めた記録を消さない形に直したので、2回呼ばれても判定は変わらない（ADR 0025）。
-ほかのフックのうち「1回目は止め、2回目は通す」形のものは、同じ影響を受けうる。Confluenceへの投稿前のレビュー、
-`skill-read-check.py`、`guard-dangerous-bash.py` の状態を持つ判定が候補になる。
-
-**決めること**: 再び同じ症状が出たときに、記録用のフック（`log-hook.py` と同じもの）を入れ直して、そのときの条件で数えるか。
-2回呼ばれていると分かったら、状態を持つフックをすべて、2回呼ばれても同じ結果になる形にそろえるかを決める。
-
-2026-10-11に記録用のフックをPreToolUse(Bash)の先頭と末尾に置いて数えた。バックグラウンドのセッション（自動モード）と対話のセッション（自動モード）の
-2つで計125件、同じ `tool_use_id` で2回呼ばれた例は無かった。jp-doc-reviewに止められた `gh pr create` と、通った `gh pr create` も、それぞれ1回だった。
-10/04の事象は再現していない。10/04と違う条件（Claude Codeのバージョン、`claude bg-spare` かどうか、権限の確認が出たかどうか）は確かめていない。
-2回呼ばれていると分かったら、状態を持つフックをすべて、2回呼ばれても同じ結果になる形にそろえるかを決める。
+**着手条件**: 同じ症状が再び出たとき。そのときは記録用のフック（`log-hook.py` と同じもの）を入れ直して数える。
+2回呼ばれていると分かったら、状態を持つフック（Confluence への投稿前のレビュー、`skill-read-check.py`、`guard-dangerous-bash.py`）を、2回呼ばれても同じ結果になる形にそろえるかを決める。
 
 ### P3: 2026-10-10に、PreToolUseのフックが10秒前後かかった
 
@@ -1591,6 +1515,11 @@ skill の `effort` 上書きが呼び出しの後まで続くかは未確認。
 medium と high を比べて測るか。差が出た作業だけ、`effort:` を付けるか、利用者が `/effort` で上げる判断表にするか。
 **着手条件**: secret対策を入れた後も、medium で起き、high なら防げたと考えられるミスが残るとき。
 
+**frontmatter の `effort` の候補**（旧項目「frontmatterの `effort` で、難しい仕事を担うagent・skillだけeffortを上げる」を、2026-12-05 の棚卸しでここへ統合した）:
+2026-10-27に、既定のeffortを公式どおりmediumへ戻した（ADR 0040）。skillとサブエージェントは、frontmatterに `effort` を書けば、それが動く間だけ段階を上げられる。
+`agents/planner.md` には `effort: high` がすでにある。残りの候補は security-reviewer と principle-reviewer。
+上の測定で差が出た作業に当たるものから付ける。
+
 ### `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` を外せるか → 残すと決めた（2026-10-07）
 
 `.env` 経由で `settings.json` に `"1"` が焼き込まれており、beta 配信される機能を
@@ -1617,50 +1546,19 @@ LiteLLMのバージョンは分からない（gatewayの `/health/readiness` と
 
 ### rules を `paths:` で遅延読み込みにするか → 決めること
 
-`rules/` 配下は frontmatter が無いため全ファイルが毎セッション展開される。
-TypeScript/React 前提の `ecc-coding-style.md` と `ecc-testing.md` が、
-Python や Markdown だけを触る作業中も常に効いている。
-
 `paths:` を付ければマッチするファイルを読んだときだけ読み込まれるが、
 **`/compact` 後に再注入されない**（次にマッチするファイルを読むまで復帰しない）。
 常時効いている必要がある規約（学習モード等）には付けられない。
 
-**決めること**: どの rules を条件付きにするか。候補は `ecc-coding-style.md`
-`ecc-testing.md` `ecc-development-workflow.md` の3つで、いずれも「コードを書くとき」
-にしか要らない。
+候補は `rules/ecc-development-workflow.md` の1つだけになった（`ecc-testing.md` は 2026-10-07 に、`ecc-coding-style.md` は 2026-12-04 に削除。ADR 0061）。
+今は frontmatter が `alwaysApply: true` で、`paths:` は無い。
 
-**2026-08-16 の `/doctor` 実測で数値を更新**: `rules/` 全体は 21KB ではなく
-**40,554 文字（約 10,100 トークン）**まで増えている。常駐コンテキスト全体
-（約 14,500 トークン）の **70%** を `rules/` が占める。
-
-ただし候補3ファイルの合計は 6,035 文字（約 1,500 トークン）で、`rules/` 全体の
-**15% にとどまる**。**3つ全てを条件付きにしても、削減できるのは常駐全体の約10%**。
-
-| ファイル | 文字数 | 概算トークン | `rules/` 内の割合 |
-|---|---|---|---|
-| `learning-mode.md` | 20,765 | ~5,190 | **51%** |
-| `proving-absence.md` | 4,986 | ~1,246 | 12% |
-| `parallel-worktree.md` | 4,945 | ~1,236 | 12% |
-| 他6ファイル（候補3つを含む） | 9,858 | ~2,464 | 25% |
-
-つまり**この項目を実行しても、常駐コンテキストの支配的な要因は残る**。
-本命は次項の `learning-mode.md` 側にある。
-
-**2026-10-01 に再計測**: ADR 0021 で `learning-mode.md` を常時ruleと詳細skillに分けた結果、
-`rules/` 全体は **18,094 文字**、`learning-mode.md` は **4,340 文字**になった。候補3ファイルの合計は
-5,999 文字で、`rules/` 全体の **33%** を占める。支配的な要因は解消したため、残る判断は
-「コードを書かない作業で ECC の規約を読ませ続けるか」だけになった。
-
-**トークン量ではなく指示の希薄化を減らすことが目的**であり、効果は定量的に測れない。
-「測れない改善」であることを承知した上で着手すること。
+**決めること**: `ecc-development-workflow.md` を条件付きにするか。
+目的はトークン量ではなく、コードを書かない作業で指示が薄まるのを減らすこと。効果は定量的に測れない。
+（2026-08〜10 のトークン計測の経緯は git の履歴にある）
 
 **着手条件**: 指示が守られない事例が実際に出たとき、または CLAUDE.md と rules の
 合計がさらに増えたとき。
-
-2026-10-07の棚卸しで `ecc-testing.md` を削除し、`ecc-development-workflow.md` を縮めた。
-候補は `ecc-coding-style.md` と `ecc-development-workflow.md` の2つになった。`paths:` を付けるかは、上の着手条件のとおり。
-
-2026-12-04、`ecc-coding-style.md` を削除した（ADR 0061）。候補は `ecc-development-workflow.md` だけになった。
 
 ### コンテナ環境で PreToolUse フックが fail-open している → `cw-workspace-local` へ移管する（先方への追記待ち）
 
@@ -1676,6 +1574,7 @@ Python や Markdown だけを触る作業中も常に効いている。
 残りの確認は、コンテナの設定を管理する `cw-workspace-local/tasks/backlog.md` で追跡する（二重管理を避ける）。
 2026-10-01 時点で先方の作業ツリーに未コミットの変更があったため、追記は保留している。
 追記したらこの項目を参照だけに縮める。
+2026-12-05 の棚卸しの時点で、先方の作業ツリーは main でクリーンなので、保留した理由はもう無い。先方の backlog にはまだ追記されていない。
 
 ### P2: sandboxを有効にするか検証する
 
@@ -1692,15 +1591,6 @@ ADR 0041で、`settings.json.template` から消したキーは3-wayで消すよ
 
 **決めること**: 同じ3-wayの仕組みを `env` にも使うか。`.env` の値との関係（空文字で上書きする今の動き）をどう扱うか。
 
-### P3: frontmatterの `effort` で、難しい仕事を担うagent・skillだけeffortを上げる
-
-2026-10-27に、既定のeffortを公式どおりmediumへ戻した（ADR 0040）。モデルが自分でセッションのeffortを変える手段は、
-公式の model-config ページに書かれていない（先頭10万字を確認。残りは未読）。ただし、skillとサブエージェントは
-frontmatterに `effort` を書けば、それが動く間だけ段階を上げられる。
-
-**決めること**: どのagent・skillに付けるか（候補: security-reviewer、principle-reviewer、planner）。
-何段階にするか。mediumで見落としが増えたと判断する材料を何にするか。
-
 ### P3: 完了報告の3点が効いているかを数え直す（2026-11-26以降）
 
 ADR 0042 で、ReviewAndDesignスタイルを廃止し、完了報告に3つのラベル（`AIが決めたこと:` `理由:` `残るリスク・未確認:`）を入れることにした。
@@ -1708,20 +1598,20 @@ ADR 0042 で、ReviewAndDesignスタイルを廃止し、完了報告に3つの�
 (2) は目視で分類する。数え方は ADR 0042 の「効果の測り方」を参照。
 
 **決めること**: (2) の割合が低かったとき、3点を続けるか、別の形に変えるか。
+**着手条件**: 2026-11-26 以降。2026-12-05 の時点で日付は過ぎていて、いつでも数えられる。
 
-### P3: superpowersプラグインを v7.0.1 へ上げる（marketplace待ち）
+### P3: superpowers v7.0.2 の変更がこのリポジトリの前提と食い違わないかを確かめる
 
-2026-10-22の時点で、インストール済みは v7.0.0（`bb92a77`）、上流の最新は v7.0.1（`2ce8aa1`）。
-公式marketplace（`anthropics/claude-plugins-official` の `marketplace.json`）が `bb92a77` を固定しているので、`/plugin update` では上がらない。
+superpowers は 2026-11-13 に v7.0.2 へ上がった（`~/.claude/plugins/installed_plugins.json`）。上げる作業は済んだ。
+v7.0.0 からの変更が、このリポジトリの学習モードや workflow の前提（`rules/`、`output-styles/`）と食い違わないかは、まだ確かめていない。
 
-**着手条件**: marketplaceの固定が v7.0.1 以降に進んだとき。そのときは `/plugin update` で上げ、v7.0.0からの変更が
-このリポジトリの学習モードやworkflowの前提（`rules/`、`output-styles/`）と食い違わないかを確かめる。
+**決めること**: 確かめるか、捨てるか（食い違いが出たら、そのときに直す運用でもよい）。
 
 ### P3: 更新の洗い出し（2026-10-22）で確かめられなかったもの
 
 submoduleとプラグインの更新を洗い出したとき、次は版を比べられなかった。「更新なし」ではなく「未確認」である。
 
-- `skills/backend-patterns`・`skills/coding-standards`（everything-claude-code 由来）: 上流から写したときのcommitを記録していない（`skills/grill-me` は2026-11-05に削除し、公式submoduleの `grilling` へ置き換えた）
+- `skills/backend-patterns`・`skills/coding-standards`（everything-claude-code 由来）: 上流から写したときのcommitを記録していない。扱いは下の「ECC由来の資産を棚卸しする」で決める
 - Codexの `superpowers@openai-api-curated`（`codex/plugin-policy.json`）: 版を見ていない
 - `claude-md-management`・`learning-output-style`・`gopls-lsp`・`swift-lsp`: 1.0.0でSHAが無く、marketplaceの版と突き合わせられない
 
@@ -1761,6 +1651,11 @@ ECC由来のほかの資産も、同じように古いか誤っている可能�
 (3) submodule化するなら、対象をスキル2つに絞るか、frontmatterだけ変えたエージェント6つまで含めるか。
 
 ECCから新しい資産は導入しない（ADR 0049）。ここで決めるのは、導入済みの資産の扱いだけである。
+
+**agents の利用**（旧項目「Everything Claude Code由来資産の残り（agents 6件）」を、2026-12-05 の棚卸しでここへ統合した）:
+2026-10-07 の棚卸しで、直近60日の利用が0件だった agents は6件ある（build-error-resolver、code-architect、code-simplifier、planner、
+refactor-cleaner、silent-failure-hunter）。`codex/agents/*.toml` がこの定義から生成されるため、消すと Codex 側も変わる。
+Codex での利用も合わせて数えてから決める。
 
 ### P3: フックで言語の規約 rule を書く前に差し込むか決める
 
@@ -1807,20 +1702,17 @@ Codex の公式ドキュメント（https://developers.openai.com/codex/hooks �
 **決めること**: Codex のフック（`codex/hooks.json`）で同じ挙動を作るか、助言スキルだけを共有するか。
 `principle-reviewer` の指示文が名指しする原則集のパスは `~/.claude/skills/work-principles/` だけで、Codex では読む先が違う。対応するときに、ホスト別のパスを併記する。
 
-### `test_principle_review_hook` の `test_only_excluded_paths_pass_with_message` が並列の全件実行でまれに落ちる
+### 並列の全件実行でまれに落ちるテスト（原則レビュー・マージ済みPR）
 
-素通しを期待した場面で `deny` が返った（2026-10-11、並列11回中1回）。負荷をかけて同じ手順を150回繰り返しても再現しなかった。
-2026-10-14に、失敗したときにフックの出力全体がメッセージに残るようにした。もう1回の失敗で落ちた
-`test_hanging_git_is_killed_with_its_group` は、しきい値をホストのtimeout（`settings.json.template` の30秒）から導く形に直した。
+2026-12-05 の棚卸しで、2項目を1つにまとめた。「テスト実行環境と再実行の削減」の「全件テストがたまに1件だけ落ちる原因を調べる」とも関係する。
 
-**着手条件**: 再び落ちて、`deny` の理由が記録できたとき。
+- `test_principle_review_hook` の `test_only_excluded_paths_pass_with_message`: 素通しを期待した場面で `deny` が返った（2026-10-11、並列11回中1回）。
+  負荷をかけて同じ手順を150回繰り返しても再現しなかった。2026-10-14に、失敗したときにフックの出力全体がメッセージに残るようにした。
+  もう1回の失敗で落ちた `test_hanging_git_is_killed_with_its_group` は、しきい値をホストのtimeout（`settings.json.template` の30秒）から導く形に直した。
+- `test_block_commit_on_merged_pr` の `MergedPrHookTests::test_commit_on_branch_with_only_merged_pr_is_blocked`: 2026-10-14、`tests/run.sh --all` で1回落ちた。
+  単独で3回、全件をもう1回流すと通った。失敗の出力は残していない。変更していたのは `setup.sh`・README・backlogだけで、このフックには触れていない。
 
-### `test_block_commit_on_merged_pr` が並列の全件実行で1回落ちた
-
-2026-10-14、`tests/run.sh --all` で `MergedPrHookTests::test_commit_on_branch_with_only_merged_pr_is_blocked` が1回落ちた。
-単独で3回、全件をもう1回流すと通った。失敗の出力は残していない。変更していたのは `setup.sh`・README・backlogだけで、このフックには触れていない。
-
-**着手条件**: もう一度落ちたとき。そのときは失敗の出力を残す。
+**着手条件**: どちらかが再び落ちたとき。そのときは失敗の出力（原則レビューなら `deny` の理由）を残す。
 
 ### `permissions.deny` に kubeconfig を足すか
 
@@ -1844,6 +1736,7 @@ PR #140 の最終レビュー（Opus）で Minor とされ、直さなかった�
 **決めること**: 3件をまとめて直すか、捨てるか。どれも今の動作には影響しない。
 
 **着手条件**: rule か ADR 0051 を次に触るとき。
+この条件は、f6a93e7（2026-12-03）で `rules/parallel-worktree.md` を変えたときに満たしていたが、そのときは直さなかった（2026-12-05 の棚卸しで確認）。
 
 ---
 
@@ -1920,3 +1813,11 @@ PR #140 の最終レビュー（Opus）で Minor とされ、直さなかった�
 Codex のフックの stdin で渡る session ID を使う経路などが考えられる。
 
 **決めること**: Codex で `session_id` を取る手段を作るか、`null` のまま受け入れるか。着手条件: Codex で observation を記録し始めたとき。
+
+### `learning/README.md` の使用例が CLI に実行権限が無いと動かない
+
+2026-12-05、PR #176 の CodeRabbit のレビューで出た。`bin/learning-store.py` の git 上の権限は `100644` で、`setup.sh` も実行権限を付けない。
+README の使用例（`init`・`status`・`list`・`axes`・`forms`・`record`・`observations`・`bind`）は、どれも `"$LEARNING_STORE" ...` と直接呼んでいるので、
+そのまま打つと `Permission denied` になる。rule や skill は `python3 ~/.claude/bin/learning-store.py` と書いているので、AI の保存は影響を受けない。
+
+**決めること**: 使用例を `python3 "$LEARNING_STORE" ...` に書き直すか、CLI に実行権限（`chmod +x`）を付けるか。
