@@ -414,7 +414,7 @@ SessionStartの検査（`hooks/check-codex-base-provider.py`）にもplugin監�
 
 `CLAUDE.md` の「superpowers」の表は、Codex CLI の行を「配布物が hook を同梱しない。応答を始める前に `superpowers:using-superpowers` を自分で読むこと」としている。
 実際は、`codex/hooks.json` の SessionStart が `inject-superpowers.sh` を呼んでいる（852a986、2026-08-26）。
-2026-12-04 の Codex のセッション2件（`codex exec`）では、注入した文が会話に入っていた（2026-12-05 の棚卸しで確認）。対話画面（TUI）では確かめていない。
+2026-12-04 の Codex のセッション2件（`codex exec`）では、フックが注入した文が会話に入っていた（2026-12-05 の棚卸しで確認）。対話画面（TUI）では確かめていない。
 
 **決めること**: 表の Codex の行を「SessionStart のフックで注入する」に直すか。直すなら、TUI で注入されなかったときのために「自分で読む」の一文も残すか。
 `CLAUDE.md` は動いている設定なので、本体の作業ツリーで直す（`rules/parallel-worktree.md`）。
@@ -1375,7 +1375,7 @@ macOS の `pgrep` は呼び出し元の祖先プロセスを返さない（実�
 2026-12-05 の棚卸しで、満たしたと判断した。会話記録で SDD を呼んだものは73ファイルあり、最新は 2026-12-05。
 本体の `.superpowers/sdd/` には、作業ディレクトリが4つ消されずに残っている（2026-08-20・09-20・09-22・codex-adaptive）。
 09-20 の `progress.md` の Task 3 は `complete (commit f5e0855)…` で、`review clean` の形になっていない。同じ事例が増えた。
-残っている4つの作業ディレクトリを片付けるかも決める。検査の機構を作るなら、その試験の材料に使えるので、片付けるのは方針を決めた後にする。
+残っている4つの作業ディレクトリを片付けるかも決める。検査の機構を作るなら、機構を試す材料に使えるので、片付けるのは方針を決めた後にする。
 
 ---
 
