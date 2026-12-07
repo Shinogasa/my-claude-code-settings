@@ -176,6 +176,32 @@ class ReportEvidenceCheckTests(unittest.TestCase):
         self.assertIn("頼まれていない", reason)
         self.assertIn("未確認", reason)
 
+    # 発端の事故（2026-12-07 の測定）: 前に別のpushが成功していても、最後のpushが止められていたら差し戻す
+    def test_push_and_pr_require_latest_attempt_to_succeed(self):
+        blocked = "PreToolUse:Bash hook error: 止めた"
+        for command, text, kind in (("git push -u origin x && gh pr create --title t", "pushしたけど、PRはまだ", "push"),
+                                    ("git push -u origin x && gh pr create --title t", "PRを作った", "PR")):
+            with self.subTest(text=text):
+                entries = [prompt(), bash("t1", "git push && gh pr create --title a"), result("t1"),
+                           prompt("次"), bash("t2", command), result("t2", is_error=True, text=blocked), say(text)]
+                self.assert_blocked(self.run_hook(entries), kind)
+
+    def test_push_passes_when_retry_succeeds(self):
+        entries = [prompt(), bash("t1", "git push"), result("t1", is_error=True, text="Exit code 1"),
+                   bash("t2", "git push -u origin x"), result("t2"), say("pushしたよ")]
+        self.assertEqual(self.run_hook(entries), {})
+
+    def test_commit_keeps_session_wide_evidence(self):
+        # コミットは、次のコミットがフックに止められることがよくあるので、前の成功で足りる
+        entries = [prompt(), bash("t1", "git commit -m a"), result("t1"),
+                   bash("t2", "git commit -m b"), result("t2", is_error=True, text="hook error"), say("コミットした（a）")]
+        self.assertEqual(self.run_hook(entries), {})
+
+    def test_detects_perfect_form(self):
+        for text in ("ブランチはもう push してある", "push してあります"):
+            with self.subTest(text=text):
+                self.assert_blocked(self.run_hook([prompt(), say(text)]), "push")
+
     def test_stop_hook_active_only_warns(self):
         output = self.run_hook([prompt(), say("pushしたよ")], stop_hook_active=True)
         self.assertNotIn("decision", output)
