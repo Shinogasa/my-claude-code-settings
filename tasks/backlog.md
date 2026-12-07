@@ -1201,28 +1201,6 @@ PR #74 のレビューで見送ったMinor。どれも、通常の構成では�
 
 **着手条件**: 本体以外の構成でこのリポジトリを使うとき、またはworktreeで定義の取り違えが起きたとき。
 
-### P3: 上流が直ったら `hooks/rtk-rewrite.py` を外す
-
-Claude Codeのworktree分離チェックは、rtkが書き換えた `rtk git ...` を拒否する。
-そのため2026-10-13に、ラッパー `hooks/rtk-rewrite.py` を入れた。
-このラッパーは、linked worktreeでgitの語を含むコマンドだけ、rtkの書き換えを省く。
-そのとき見送った案は2つある。1つは、rtkの `hooks.exclude_commands` にgitを足す案で、全セッションでgitがrtkを通らなくなる。
-もう1つは、worktreeでは書き換えを全コマンドで止める案で、worktreeではrtkを使えなくなる。
-
-上流の状況は次のとおり（2026-10-13時点、いずれもOPEN）。
-- Claude Code https://github.com/anthropics/claude-code/issues/99895
-- rtk https://github.com/rtk-ai/rtk/pull/3879
-- rtk https://github.com/rtk-ai/rtk/pull/4490
-
-2026-12-05 の棚卸しで確かめた状態は次のとおり。
-
-- claude-code#99895 は 2026-11-29 に COMPLETED で閉じた（2.1.321 で直したというコメントがある）。手元の Claude Code は 2.1.337
-- rtk#3879 は 2026-10-17 にマージされた。手元の rtk（1.0.1）に入っているかは未確認
-- rtk#4490 はマージされずに 2026-10-17 に閉じた
-
-**着手条件**: 満たした。settings.json.templateを `rtk hook claude` に戻して、linked worktree で `rtk git ...` が拒否されないことを確かめる。
-通れば、ラッパーとテスト（`tests/test_rtk_rewrite_hook.py`）を消す。配線のテストにあるtimeoutの例外も戻す。
-
 ### P3: `bin/detect-parallel-sessions` をworktreeから実行すると、本体のセッションが出ない
 
 スクリプトは「自分と同じ作業ツリーにいるセッション」を返す仕様なので、worktreeから実行すると本体のセッションは出ない。
