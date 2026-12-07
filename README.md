@@ -543,7 +543,6 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 ├── hooks/                       # hookスクリプト（配線は settings.json.template と codex/hooks.json）
 │   ├── guard-dangerous-bash.sh  #   危険コマンド判定のエントリポイント（実処理は .py）
 │   ├── guard-agent-profile.py   #   個人用のセッションで、会社用の claude / codex の起動を止める
-│   ├── rtk-rewrite.py           #   rtk の書き換え。linked worktreeのgitは書き換えさせない
 │   ├── warn-branch-behind-main.sh # terraform 実行時にブランチの遅れを警告する
 │   ├── block-commit-on-merged-pr.py # マージ済みPRのブランチへのコミットを止める
 │   ├── require-full-tests-before-pr.py # 全件テストを通していないHEADでPRを作らせない
