@@ -753,6 +753,87 @@ class ReviewerAllowTests(HookCase):
         self.assertFalse(path.exists())
 
 
+class ReviewerDiffTests(HookCase):
+    """PRより前に起動したレビュワーにも、差分を読ませる。レビュワーの Bash は git diff を実行できない（2026-12-07）。"""
+
+    def setUp(self):
+        super().setUp()
+        self.env_overrides.update(GIT_ISOLATION)
+        self.git_repo = self.base / "git-repo"
+        self.git_repo.mkdir()
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.email", "t@example.invalid")
+        self.git("config", "user.name", "t")
+        self.doc = self.write_file("docs/a.md", "元の行\n", root=self.git_repo)
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "x")
+        self.git("switch", "-q", "-c", "feature")
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", str(self.git_repo), *args], check=True, capture_output=True,
+                       env={**os.environ, **GIT_ISOLATION})
+
+    def agent(self, prompt, **extra):
+        payload = {"session_id": "s1", "cwd": str(self.git_repo), "tool_name": "Agent",
+                   "tool_input": {"subagent_type": "jp-doc-reviewer", "description": "d", "prompt": prompt,
+                                  "model": "opus"}, **extra}
+        return self.run_hook("pre-tool-use-agent", payload)
+
+    def updated_prompt(self, result):
+        self.assertEqual(decision_of(result), "allow", result)
+        updated = result[1]["hookSpecificOutput"]["updatedInput"]
+        # 依頼文の他の項目は変えない
+        self.assertEqual({key: value for key, value in updated.items() if key != "prompt"},
+                         {"subagent_type": "jp-doc-reviewer", "description": "d", "model": "opus"})
+        return updated["prompt"]
+
+    def diff_paths(self, prompt):
+        diffs = os.path.realpath(self.state / "diffs")
+        return [Path(word) for word in re.findall(r"/\S+?\.diff", prompt) if os.path.realpath(word).startswith(diffs)]
+
+    def test_committed_and_uncommitted_changes_are_appended_as_diff(self):
+        self.doc.write_text("元の行\nコミットした行\n", encoding="utf-8")
+        self.git("commit", "-q", "-am", "y")
+        self.doc.write_text("元の行\nコミットした行\nまだコミットしていない行\n", encoding="utf-8")
+        original = f"{self.doc} を直して"
+        prompt = self.updated_prompt(self.agent(original))
+        self.assertTrue(prompt.startswith(original))
+        [diff] = self.diff_paths(prompt)
+        text = diff.read_text(encoding="utf-8")
+        self.assertIn("+コミットした行", text)
+        self.assertIn("+まだコミットしていない行", text)
+        self.assertNotIn("+元の行", text)
+        self.assertEqual(stat.S_IMODE(diff.stat().st_mode), 0o600)
+        # 直せるファイルの記録は、これまでどおり行う
+        allow = json.loads((self.state / "s1.reviewer-allow.json").read_text(encoding="utf-8"))["paths"]
+        self.assertEqual(allow, [os.path.realpath(self.doc)])
+
+    def test_unchanged_file_adds_nothing(self):
+        self.assertEqual(self.agent(f"{self.doc} を直して"), (0, {}, ""))
+
+    def test_untracked_file_is_named_as_new(self):
+        new = self.write_file("docs/new.md", "新しい文書\n", root=self.git_repo)
+        prompt = self.updated_prompt(self.agent(f"{new} を直して"))
+        self.assertIn("gitに追加されていない", prompt)
+        self.assertIn(str(os.path.realpath(new)), prompt)
+        self.assertEqual(self.diff_paths(prompt), [])
+
+    def test_prompt_with_pr_diff_is_left_as_is(self):
+        # gh pr create を止めたときに書き出した差分を依頼文に書いていれば、もう一度は書き出さない
+        self.doc.write_text("元の行\n足した行\n", encoding="utf-8")
+        pr_diff = self.state / "diffs" / "s1-0123456789ab.diff"
+        self.assertEqual(self.agent(f"{self.doc} を直して。差分は {pr_diff}"), (0, {}, ""))
+        self.assertFalse((self.state / "diffs").exists())
+
+    def test_missing_base_branch_is_reported_in_prompt(self):
+        # 差分を作れなかったことを、何も足さないこと（変更なし）と区別できるようにする
+        self.git("branch", "-q", "-m", "main", "trunk")
+        self.doc.write_text("元の行\n足した行\n", encoding="utf-8")
+        prompt = self.updated_prompt(self.agent(f"{self.doc} を直して"))
+        self.assertIn("差分を書き出せなかった", prompt)
+        self.assertEqual(self.diff_paths(prompt), [])
+
+
 class ReviewerEditTests(HookCase):
     """jp-doc-reviewer の Edit は、依頼文に書かれたファイルだけ。制限の仕組みそのものは書き換えさせない。"""
 
