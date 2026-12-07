@@ -227,6 +227,18 @@ PR #157 で `ok:false` の応答でも記録を残すようにしたので、記
 
 **決めること**: キーに cloudId（と、題名で作るときの親・スペース）を入れるか。入れるなら、今ある状態ファイルのキーとの互換をどう扱うか。
 
+### P3: 2026-12-07のセキュリティレビュー（ADR 0067）で見送った4件
+
+レビュワー起動時に差分を書き出す変更（ADR 0067）への security-reviewer の指摘。どれも普段の作業で起きる形で取り返しがつかない、には当たらないので見送った。
+
+- Medium: 作業ツリーと比べる `git diff <merge-base> -- <files>` は、リポジトリの設定の clean フィルタ（`filter.<name>.clean`・`.process`）を走らせうる。
+  承認の前に、Agent の起動のたびに走る。悪意のある `.git/config` と `.gitattributes` が要る（普通の clone では運ばれない）
+- Low: 依頼文に足す文字列（git の stderr、realpath 後のファイル名）を、`pr_candidates` の `CONTROL_CHAR` 除外のように無害化していない。改行で偽の指示行を作れる。レビュワーの道具の制限は超えない
+- Low: `ls-files` と `diff` に `--literal-pathspecs` が無い。`:(top)` や `*` を含むファイル名で、同じリポジトリの別ファイルの差分が入りうる
+- Low: 差分を足すときに `permissionDecision: allow` を返すので、Agent を ask にしていても確認が出ない（ADR 0067 の「結果」に書いた）
+
+**決めること**: clean フィルタを止める方法（未コミット分を difflib で作る、`GIT_ATTR_SOURCE` で属性を空にする、など）を選ぶか、受け入れるか。Low の3件は同じ変更でまとめて直すか。
+
 ### P3: 日本語レビューの報告に出す「元 → 後」の対の上限を決め直す
 
 yomiyasu v2対応（`docs/superpowers/specs/2026-10-22-yomiyasu-v2-design.md`）では、重要な直しだけを選び、件数の上限は設けなかった。
