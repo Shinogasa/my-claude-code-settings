@@ -1011,7 +1011,12 @@ def handle_pre_tool_use_agent(payload: dict) -> None:
     prompt = tool_input.get("prompt")
     paths = _requested_files(prompt if isinstance(prompt, str) else "", payload.get("cwd"))
     if not paths:
-        emit({"systemMessage": f"{REVIEWER_AGENT}への依頼文にパスが無いので、レビュワーはファイルを直せない"})
+        # systemMessage だけではメインのAIが気づかず、1か所も直せないレビュワーを待ち続けた（2026-12-07）。起動ごと止める
+        _decide("deny", (
+            f"{REVIEWER_AGENT}への依頼文から、実在するファイルのパスを1件も取り出せなかった。このままでは、レビュワーは1か所も直せない。"
+            "直させるファイルを、/ から始まる絶対パスで依頼文に書いて、もう一度起動して。"
+            "ファイル名だけ（例: README.md）やディレクトリのパスは、直せるファイルとして扱わない。"
+        ))
         return
     with session_lock(key):
         known = _read_allowed(key) or []
