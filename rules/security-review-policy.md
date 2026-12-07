@@ -29,7 +29,7 @@
 | ホスト | モデルの決まり方 |
 |---|---|
 | Codex CLI | 生成された `codex/agents/security-reviewer.toml` のモデルと effort |
-| Claude Code | `agents/security-reviewer.md` の `model:`。作業中のリポジトリが同名の定義を持つと、そちらが優先される（実装と別系列のモデルにするため。ADR 0063） |
+| Claude Code | `agents/security-reviewer.md` の `model:`。作業中のリポジトリが同名の定義を持つと、そちらが優先される（実装と別系列のモデルにするため。ADR 0064） |
 
 `security-reviewer` が Critical findings または `Confidence: insufficient` を報告した場合は、
 結果を人間へ提示して確認を得る。Astraなど上位モデルを使う追加レビューは、人間の確認前に
