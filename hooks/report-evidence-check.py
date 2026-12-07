@@ -30,7 +30,11 @@ from hook_support import (  # noqa: E402
 # 否定（していない）と未来（する）は形が合わない
 NOT_AFTER_TA = r"(?![らいくがか])"
 POLITE = r"ました(?!か)"  # 「しましたか」は疑問
-DONE = rf"(?:し(?:た{NOT_AFTER_TA}|{POLITE})|済み(?!の)|済(?![みの])|完了)"
+DONE = rf"(?:し(?:た{NOT_AFTER_TA}|{POLITE}|てあ(?:る|りま(?:す|した)))|済み(?!の)|済(?![みの])|完了)"
+# 最後の試みの成功を求める種類。push と PR作成を1つのコマンドにして別のフックに止められたのに、
+# 前に成功した別の push を裏付けにして「pushした」と報告した事故があった（ADR 0065）。
+# コミットは、成功の直後の別のコミットがフックに止められることが多いので、前の成功で足りるとする
+LATEST_ATTEMPT_KINDS = {"push", "PR作成"}
 CLAIMS: Dict[str, re.Pattern] = {
     "push": re.compile(rf"(?:push|プッシュ)[ \t]*(?:を)?[ \t]*{DONE}", re.IGNORECASE),
     "PR作成": re.compile(
@@ -93,13 +97,13 @@ def _is_dry_run(subcommand: str, args: List[str]) -> bool:
     return subcommand == "push" and any(guard.short_cluster_has(arg, {"n"}) for arg in args)
 
 
-def evidence_kinds(command: str) -> Set[str]:
-    """コマンドが裏付けになる報告の種類を返す。"""
+def _kinds(command: str, proven_only: bool) -> Set[str]:
+    """コマンドが試みる操作の種類を返す。proven_only なら、成功が操作の成功を示す形だけに絞る。"""
     module = _jp_doc_review()
     kinds: Set[str] = set()
     for words, before, after in _simple_commands(command):
         # & で後ろに回るのは前のコマンドだけなので、前の区切りは || だけを見る
-        if before == "||" or after in UNPROVEN_SEPARATORS:
+        if proven_only and (before == "||" or after in UNPROVEN_SEPARATORS):
             continue
         if module._is_gh_pr_create(words):
             kinds.add("PR作成")
@@ -110,6 +114,11 @@ def evidence_kinds(command: str) -> Set[str]:
         if subcommand in ("push", "commit") and not _is_dry_run(subcommand, args):
             kinds.add("push" if subcommand == "push" else "コミット")
     return kinds
+
+
+def evidence_kinds(command: str) -> Set[str]:
+    """コマンドの成功が裏付けになる報告の種類を返す。"""
+    return _kinds(command, proven_only=True)
 
 
 def claimed_kinds(text: str) -> Set[str]:
@@ -129,17 +138,21 @@ def assistant_texts(entries: List[dict]) -> List[str]:
 
 
 def proven_kinds(entries: List[dict]) -> Set[str]:
+    """裏付けのある種類を返す。push・PR作成は最後の試みが、コミットはどれか1回が成功していればよい。"""
     results = tool_results(entries)
     kinds: Set[str] = set()
     for tool_id, name, tool_input in tool_use_ids(entries):
         command = tool_input.get("command")
         if name != "Bash" or not isinstance(command, str):
             continue
-        if tool_input.get("run_in_background"):
+        attempted = _kinds(command, proven_only=False)
+        if not attempted:
             continue
         is_error, text = results.get(tool_id, (True, ""))  # 結果が無い（中断など）ものも裏付けにしない
-        if not is_error and not BACKGROUND_RESULT.match(text):
-            kinds |= evidence_kinds(command)
+        succeeded = not (is_error or tool_input.get("run_in_background") or BACKGROUND_RESULT.match(text))
+        proven = evidence_kinds(command) if succeeded else set()
+        kinds -= (attempted & LATEST_ATTEMPT_KINDS) - proven
+        kinds |= proven
     return kinds
 
 
