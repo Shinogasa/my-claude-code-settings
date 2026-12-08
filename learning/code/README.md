@@ -29,7 +29,7 @@ Investigate、Review、Modify、Write、Readから選ぶ。Explainだけなら�
 | `observed_at` | timezone付きISO 8601。省略する（下記） |
 | `kind` | `code`。設計判断は `decision` |
 | `mode` | `investigate` / `review` / `modify` / `write` / `read` |
-| `capability_id` | 公開可能で安定した能力ID |
+| `capability_id` | `rules/learning-mode.md` の固定slug（コード学習はパターンカタログ項目の `能力ID`） |
 | `scope` | 行動と対象範囲を表す短い説明 |
 | `initial_result` | `pass` / `partial` / `fail` / `unverified` |
 | `retry_result` | 上記4値または `not_attempted` |
@@ -41,11 +41,10 @@ Investigate、Review、Modify、Write、Readから選ぶ。Explainだけなら�
 
 `id` と `event_id` は値を自分で作らない。省略すると `learning-store.py record` が `uuid4()` で生成し、
 結果のJSONに `id` と `event_id` を返す。イベントの最初の保存では両方を省略し、同じイベントの2件目以降
-（operation・能力record・訂正版）は `id` だけを省略して、最初の保存結果に返った `event_id` を写す。
+（訂正版など）は `id` だけを省略して、最初の保存結果に返った `event_id` を写す。
 `supersedes` には、訂正元の保存結果に返った `id` を写す。
 IDを渡した場合はそのまま使い、同じIDと同じ内容の再送は `created: false` で既存のrecordを返す。
 IDを省略したまま再送すると別のrecordとして保存されるので、保存結果が分からないときは再送せず、`list` で確かめる。
-operationは `list` に出ないので、store内の `operations/` を確かめる。
 
 `observed_at` も手書きしない。省略すると保存した時点のUTC時刻が入り、結果のJSONに返る。
 現在時刻より5分を超えて先の値は `FUTURE_OBSERVED_AT` で拒否される。IDを渡して再送するときは、
@@ -97,16 +96,12 @@ Investigate / Review / Modify / Write / Readのどれを行ったか。
 中断後に再開する場合も同じ `event_id` を使い、途中の支援と観測済み結果を残す。
 完了と中断を曖昧にせず、AIが引き取った範囲を本人の成功に数えない。
 
-## operation record
+## operation record（旧運用・読み取りのみ）
 
-`kind: operation` は発火、skip、中断、再開などの運用回数を数える別schemaである。
+`kind: operation` は、発火、skip、中断、再開、上限到達（`end_reason: cap_reached`）の運用回数を数えていた別schemaである。
 日時、ID、能力ID、終了理由、回答待ち回数だけを持ち、会話やコードを入れない。
-operationは習得証拠ではなく、同じ `event_id` の能力recordとも別に解釈する。
-OFF中はoperationも作らない。
-
-`end_reason: cap_reached` は、上限に達したため出題を見送った候補を表す。
-学習イベントではないので、イベント数や発火数に含めない。上限が候補を落としているのか、
-候補の検出自体が少ないのかを切り分けるために使う。
+新規には保存しない（`rules/learning-mode.md` の共通方針）。保存済みのoperationはstoreの `operations/` に残り、
+CLIは読み込むたびに形式を検査する。operationは習得証拠ではなく、能力recordとも別に扱う。
 
 ## 成長と保持
 

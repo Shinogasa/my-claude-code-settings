@@ -4,8 +4,6 @@
 文字列の契約なので、書いてあることしか確かめない。
 """
 
-import importlib.util
-import re
 import sys
 import unittest
 from pathlib import Path
@@ -15,7 +13,6 @@ ROOT = Path(__file__).resolve().parents[1]
 RULE = ROOT / "rules" / "off-learning-observations.md"
 REFERENCE = ROOT / "skills" / "learning-mode" / "references" / "observations.md"
 README = ROOT / "learning" / "README.md"
-HOOK = ROOT / "hooks" / "off-learning-observation-check.py"
 
 
 def read(path: Path) -> str:
@@ -31,9 +28,14 @@ class TestRule(unittest.TestCase):
         self.assertNotIn("paths:", "\n".join(self.text.splitlines()[:5]))
         self.assertLessEqual(len(self.text.splitlines()), 40)
 
-    def test_has_both_line_formats(self):
+    def test_writes_a_line_only_when_an_observation_occurs(self):
+        # 毎ターンの一行の強制は廃止した。該当したときだけ一行を添え、通常ターンは何も出さない
         self.assertIn("学習外の観測: <mode> — <抽象化した要約>", self.text)
-        self.assertIn("学習外の観測: なし", self.text)
+        self.assertIn("該当しない通常ターンでは、観測について何も出力しない", self.text)
+        self.assertIn("`overturn` / `articulate` / `critiqued` に該当するやり取りが起きたときだけ", self.text)
+        for removed in ("学習外の観測: なし", "毎回の応答の末尾", "反射的な"):
+            with self.subTest(removed=removed):
+                self.assertNotIn(removed, self.text)
 
     def test_has_criteria(self):
         for phrase in ("案が結果として変わった", "問われずに", "学習イベントの中", "harness が生成した"):
@@ -45,27 +47,11 @@ class TestRule(unittest.TestCase):
         self.assertIn("store を引き", self.text)
         self.assertIn("過去の回数を確かめてから指摘", self.text)
 
-    def test_example_lines_pass_the_hook_pattern(self):
-        """ruleに書いた例の一行が、フックの正規表現を通る（プレースホルダは実値に置き換えて照合する）。"""
-        spec = importlib.util.spec_from_file_location("off_observation_hook", HOOK)
-        hook = importlib.util.module_from_spec(spec)
-        sys.path.insert(0, str(HOOK.parent))
-        try:
-            spec.loader.exec_module(hook)
-        finally:
-            sys.path.remove(str(HOOK.parent))
-        lines = re.findall(r"`(学習外の観測: [^`]+)`", self.text)
-        self.assertGreaterEqual(len(lines), 2, lines)
-        for line in lines:
-            concrete = line.replace("<mode>", "overturn").replace("<抽象化した要約>", "案が変わった")
-            with self.subTest(line=line):
-                self.assertTrue(hook.OBSERVATION_LINE.search(concrete), concrete)
-
-    def test_covers_off_mode_and_hosts(self):
+    def test_covers_off_mode_without_a_line_check_hook(self):
+        # 一行の有無を確かめるStopフックは撤去した。ruleからも参照しない
         self.assertIn("OFF", self.text)
-        self.assertIn("hooks/off-learning-observation-check.py", self.text)
-        self.assertIn("Codex", self.text)
-        self.assertIn("確かめるフックが無い", self.text)
+        self.assertNotIn("off-learning-observation-check", self.text)
+        self.assertFalse((ROOT / "hooks" / "off-learning-observation-check.py").exists())
 
 
 class TestReference(unittest.TestCase):
@@ -103,10 +89,19 @@ class TestReference(unittest.TestCase):
     def test_cues_project_and_session(self):
         self.assertIn("AI のおすすめに理由を書かずに乗る", self.text)
         self.assertIn("H3", self.text)
+        # H1（ヒント後に正解）は曖昧なRead出題が生んだ測定ノイズなので手がかりから外した
+        self.assertNotIn("H1:", self.text)
         self.assertIn("remote", self.text)
-        self.assertIn("本人に聞", self.text)
+        # project が判定できなくても会話を止めず、汎用ラベルへ寄せる
+        self.assertIn('`"work-project"`', self.text)
+        self.assertIn("自動フォールバック", self.text)
+        self.assertNotIn("本人に聞く。", self.text)
         self.assertIn("CLAUDE_CODE_SESSION_ID", self.text)
         self.assertIn("null", self.text)
+
+    def test_monthly_review_uses_overturn_and_articulate(self):
+        self.assertIn("月1回の棚卸し", self.text)
+        self.assertIn("`observations --mode overturn` / `articulate`", self.text)
 
 
 class TestThreshold(unittest.TestCase):

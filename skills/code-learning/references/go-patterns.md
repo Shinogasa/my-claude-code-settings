@@ -19,21 +19,23 @@ AIが書くときの規約は `rules/go-conventions.md`、その根拠は `refer
 
 ## 各項目の書き方
 
+- 能力ID: この項目で記録する `capability_id`（`rules/learning-mode.md` の固定slug）
 - 検出: コード上の目印
-- 予測できる変更の例: 本人が変える場所に迷ってヒントを求めたときに、一つずつ出せる候補
+- 予測できる変更の例: Readの最初の依頼で、AIが実際のコード上の具体的な変更を1つ指定するときの候補
 - 採点の観点: 本人の予測と説明を採点するときにAIが見る観点
 - 検証: 予測を実行で確かめる道具
 - 出典: 主張の根拠にした一次資料
 - 確認: 主張を何で確かめたか。「原文」はページの本文を読んで確かめたもの、「要約経由」はページの要約でしか確かめていないもの、「原文（GOROOT）」は手元の Go 1.27.3 に同梱された `doc/go_spec.html` や標準ライブラリのソースのコメントで確かめたもの、「実行」は手元で動かして観測したもの（Go 1.27.3、2026-11-17）
 
-**「予測できる変更の例」と「採点の観点」は本人に見せない。** 最初の依頼にも添えない。
-見せると注目箇所を渡したことになり、ヒントなしの成功に数えられなくなる。
+**「採点の観点」は、回答の前には本人に見せない。** 「予測できる変更の例」は、Read出題時にAIが
+具体的な変更箇所・変更内容を1つ指定するために使う（例: 「42行目の `%w` を `%v` に変えたら」）。
 変更は使い捨てのコピーで行い、production のコードは変えない。
 
 ## 並行処理
 
 ### goroutine の寿命
 
+- 能力ID: `go-goroutine-lifetime`
 - 検出: `go` 文、`sync.WaitGroup`（`Add` / `Done` / `Go`）、`errgroup.Group.Go`
 - 予測できる変更の例: 終了条件（`ctx.Done()` の分岐、channel の close）を外す。`wg.Add` を goroutine の中へ移す
 - 採点の観点: goroutine がいつ・どうやって終わるか。誰が寿命を持つか。カウンタが 0 のときの `Add` は `Wait` より前に起きる必要がある
@@ -43,6 +45,7 @@ AIが書くときの規約は `rules/go-conventions.md`、その根拠は `refer
 
 ### channel の close とバッファ
 
+- 能力ID: `go-channel-close-buffer`
 - 検出: `make(chan ...)`、`close`、channel に対する `range`
 - 予測できる変更の例: `close` を外す。バッファサイズを 0 にする、または増やす。close した後に送信する
 - 採点の観点: 誰が close するか。close されないと `range` している側は止まる。バッファが 0 だと、送信側と受信側が揃うまで送信は進まない。close 済みの channel に送ると panic する
@@ -52,6 +55,7 @@ AIが書くときの規約は `rules/go-conventions.md`、その根拠は `refer
 
 ### select とキャンセル
 
+- 能力ID: `go-select-cancel`
 - 検出: `select`、`ctx.Done()`、`time.After`
 - 予測できる変更の例: `ctx.Done()` の分岐を外す。タイムアウトを短くする
 - 採点の観点: ブロックする操作にキャンセルの経路があるか。`Done` が閉じたときに何を返すか
@@ -61,6 +65,7 @@ AIが書くときの規約は `rules/go-conventions.md`、その根拠は `refer
 
 ### context の伝播
 
+- 能力ID: `go-context-propagation`
 - 検出: `context.Context` の引数、`context.Background()` / `context.TODO()`、ctx を持つ struct のフィールド、`WithCancel` / `WithTimeout`
 - 予測できる変更の例: 受け取った ctx を `context.Background()` に差し替える。`cancel` を呼ばない
 - 採点の観点: 伝播がどこで切れるか。`cancel` を呼ばないと、子の context は親が取り消されるまで残る。ctx は struct に持たず、第1引数で渡す
@@ -70,6 +75,7 @@ AIが書くときの規約は `rules/go-conventions.md`、その根拠は `refer
 
 ### errgroup
 
+- 能力ID: `go-errgroup`
 - 検出: `errgroup.WithContext`、`g.Go`、`g.Wait`、`g.SetLimit`
 - 予測できる変更の例: `errgroup.WithContext` を素の `errgroup.Group` に替える。各 goroutine の `ctx.Done()` の確認を外す。`SetLimit` を外す
 - 採点の観点: 一つ失敗したとき、残りはどうなるか。`WithContext` が取り消すのは派生 ctx だけで、残りの goroutine が止まるのは ctx を見ている場合に限る。`Wait` が返すのは最初のエラーだけ
@@ -79,6 +85,7 @@ AIが書くときの規約は `rules/go-conventions.md`、その根拠は `refer
 
 ### ロックと値のコピー
 
+- 能力ID: `go-mutex-copy`
 - 検出: `sync.Mutex` / `sync.RWMutex`、`sync.WaitGroup` を含む struct、それを値で渡す・値レシーバで受ける箇所
 - 予測できる変更の例: mutex を含む struct を値渡しにする。`Lock` / `Unlock` を外す
 - 採点の観点: 値でコピーするとロックが別物になる。メソッドがポインタ型にある型の値はコピーしない。mutex を含む struct のレシーバはポインタにする
@@ -88,6 +95,7 @@ AIが書くときの規約は `rules/go-conventions.md`、その根拠は `refer
 
 ### 共有 map とデータ競合
 
+- 能力ID: `go-data-race`
 - 検出: 複数の goroutine から触る map・slice・変数
 - 予測できる変更の例: 同期を外す
 - 採点の観点: どの goroutine がいつ触るか。同期はどこで取られているか。競合は、map・slice・文字列ではメモリの破壊につながりうる
@@ -97,6 +105,7 @@ AIが書くときの規約は `rules/go-conventions.md`、その根拠は `refer
 
 ### worker pool と pipeline
 
+- 能力ID: `go-worker-pipeline`
 - 検出: 固定数の worker、fan-out / fan-in、段階をつなぐ channel
 - 予測できる変更の例: 下流を途中で止める（受信をやめる）。worker の数を変える
 - 採点の観点: 下流が先に終わると、上流の送信は止まったまま goroutine が残る。done channel（または ctx）で明示的に取り消す
@@ -108,6 +117,7 @@ AIが書くときの規約は `rules/go-conventions.md`、その根拠は `refer
 
 ### ループ変数の捕捉
 
+- 能力ID: `go-loop-var-capture`
 - 検出: ループ内で起動する goroutine やクロージャが、ループ変数を参照している箇所
 - 予測できる変更の例: `go.mod` の `go` ディレクティブを 1.21 以下に下げる
 - 採点の観点: Go 1.22 以降はループ変数が反復ごとに新しく作られ、それより前は全反復で共有される。挙動は `go.mod` の `go` のバージョンで決まる
@@ -117,6 +127,7 @@ AIが書くときの規約は `rules/go-conventions.md`、その根拠は `refer
 
 ### エラーのラップ
 
+- 能力ID: `go-error-wrap`
 - 検出: `fmt.Errorf` の `%w`、`errors.Is` / `errors.As`、センチネルエラー、`_` への代入
 - 予測できる変更の例: `%w` を `%v` に替える。エラーを `_` で捨てる
 - 採点の観点: `%w` で包むと、呼び出し側が `errors.Is` / `errors.As` で判定できる。`%v` では判定できない。エラーを `_` で捨てない
@@ -126,6 +137,7 @@ AIが書くときの規約は `rules/go-conventions.md`、その根拠は `refer
 
 ### nil の error と interface
 
+- 能力ID: `go-nil-error-interface`
 - 検出: 具体型のポインタを `error` などの interface として返す関数、`if err != nil`
 - 予測できる変更の例: `return nil` を、nil を入れた具体型のポインタ変数を返す形に変える
 - 採点の観点: interface の値が nil になるのは、型と値の両方が無いときだけ。nil のポインタを入れた interface は nil ではない
@@ -135,6 +147,7 @@ AIが書くときの規約は `rules/go-conventions.md`、その根拠は `refer
 
 ### 値レシーバとポインタレシーバ
 
+- 能力ID: `go-receiver-kind`
 - 検出: メソッド定義のレシーバ、レシーバのフィールドを書き換えるメソッド
 - 予測できる変更の例: フィールドを書き換えるメソッドのレシーバを値に替える
 - 採点の観点: レシーバを書き換えるメソッドはポインタレシーバにする。値レシーバでの変更は呼び出し側に残らない
@@ -144,6 +157,7 @@ AIが書くときの規約は `rules/go-conventions.md`、その根拠は `refer
 
 ### defer の評価タイミング
 
+- 能力ID: `go-defer-eval`
 - 検出: `defer`、ループ内の `defer`、defer する関数に渡す引数
 - 予測できる変更の例: 引数で渡している値を、クロージャ内の参照に替える。ループ内の defer を関数に切り出す
 - 採点の観点: 引数は defer 文の時点で評価される。defer は積んだ逆順に、関数を抜けるときに実行される。ループ内で積んだ defer は関数を抜けるまで実行されない
@@ -153,6 +167,7 @@ AIが書くときの規約は `rules/go-conventions.md`、その根拠は `refer
 
 ### slice の共有と append
 
+- 能力ID: `go-slice-append`
 - 検出: `append`、部分スライス `s[i:j]`
 - 予測できる変更の例: `append` の結果を受け直さない。部分スライスの要素を書き換える。容量の内側と外側で `append` する
 - 採点の観点: 部分スライスは元の配列を共有する。容量の内側の `append` は元の配列を上書きし、容量を超えると新しい配列になる。大きな配列の一部を持ち続けると、配列全体がメモリに残る
@@ -162,6 +177,7 @@ AIが書くときの規約は `rules/go-conventions.md`、その根拠は `refer
 
 ### map の性質
 
+- 能力ID: `go-map-semantics`
 - 検出: map の読み書き、`v, ok := m[k]`、map に対する `range`
 - 予測できる変更の例: `make` を外す。comma ok を外す。反復順に依存したテストを書く
 - 採点の観点: nil の map への書き込みは panic する。無いキーの読み出しはゼロ値を返すので、有無は comma ok で区別する。反復順は決まっていない
@@ -171,6 +187,7 @@ AIが書くときの規約は `rules/go-conventions.md`、その根拠は `refer
 
 ### table-driven tests
 
+- 能力ID: `go-table-tests`
 - 検出: ケースの slice をループで回すテスト、`t.Run`
 - 予測できる変更の例: `t.Run` を外して、ループの中で直接 `t.Fatal` を呼ぶ
 - 採点の観点: `t.Run` の中の `t.Fatal` が止めるのはそのサブテストだけで、他のケースは走る。`t.Run` が無いと、最初の `t.Fatal` で残りのケースが走らない。`t.Errorf` は記録した後もテストを続ける

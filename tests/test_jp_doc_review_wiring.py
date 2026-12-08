@@ -173,12 +173,13 @@ class WiringTests(unittest.TestCase):
         self.assertIn(guarded("jp-doc-review.py", " pre-tool-use-bash"), commands("PreToolUse", "Bash"))
         self.assertEqual(len(commands("PreToolUse", CONFLUENCE_MATCHER)), 1)
 
-    def test_stop_runs_read_check_and_code_learning_check(self):
-        # コード学習の判定の一行の確認（ADR 0050）はStopだけに置く。サブエージェントはユーザーに問いを出せない
+    def test_stop_runs_read_check_without_per_turn_learning_lines(self):
+        # 毎ターン一行を求めるフック（コード学習の判定 ADR 0050、学習外の観測 ADR 0063 の決定6）は廃止した。Stopに戻さない
         # 原則レビューの書き写し漏れの確認も、親が問いを聞いたあとの応答を見るのでStopだけに置く
+        for removed in ("code-learning-check", "off-learning-observation-check"):
+            with self.subTest(removed=removed):
+                self.assertFalse(any(removed in command for command in commands("Stop")))
         self.assertEqual(commands("Stop"), [guarded("skill-read-check.py", " stop"),
-                                            guarded("code-learning-check.py", " stop"),
-                                            guarded("off-learning-observation-check.py", " stop"),
                                             guarded("principle-relay-check.py", " stop"),
                                             # 報告の裏付けの確認（ADR 0065）。ユーザーへの報告は親の応答なのでStopだけに置く
                                             guarded("report-evidence-check.py", " stop")])
