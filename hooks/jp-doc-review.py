@@ -1020,7 +1020,7 @@ def _branch_diff_lines(key: str, root: Path, files: List[str]) -> List[str]:
             digest = hashlib.sha256("\0".join([str(root), base_ref, *relatives, diff]).encode("utf-8")).hexdigest()
             path = diffs_dir() / f"{key}-{digest[:12]}.diff"
             _write_private(path, diff)
-    except (GitError, BudgetError, OSError) as error:
+    except (GitError, BudgetError, OSError, UnicodeError) as error:
         # 何も足さない（変更なし）と区別できるよう、作れなかったことを書く
         return [f"- 差分を書き出せなかった（{error}）。対象: {'、'.join(files)}"]
     lines = []
