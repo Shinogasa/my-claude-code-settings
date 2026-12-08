@@ -85,9 +85,10 @@ SAFE_GIT_CONFIG = ("-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null
 DIFF_SUBCOMMANDS = {"diff", "log", "diff-tree"}
 TIME_BUDGET_SECONDS = 20  # settings.json の timeout（30秒）より先に、自分で止める。打ち切られたフックは止めたことにならない
 CONFLUENCE_TIME_BUDGET_SECONDS = 5  # Confluenceのフックの timeout（10秒）より先に止める
+AGENT_DIFF_TIME_BUDGET_SECONDS = 5  # Agentのフックの timeout（10秒）より先に、差分の書き出しを諦める
 LOCK_POLL_SECONDS = 0.05
 STARTED = time.monotonic()
-_deadline: Optional[float] = None  # PR作成とConfluenceの検査中だけ決める。ほかのイベントは従来どおり待つ
+_deadline: Optional[float] = None  # PR作成とConfluenceの検査中、レビュワー起動時の差分の書き出しだけ決める
 CONTROL_CHAR = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -998,6 +999,55 @@ def _requested_files(prompt: str, cwd: object) -> List[str]:
     return found
 
 
+def _branch_diff_lines(key: str, root: Path, files: List[str]) -> List[str]:
+    """root の中の files について、既定のブランチから変わった差分を書き出し、依頼文に足す行を返す。
+
+    比べるのは merge-base と作業ツリー。PRより前のレビューでは、まだコミットしていない変更も対象になる。
+    未追跡のファイルは git diff に出ないので、新しいファイルとして名前だけ挙げる。
+    """
+    relatives = [os.path.relpath(path, root) for path in files]
+    # 実体のファイル名に * などがあっても、パターンとして別のファイルに一致させない
+    literal = [f":(literal){relative}" for relative in relatives]
+    try:
+        base_ref = _resolve_base(root, None)
+        merge_base = _git(root, "merge-base", base_ref, "HEAD").strip()
+        tracked = {name for name in _git(root, "ls-files", "-z", "--", *literal).split("\0") if name}
+        changed = [f":(literal){relative}" for relative in relatives if relative in tracked]
+        diff = _git(root, "diff", "--no-color", merge_base, "--", *changed) if changed else ""
+        path = None
+        if diff:
+            # 起動ごとの対象と中身で名前を分ける。並行するレビュワーの差分を上書きしない
+            digest = hashlib.sha256("\0".join([str(root), base_ref, *relatives, diff]).encode("utf-8")).hexdigest()
+            path = diffs_dir() / f"{key}-{digest[:12]}.diff"
+            _write_private(path, diff)
+    except (GitError, BudgetError, OSError, UnicodeError) as error:
+        # 何も足さない（変更なし）と区別できるよう、作れなかったことを書く
+        return [f"- 差分を書き出せなかった（{error}）。対象: {'、'.join(files)}"]
+    lines = []
+    if path is not None:
+        lines.append(f"- {base_ref} から変わった行の差分（まだコミットしていない変更を含む）: {path}")
+    new_files = [path for path, relative in zip(files, relatives) if relative not in tracked]
+    if new_files:
+        lines.append(f"- まだgitに追加されていない新しいファイル（全体が新しい）: {'、'.join(new_files)}")
+    return lines
+
+
+def _diff_note(key: str, prompt: str, paths: List[str]) -> Optional[str]:
+    """依頼文の末尾に足す、差分の案内。足すものが無ければ None。"""
+    if any(directory in prompt for directory in {str(diffs_dir()), os.path.realpath(diffs_dir())}):
+        return None  # gh pr create を止めたときに書き出した差分が、もう依頼文にある
+    groups: Dict[Path, List[str]] = {}
+    for path in paths:
+        root, kind = _find_git_root(Path(path).parent)
+        if root is not None and kind != "submodule":
+            groups.setdefault(root, []).append(path)
+    lines = [line for root, files in groups.items() for line in _branch_diff_lines(key, root, files)]
+    if not lines:
+        return None
+    return "\n".join(["", "", f"（jp-doc-review フックが追記）{REVIEWER_AGENT}は git diff を実行できないので、"
+                      "依頼文のファイルの差分を書き出した。差分のファイルは Read で読める。直すことはできない。", *lines])
+
+
 def handle_pre_tool_use_agent(payload: dict) -> None:
     """jp-doc-reviewerへの依頼文に書かれたファイルを、そのレビュワーがEditしてよいファイルとして記録する。"""
     tool_input = payload.get("tool_input")
@@ -1011,7 +1061,13 @@ def handle_pre_tool_use_agent(payload: dict) -> None:
     prompt = tool_input.get("prompt")
     paths = _requested_files(prompt if isinstance(prompt, str) else "", payload.get("cwd"))
     if not paths:
-        emit({"systemMessage": f"{REVIEWER_AGENT}への依頼文にパスが無いので、レビュワーはファイルを直せない"})
+        # systemMessage だけではメインのAIが気づかず、1か所も直せないレビュワーを待ち続けた（2026-12-07）。起動ごと止める
+        _decide("deny", (
+            f"{REVIEWER_AGENT}への依頼文から、実在するファイルのパスを1件も取り出せなかった。このままでは、レビュワーは1か所も直せない。"
+            "直させるファイルを、/ から始まる絶対パスで依頼文に書いて、もう一度起動して。"
+            "ファイル名だけ（例: README.md）やディレクトリのパスは、直せるファイルとして扱わない。"
+            "日本語やスペースを含むパスは、絶対パスで書いても取り出せない。そのファイルはレビュワーに直させず、ユーザーに伝えて。"
+        ))
         return
     with session_lock(key):
         known = _read_allowed(key) or []
@@ -1019,6 +1075,20 @@ def handle_pre_tool_use_agent(payload: dict) -> None:
         for path in paths:
             sources().write_snapshot(key, path)  # 差分の検査で比べる原文。レビュワーが直す前の本文
         sources().acquire(key)
+    # PRより前の起動では、gh pr create のときの差分がまだ無い。書き出して、依頼文に足す（2026-12-07）
+    global _deadline
+    _deadline = STARTED + time_budget(AGENT_DIFF_TIME_BUDGET_SECONDS)
+    note = _diff_note(key, prompt, paths)
+    if note:
+        _decide_with_input("allow", {**tool_input, "prompt": prompt + note})
+
+
+def _decide_with_input(decision: str, updated_input: dict) -> None:
+    emit({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": decision,
+        "updatedInput": updated_input,
+    }})
 
 
 def handle_reviewer_stop(payload: dict) -> None:
