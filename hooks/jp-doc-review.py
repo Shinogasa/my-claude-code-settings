@@ -85,9 +85,10 @@ SAFE_GIT_CONFIG = ("-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null
 DIFF_SUBCOMMANDS = {"diff", "log", "diff-tree"}
 TIME_BUDGET_SECONDS = 20  # settings.json の timeout（30秒）より先に、自分で止める。打ち切られたフックは止めたことにならない
 CONFLUENCE_TIME_BUDGET_SECONDS = 5  # Confluenceのフックの timeout（10秒）より先に止める
+AGENT_DIFF_TIME_BUDGET_SECONDS = 5  # Agentのフックの timeout（10秒）より先に、差分の書き出しを諦める
 LOCK_POLL_SECONDS = 0.05
 STARTED = time.monotonic()
-_deadline: Optional[float] = None  # PR作成とConfluenceの検査中だけ決める。ほかのイベントは従来どおり待つ
+_deadline: Optional[float] = None  # PR作成とConfluenceの検査中、レビュワー起動時の差分の書き出しだけ決める
 CONTROL_CHAR = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -1005,20 +1006,25 @@ def _branch_diff_lines(key: str, root: Path, files: List[str]) -> List[str]:
     未追跡のファイルは git diff に出ないので、新しいファイルとして名前だけ挙げる。
     """
     relatives = [os.path.relpath(path, root) for path in files]
+    # 実体のファイル名に * などがあっても、パターンとして別のファイルに一致させない
+    literal = [f":(literal){relative}" for relative in relatives]
     try:
         base_ref = _resolve_base(root, None)
         merge_base = _git(root, "merge-base", base_ref, "HEAD").strip()
-        tracked = {name for name in _git(root, "ls-files", "-z", "--", *relatives).split("\0") if name}
-        changed = [relative for relative in relatives if relative in tracked]
+        tracked = {name for name in _git(root, "ls-files", "-z", "--", *literal).split("\0") if name}
+        changed = [f":(literal){relative}" for relative in relatives if relative in tracked]
         diff = _git(root, "diff", "--no-color", merge_base, "--", *changed) if changed else ""
-    except (GitError, BudgetError) as error:
+        path = None
+        if diff:
+            # 起動ごとの対象と中身で名前を分ける。並行するレビュワーの差分を上書きしない
+            digest = hashlib.sha256("\0".join([str(root), base_ref, *relatives, diff]).encode("utf-8")).hexdigest()
+            path = diffs_dir() / f"{key}-{digest[:12]}.diff"
+            _write_private(path, diff)
+    except (GitError, BudgetError, OSError) as error:
         # 何も足さない（変更なし）と区別できるよう、作れなかったことを書く
         return [f"- 差分を書き出せなかった（{error}）。対象: {'、'.join(files)}"]
     lines = []
-    if diff:
-        digest = hashlib.sha256(f"{root}\0{base_ref}\0worktree".encode("utf-8")).hexdigest()
-        path = diffs_dir() / f"{key}-{digest[:12]}.diff"
-        _write_private(path, diff)
+    if path is not None:
         lines.append(f"- {base_ref} から変わった行の差分（まだコミットしていない変更を含む）: {path}")
     new_files = [path for path, relative in zip(files, relatives) if relative not in tracked]
     if new_files:
@@ -1070,6 +1076,8 @@ def handle_pre_tool_use_agent(payload: dict) -> None:
             sources().write_snapshot(key, path)  # 差分の検査で比べる原文。レビュワーが直す前の本文
         sources().acquire(key)
     # PRより前の起動では、gh pr create のときの差分がまだ無い。書き出して、依頼文に足す（2026-12-07）
+    global _deadline
+    _deadline = STARTED + time_budget(AGENT_DIFF_TIME_BUDGET_SECONDS)
     note = _diff_note(key, prompt, paths)
     if note:
         _decide_with_input("allow", {**tool_input, "prompt": prompt + note})
