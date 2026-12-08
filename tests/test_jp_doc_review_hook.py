@@ -829,6 +829,42 @@ class ReviewerDiffTests(HookCase):
         self.assertEqual(self.agent(f"{self.doc} を直して。差分は {pr_diff}"), (0, {}, ""))
         self.assertFalse((self.state / "diffs").exists())
 
+    def test_launches_for_different_files_get_separate_diffs(self):
+        # 同じセッション・同じリポジトリで並行して起動しても、先の起動の差分を上書きしない（CodeRabbit、PR #186）
+        other = self.write_file("docs/b.md", "元のB\n", root=self.git_repo)
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "b")
+        self.doc.write_text("元の行\nAで足した行\n", encoding="utf-8")
+        other.write_text("元のB\nBで足した行\n", encoding="utf-8")
+        [first] = self.diff_paths(self.updated_prompt(self.agent(f"{self.doc} を直して")))
+        [second] = self.diff_paths(self.updated_prompt(self.agent(f"{other} を直して")))
+        self.assertNotEqual(first, second)
+        self.assertIn("+Aで足した行", first.read_text(encoding="utf-8"))
+        self.assertNotIn("Bで足した行", first.read_text(encoding="utf-8"))
+
+    def test_glob_characters_in_real_path_are_literal(self):
+        # 依頼文の語に * は入らないが、symlink を実体に直すと入りうる。別のファイルの差分を混ぜない（CodeRabbit、PR #186）
+        star = self.write_file("docs/a*.md", "星\n", root=self.git_repo)
+        decoy = self.write_file("docs/abc.md", "おとり\n", root=self.git_repo)
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "glob")
+        star.write_text("星\n星に足した行\n", encoding="utf-8")
+        decoy.write_text("おとり\nおとりに足した行\n", encoding="utf-8")
+        link = self.git_repo / "link.md"
+        link.symlink_to(star)
+        [diff] = self.diff_paths(self.updated_prompt(self.agent(f"{link} を直して")))
+        text = diff.read_text(encoding="utf-8")
+        self.assertIn("+星に足した行", text)
+        self.assertNotIn("おとりに足した行", text)
+
+    def test_exhausted_time_budget_is_reported_in_prompt(self):
+        # Agent のフックの timeout（10秒）で打ち切られると、差分も知らせも無いまま起動する。予算を使い切ったら知らせる
+        self.env_overrides["JP_DOC_REVIEW_TIME_BUDGET"] = "0"
+        self.doc.write_text("元の行\n足した行\n", encoding="utf-8")
+        prompt = self.updated_prompt(self.agent(f"{self.doc} を直して"))
+        self.assertIn("差分を書き出せなかった", prompt)
+        self.assertEqual(self.diff_paths(prompt), [])
+
     def test_missing_base_branch_is_reported_in_prompt(self):
         # 差分を作れなかったことを、何も足さないこと（変更なし）と区別できるようにする
         self.git("branch", "-q", "-m", "main", "trunk")
