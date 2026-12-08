@@ -857,6 +857,19 @@ class ReviewerDiffTests(HookCase):
         self.assertIn("+星に足した行", text)
         self.assertNotIn("おとりに足した行", text)
 
+    def test_undecodable_diff_is_reported_in_prompt(self):
+        # 比べる元の本文が CP932 だと、git の出力を UTF-8 として読めない。黙って落ちずに知らせる（CodeRabbit、PR #186）
+        self.git("switch", "-q", "main")
+        self.doc.write_bytes("元の行\n".encode("cp932"))
+        self.git("commit", "-q", "-am", "cp932")
+        self.git("switch", "-q", "-c", "utf8")
+        self.doc.write_text("元の行\n足した行\n", encoding="utf-8")
+        result = self.agent(f"{self.doc} を直して")
+        self.assertEqual(result[0], 0, result[2])
+        prompt = self.updated_prompt(result)
+        self.assertIn("差分を書き出せなかった", prompt)
+        self.assertEqual(self.diff_paths(prompt), [])
+
     def test_exhausted_time_budget_is_reported_in_prompt(self):
         # Agent のフックの timeout（10秒）で打ち切られると、差分も知らせも無いまま起動する。予算を使い切ったら知らせる
         self.env_overrides["JP_DOC_REVIEW_TIME_BUDGET"] = "0"
