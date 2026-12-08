@@ -137,6 +137,13 @@ class RequireFullTestsHookTests(unittest.TestCase):
         self.assertEqual(decision(result), "deny", result.stdout + result.stderr)
         self.assertIn("bash tests/run.sh --all", result.stdout)
 
+    def test_denial_says_the_whole_command_did_not_run(self):
+        # 前段の push まで走ったと誤読して「push 済み」と報告した（2026-12-08）
+        repository = make_repository(self.base)
+        result = run_hook("git push -u origin feature && gh pr create --fill", repository)
+        self.assertEqual(decision(result), "deny", result.stdout + result.stderr)
+        self.assertIn("コマンドは丸ごと実行していない", result.stdout)
+
     def test_pr_creation_with_record_for_head_is_allowed(self):
         repository = make_repository(self.base)
         stamp_path(repository).write_text(head(repository) + "\n", encoding="utf-8")
