@@ -227,17 +227,20 @@ PR #157 で `ok:false` の応答でも記録を残すようにしたので、記
 
 **決めること**: キーに cloudId（と、題名で作るときの親・スペース）を入れるか。入れるなら、今ある状態ファイルのキーとの互換をどう扱うか。
 
-### P3: 2026-12-07のセキュリティレビュー（ADR 0067）で見送った4件
+### P3: 2026-12-07のセキュリティレビュー（ADR 0067）で見送った指摘
 
-レビュワー起動時に差分を書き出す変更（ADR 0067）への security-reviewer の指摘。どれも「普段の作業で起きる形で、取り返しがつかない」には当たらないので見送った。
+レビュワー起動時に差分を書き出す変更（ADR 0067）への、security-reviewer と CodeRabbit（PR #186）の指摘。
+どれも「普段の作業で起きる形で、取り返しがつかない」には当たらないので見送った。`--literal-pathspecs` の指摘は PR #186 で直した。
 
 - Medium: 作業ツリーと比べる `git diff <merge-base> -- <files>` は、リポジトリの設定の clean フィルタ（`filter.<name>.clean`・`.process`）を走らせうる。
-  承認の前に、Agent の起動のたびに走る。悪意のある `.git/config` と `.gitattributes` が要る（普通の clone では運ばれない）
+  承認の前に、Agent の起動のたびに走る。悪意のある `.git/config` と `.gitattributes` が要る（普通の clone では運ばれない）。
+  CodeRabbit が Git 2.56.1 で、作業ツリーとの比較だけで走ることを再現した。`hooks/principle-review.py` の `_filter_overrides` を流用すれば打ち消せる
+- Low: 依頼文のファイルが guard-secret-read で読めないものでも、フックの状態ディレクトリに書いた差分のコピーは読める。読み取りの制限が、差分の受け渡しに引き継がれない（CodeRabbit）
 - Low: 依頼文に足す文字列（git の stderr、realpath 後のファイル名）を、`pr_candidates` の `CONTROL_CHAR` 除外のように無害化していない。改行で偽の指示行を作れる。レビュワーの道具の制限は超えない
-- Low: `ls-files` と `diff` に `--literal-pathspecs` が無い。`:(top)` や `*` を含むファイル名で、同じリポジトリの別ファイルの差分が入りうる
-- Low: 差分を足すときに `permissionDecision: allow` を返すので、Agent を ask にしていても確認が出ない（ADR 0067 の「結果」に書いた）
+- Low: 差分を足すときに `permissionDecision: allow` を返すので、Agent を ask にしていても確認が出ない（ADR 0067 の「結果」に書いた）。
+  差分を作れなかった知らせだけのときも allow を返す（CodeRabbit）
 
-**決めること**: clean フィルタを止める方法（未コミット分を difflib で作る、`GIT_ATTR_SOURCE` で属性を空にする、など）を選ぶか、受け入れるか。Low の3件は同じ変更でまとめて直すか。
+**決めること**: clean フィルタを止める方法（`_filter_overrides` の流用、未コミット分を difflib で作る、など）を選ぶか、受け入れるか。Low の3件は同じ変更でまとめて直すか。
 
 ### P3: 日本語レビューの報告に出す「元 → 後」の対の上限を決め直す
 
