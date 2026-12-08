@@ -31,6 +31,8 @@ GIT_TIMEOUT_SECONDS = 5
 TIME_BUDGET_SECONDS = 20  # settings.json の timeout（30秒）より先に、自分で止める。打ち切られたフックは止めたことにならない
 STARTED = time.monotonic()
 RUN_ALL = "bash tests/run.sh --all"
+# 止めたのはBashのコマンド全体。&& でつないだ前段まで走ったと誤読し、push 済みと報告した事例がある（2026-12-08）
+NOT_RUN_NOTE = "このコマンドは丸ごと実行していない。&& や ; でつないだ前後のコマンド（git push など）も走っていない。"
 
 
 @functools.lru_cache(maxsize=None)
@@ -89,7 +91,7 @@ def _deny(reason: str) -> None:
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",
-        "permissionDecisionReason": reason,
+        "permissionDecisionReason": f"{reason}\n{NOT_RUN_NOTE}",
     }}, ensure_ascii=False))
 
 
