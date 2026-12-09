@@ -285,6 +285,17 @@ if not isinstance(plugins, dict) or not all(
     for plugin_id, enabled in plugins.items()
 ):
     raise ValueError("settings.json.template enabledPlugins must be a boolean object")
+# setup はここから claude plugin marketplace add の引数を作る。作れない形は、ホームを変える前に止める
+marketplaces = settings.get("extraKnownMarketplaces", {})
+if not isinstance(marketplaces, dict) or not all(
+    isinstance(name, str) and isinstance(entry, dict) and isinstance(entry.get("source"), dict)
+    and (
+        (entry["source"].get("source") == "github" and isinstance(entry["source"].get("repo"), str))
+        or (entry["source"].get("source") == "git" and isinstance(entry["source"].get("url"), str))
+    )
+    for name, entry in marketplaces.items()
+):
+    raise ValueError("settings.json.template extraKnownMarketplaces must use github (repo) or git (url) sources")
 if not isinstance(settings.get("env", {}), dict):
     raise ValueError("settings.json.template env must be an object")
 permissions = settings.get("permissions", {})
@@ -963,14 +974,51 @@ raise SystemExit(0 if any(plugin.get("id") == target for plugin in plugins) else
   done <<< "$wanted"
 }
 
+# 導入予定（claude_plugin_plan の出力）を標準入力で受け、導入するプラグインがある
+# extraKnownMarketplaces のマーケットプレイスごとに「名前<TAB>source」を出す。
+# 宣言はセッション開始後にしか取得されないので、非対話の install の前に足す必要がある
+claude_marketplace_plan() {
+  python3 -c '
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as template_file:
+    marketplaces = json.load(template_file).get("extraKnownMarketplaces", {})
+needed = set()
+for line in sys.stdin:
+    action, _, plugin_id = line.rstrip("\n").partition("\t")
+    if action == "install":
+        needed.add(plugin_id.rpartition("@")[2])
+for name, entry in marketplaces.items():
+    if name not in needed:
+        continue
+    source = entry["source"]
+    location = source["repo"] if source["source"] == "github" else source["url"]
+    print(f"{name}\t{location}")
+' "$SCRIPT_DIR/settings.json.template"
+}
+
 setup_claude_plugins() {
-  local plan action plugin_id
+  local plan marketplaces action plugin_id name source failed_marketplaces=" "
   plan="$(claude_plugin_plan)" || {
     record_failure 'host=claude plugin=all operation=list retry: claude plugin list --json'
     return
   }
+  marketplaces="$(claude_marketplace_plan <<< "$plan")" || {
+    record_failure 'host=claude marketplace=all operation=plan retry: bash setup.sh --claude'
+    return
+  }
+  while IFS=$'\t' read -r name source; do
+    [ -n "$name" ] || continue
+    if ! claude plugin marketplace add "$source" >/dev/null 2>&1; then
+      record_failure "host=claude marketplace=$name operation=add retry: claude plugin marketplace add $source"
+      failed_marketplaces="$failed_marketplaces$name "
+    fi
+  done <<< "$marketplaces"
   while IFS=$'\t' read -r action plugin_id; do
     [ "$action" = install ] || continue
+    # マーケットプレイスを足せなかったプラグインは、同じ原因の失敗を重ねて報告しない
+    case "$failed_marketplaces" in *" ${plugin_id##*@} "*) continue ;; esac
     if ! claude plugin install "$plugin_id" >/dev/null 2>&1; then
       record_failure "host=claude plugin=$plugin_id operation=install retry: claude plugin install $plugin_id"
     fi
@@ -979,7 +1027,7 @@ setup_claude_plugins() {
 
 # preflight までの読み取りだけで分かることを表示する。plugin一覧の照会のほかは、何も実行しない
 report_dry_run() {
-  local index parent plan action plugin_id
+  local index parent plan marketplaces action plugin_id name source
   for index in "${!TARGET_DESTINATIONS[@]}"; do
     printf '%s: host=%s destination=%s source=%s\n' "${TARGET_CLASSIFICATIONS[$index]}" \
       "${TARGET_HOSTS[$index]}" "${TARGET_DESTINATIONS[$index]}" "${TARGET_SOURCES[$index]}"
@@ -996,6 +1044,14 @@ report_dry_run() {
       red 'plugin の導入予定を確かめられませんでした。retry: claude plugin list --json'
       return 1
     }
+    marketplaces="$(claude_marketplace_plan <<< "$plan")" || {
+      red 'マーケットプレイスの追加予定を確かめられませんでした。'
+      return 1
+    }
+    while IFS=$'\t' read -r name source; do
+      [ -n "$name" ] || continue
+      printf 'marketplace add: host=claude marketplace=%s source=%s\n' "$name" "$source"
+    done <<< "$marketplaces"
     while IFS=$'\t' read -r action plugin_id; do
       [ -n "$plugin_id" ] || continue
       printf 'plugin %s: host=claude plugin=%s\n' "$action" "$plugin_id"
