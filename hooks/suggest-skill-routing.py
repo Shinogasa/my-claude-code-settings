@@ -51,7 +51,8 @@ SUBMIT_CONTEXT = (
 )
 EXPANSION_CONTEXT = (
     "pstack で進める間も rules/skill-routing.md の優先順位に従う。作業中に依頼の種類が変わったら、止まって進め方を提案し直す。\n"
-    "完了条件の合意（rules/fix-completion-criteria.md）、確認の決まり（rules/output-formatting.md）、学習モードの出題では、"
+    "計測や調査を始める前に、完了条件（rules/fix-completion-criteria.md）を本文に書いて確認を取る。"
+    "完了条件の合意、確認の決まり（rules/output-formatting.md）、学習モードの出題では、"
     "pstack の「聞かずに進める」より優先して止まり、ユーザーを待つ。"
 )
 
