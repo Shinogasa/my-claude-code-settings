@@ -44,6 +44,8 @@ PENDING_SKILL_PARENTS=()
 BACKUP_TIMESTAMP=""
 CLAUDE_SETTINGS_STAGED=""
 CLAUDE_PERSONAL_STAGED=""
+# plugin の CLI に settings.json を書かせるコマンド（marketplace add・install）を走らせたか
+CLAUDE_PLUGIN_CLI_WROTE=false
 SETUP_ENV_JSON='{}'
 
 usage() {
@@ -714,14 +716,23 @@ check_personal_codex_home() {
   fi
 }
 
+# 引数に reconcile を渡すと、プラグイン操作の後の再適用として動く。通常の適用と違う点は2つ。
+# - 既存の settings.json を辞書として読めないとき、作り直さずに失敗する（通常の適用は conflict 判定と退避を通る）
+# - settings.personal.json を作らない。CLI はこのファイルを書かないので当て直す理由が無く、
+#   作り直すと利用者の編集が退避なしで消える。CLAUDE_PERSONAL_STAGED は空のままにする
 prepare_claude_files() {
+  local mode="${1:-}"
   CLAUDE_SETTINGS_STAGED="$(mktemp "$CLAUDE_DIR/.settings.json.setup.XXXXXX")" || return 1
-  CLAUDE_PERSONAL_STAGED="$(mktemp "$CLAUDE_DIR/.settings.personal.json.setup.XXXXXX")" || return 1
-  chmod 600 "$CLAUDE_SETTINGS_STAGED" "$CLAUDE_PERSONAL_STAGED" || return 1
+  chmod 600 "$CLAUDE_SETTINGS_STAGED" || return 1
+  CLAUDE_PERSONAL_STAGED=""
+  if [ "$mode" != reconcile ]; then
+    CLAUDE_PERSONAL_STAGED="$(mktemp "$CLAUDE_DIR/.settings.personal.json.setup.XXXXXX")" || return 1
+    chmod 600 "$CLAUDE_PERSONAL_STAGED" || return 1
+  fi
   python3 - "$SCRIPT_DIR/settings.json.template" "$CLAUDE_DIR/settings.json" \
     "$SCRIPT_DIR/env.json.template" "$CLAUDE_SETTINGS_STAGED" \
     "$CLAUDE_PERSONAL_STAGED" "$SETUP_MERGE_ENV" "$CODEX_DIR" "$CODEX_PERSONAL_DIR" \
-    "$STATE_TOOL" "$(state_path claude)" <<'PY'
+    "$STATE_TOOL" "$(state_path claude)" "$mode" <<'PY'
 import importlib.util
 import json
 import os
@@ -730,13 +741,14 @@ from pathlib import Path
 
 (
     settings_template, settings_destination, env_template, settings_staged, personal_staged, merge_env,
-    codex_home, codex_personal_home, state_tool, state_file,
+    codex_home, codex_personal_home, state_tool, state_file, mode,
 ) = sys.argv[1:]
 spec = importlib.util.spec_from_file_location("setup_state", state_tool)
 state_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(state_module)
 existing_path = Path(settings_destination)
 settings = {}
+loaded_existing = False
 try:
     if (
         existing_path.is_file()
@@ -746,8 +758,13 @@ try:
         candidate = json.loads(existing_path.read_text(encoding="utf-8"))
         if isinstance(candidate, dict):
             settings = candidate
+            loaded_existing = True
 except (OSError, UnicodeError, json.JSONDecodeError):
     pass
+if mode == "reconcile" and not loaded_existing:
+    # 空の設定から作り直すと、利用者の設定が退避なしで消える。置き換えずに止め、次回の conflict 判定に任せる
+    print(f"{settings_destination} を辞書として読めないので、テンプレートを当て直しませんでした。", file=sys.stderr)
+    raise SystemExit(1)
 template = json.loads(Path(settings_template).read_text(encoding="utf-8"))
 # テンプレートから消したキーは、前回テンプレートが書いた値のままなら消す（3-way）。
 # 適用後に誰かが書き換えた値は残し、消さなかったことを知らせる
@@ -791,6 +808,9 @@ Path(settings_staged).write_text(
     json.dumps(settings, ensure_ascii=False, indent=2) + "\n",
     encoding="utf-8",
 )
+# reconcile では個人用を作らない（呼び出し元が一時ファイルを渡さない）
+if not personal_staged:
+    raise SystemExit(0)
 # 個人用が会社用と同じ実体なら、存在しない番兵を書いて子の codex を止める（fail-closed、ADR 0036）
 personal_codex_home = codex_personal_home
 if (
@@ -842,20 +862,28 @@ module.install_generated_file(
     settings_destination,
     json.loads(settings_snapshot),
 )
-module.install_generated_file(
-    personal_staged,
-    personal_destination,
-    json.loads(personal_snapshot),
-)
+# 個人用の一時ファイルが無い（reconcile）ときは、配置もハッシュの記録もしない。
+# 前回記録した状態を残し、その後の編集は次回の conflict 判定に任せる
+if personal_staged:
+    module.install_generated_file(
+        personal_staged,
+        personal_destination,
+        json.loads(personal_snapshot),
+    )
 state = module.load_state(state_path)
 state["generated"][settings_destination] = module.sha256_file(settings_destination)
-state["generated"][personal_destination] = module.sha256_file(personal_destination)
+if personal_staged:
+    state["generated"][personal_destination] = module.sha256_file(personal_destination)
 # 次回、テンプレートから消したキーを判定する基準（base）として残す
 state.setdefault("templates", {})[settings_destination] = json.loads(
     Path(settings_template).read_text(encoding="utf-8")
 )
 module.save_state(state_path, state)
 PY
+  # `||` の左辺から呼ばれると set -e が効かないので、失敗は自分で返す。
+  # 失敗したときは STAGED を空にせず、EXIT の trap に残った一時ファイルを消させる
+  local status=$?
+  [ "$status" -eq 0 ] || return "$status"
   CLAUDE_SETTINGS_STAGED=""
   CLAUDE_PERSONAL_STAGED=""
 }
@@ -1010,6 +1038,7 @@ setup_claude_plugins() {
   }
   while IFS=$'\t' read -r name source; do
     [ -n "$name" ] || continue
+    CLAUDE_PLUGIN_CLI_WROTE=true
     if ! claude plugin marketplace add "$source" >/dev/null 2>&1; then
       record_failure "host=claude marketplace=$name operation=add retry: claude plugin marketplace add $source"
       failed_marketplaces="$failed_marketplaces$name "
@@ -1019,6 +1048,7 @@ setup_claude_plugins() {
     [ "$action" = install ] || continue
     # マーケットプレイスを足せなかったプラグインは、同じ原因の失敗を重ねて報告しない
     case "$failed_marketplaces" in *" ${plugin_id##*@} "*) continue ;; esac
+    CLAUDE_PLUGIN_CLI_WROTE=true
     if ! claude plugin install "$plugin_id" >/dev/null 2>&1; then
       record_failure "host=claude plugin=$plugin_id operation=install retry: claude plugin install $plugin_id"
     fi
@@ -1178,6 +1208,17 @@ fi
 
 if selected_claude; then
   setup_claude_plugins
+  # plugin の CLI は user の settings.json を自分の形で書き直す（marketplace add は autoUpdate を落とす）。
+  # 記録した後の書き換えが次回の conflict にならないよう、settings.json だけ、今の中身にテンプレートを当て直して記録し直す。
+  # settings.personal.json は CLI が書かないので触らない（その間の利用者の編集は、次回の conflict 判定に残す）
+  if [ "$CLAUDE_PLUGIN_CLI_WROTE" = true ]; then
+    { snapshot_targets && prepare_claude_files reconcile && validate_target_snapshots \
+      && commit_claude_files \
+        "$(state_path claude)" \
+        "$(target_snapshot_for_destination "$CLAUDE_DIR/settings.json")" \
+        "$(target_snapshot_for_destination "$CLAUDE_DIR/settings.personal.json")"; } \
+      || record_failure 'host=claude settings operation=reconcile-after-plugins retry: bash setup.sh --claude'
+  fi
 fi
 if selected_codex; then
   setup_codex_signing

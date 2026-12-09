@@ -28,7 +28,25 @@ def make_stub_commands(base: Path) -> Path:
         "#!/bin/sh\nprintf 'claude %s\\n' \"$*\" >> \"$SETUP_COMMAND_LOG\"\n"
         "if [ \"$1 $2\" = 'plugin list' ]; then printf '%s' \"${CLAUDE_PLUGIN_LIST:-[]}\"; exit 0; fi\n"
         "if [ \"$1 $2\" = 'plugin install' ] && [ \"${CLAUDE_FAIL_PLUGIN:-}\" = \"$3\" ]; then exit 9; fi\n"
+        # 再適用の記録（state の保存）だけを失敗させるため、install のついでに state のディレクトリを書き込み禁止にする
+        "if [ \"$1 $2\" = 'plugin install' ] && [ -n \"${CLAUDE_LOCK_STATE_ON_INSTALL:-}\" ]; then "
+        "chmod 500 \"$HOME/.claude/.my-claude-code-settings\"; fi\n"
+        # CLI の実行中に、別のプロセスが壊れた settings.json を保存した状態を作る
+        "if [ \"$1 $2\" = 'plugin install' ] && [ -n \"${CLAUDE_BREAK_SETTINGS_ON_INSTALL:-}\" ]; then "
+        "printf '{broken' > \"$HOME/.claude/settings.json\"; fi\n"
+        # CLI の実行中に、利用者が個人用の設定を編集した状態を作る
+        "if [ \"$1 $2\" = 'plugin install' ] && [ -n \"${CLAUDE_EDIT_PERSONAL_ON_INSTALL:-}\" ]; then "
+        "printf '{\"mine\": true}\\n' > \"$HOME/.claude/settings.personal.json\"; fi\n"
         "if [ \"$1 $2 $3\" = 'plugin marketplace add' ] && [ \"${CLAUDE_FAIL_MARKETPLACE:-}\" = \"$4\" ]; then exit 9; fi\n"
+        # 本物の CLI は、足したマーケットプレイスを user 設定へ自分の形（autoUpdate なし）で書き直す（2026-12-09 に実機で確認）
+        "if [ \"$1 $2 $3\" = 'plugin marketplace add' ] && [ -f \"$HOME/.claude/settings.json\" ]; then python3 -c '\n"
+        "import json, sys\n"
+        "path = sys.argv[1]\n"
+        "settings = json.load(open(path))\n"
+        "for entry in settings.get(\"extraKnownMarketplaces\", {}).values():\n"
+        "    entry.pop(\"autoUpdate\", None)\n"
+        "json.dump(settings, open(path, \"w\"))\n"
+        "' \"$HOME/.claude/settings.json\"; fi\n"
         # 本物の CLI と同じく、手元に無いマーケットプレイスのプラグインは導入できない。
         # 公式と、ADR 0059 で手で足すフォルダのマーケットプレイスは、登録済みとみなす
         "if [ \"$1 $2\" = 'plugin install' ]; then case \"${3##*@}\" in\n"
@@ -1013,6 +1031,51 @@ class SetupDryRunTests(unittest.TestCase):
         result = self.dry_run("--replace-conflicts")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"conflict: host=claude destination={conflict}", result.stdout)
+
+    def test_plugin_cli_rewrite_of_settings_is_reconciled_with_template(self):
+        # marketplace add が settings.json を書き直しても、テンプレートの値に戻し、次回の conflict にしない
+        applied = run_setup(self.repository, self.home, "--claude")
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        self.assertIn("claude plugin marketplace add cursor/plugins", self.commands())
+        settings = json.loads((self.home / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        self.assertIs(settings["extraKnownMarketplaces"]["cursor-plugins"].get("autoUpdate"), True)
+        result = self.dry_run()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("conflict:", result.stdout)
+        self.assertIn(f"managed-update: host=claude destination={self.home / '.claude' / 'settings.json'}",
+                      result.stdout)
+
+    def test_failed_reconcile_after_plugins_is_reported(self):
+        # 再適用の記録に失敗したら、成功に畳まずに報告する。一時ファイルも残さない
+        state_dir = self.home / ".claude" / ".my-claude-code-settings"
+        self.addCleanup(lambda: state_dir.exists() and state_dir.chmod(0o700))
+        result = run_setup(self.repository, self.home, "--claude",
+                           extra_env={"CLAUDE_LOCK_STATE_ON_INSTALL": "1"})
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("operation=reconcile-after-plugins", result.stderr)
+        self.assertEqual(list((self.home / ".claude").glob(".settings*.setup.*")), [])
+
+    def test_reconcile_keeps_unparsable_settings_and_reports(self):
+        # 再適用で、解析できない settings.json を空の設定から作り直さない。利用者の設定が退避なしで消えるため
+        result = run_setup(self.repository, self.home, "--claude",
+                           extra_env={"CLAUDE_BREAK_SETTINGS_ON_INSTALL": "1"})
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("operation=reconcile-after-plugins", result.stderr)
+        self.assertEqual((self.home / ".claude" / "settings.json").read_text(encoding="utf-8"), "{broken")
+        self.assertEqual(list((self.home / ".claude").glob(".settings*.setup.*")), [])
+
+    def test_reconcile_leaves_personal_settings_to_next_conflict_check(self):
+        # 再適用は settings.json だけを扱う。CLI の実行中に編集された個人用の設定は消さず、次回の conflict 判定に残す
+        applied = run_setup(self.repository, self.home, "--claude",
+                            extra_env={"CLAUDE_EDIT_PERSONAL_ON_INSTALL": "1"})
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        personal = self.home / ".claude" / "settings.personal.json"
+        self.assertEqual(personal.read_text(encoding="utf-8"), '{"mine": true}\n')
+        settings = json.loads((self.home / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        self.assertIs(settings["extraKnownMarketplaces"]["cursor-plugins"].get("autoUpdate"), True)
+        self.assertEqual(list((self.home / ".claude").glob(".settings*.setup.*")), [])
+        result = self.dry_run()
+        self.assertIn(f"conflict: host=claude destination={personal}", result.stdout)
 
     def test_lists_linked_after_real_setup(self):
         applied = run_setup(self.repository, self.home, "--claude")
