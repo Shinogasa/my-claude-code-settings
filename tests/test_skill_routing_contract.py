@@ -60,6 +60,10 @@ class TestSkillRoutingRule(unittest.TestCase):
             with self.subTest(ref=ref):
                 self.assertIn(ref, self.rule)
 
+    def test_rule_confirms_completion_criteria_before_measuring(self):
+        # 2026-12-09 の受け入れ確認 (c): pstack が完了条件に触れずに計測を始め、ターンの終わりまで続けた
+        self.assertIn("計測や調査を始める前", self.rule)
+
     def test_rule_overrides_using_superpowers(self):
         self.assertIn("using-superpowers", self.rule)
         self.assertIn("優先", self.rule)

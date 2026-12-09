@@ -101,6 +101,11 @@ class SuggestSkillRoutingTests(unittest.TestCase):
                 self.assertIn("完了条件", context)
                 self.assertNotIn("進め方の提案:", context)
 
+    def test_expansion_confirms_completion_criteria_before_measuring(self):
+        # 2026-12-09 の受け入れ確認 (c): 差し込みは届いたが、止まる時機が書かれておらず、完了条件に触れずに計測を続けた
+        context = self.assert_injected(EXPANSION, expansion())
+        self.assertIn("計測や調査を始める前", context)
+
     def test_broken_input_reports_without_blocking(self):
         cases = [(SUBMIT, raw) for raw in ["", "not json", "[]", json.dumps({"prompt": 1}), "{}"]]
         cases += [(EXPANSION, raw) for raw in ["", "not json", "[]"]]
