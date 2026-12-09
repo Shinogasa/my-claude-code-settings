@@ -64,7 +64,17 @@
     "superpowers@claude-plugins-official": true,
     "swift-lsp@claude-plugins-official": true,
     "gopls-lsp@claude-plugins-official": true,
-    "paste-blocks@my-claude-code-settings": true
+    "paste-blocks@my-claude-code-settings": true,
+    "pstack@cursor-plugins": true
+  },
+  "extraKnownMarketplaces": {
+    "cursor-plugins": {
+      "source": {
+        "source": "github",
+        "repo": "cursor/plugins"
+      },
+      "autoUpdate": true
+    }
   },
   "env": {
     "CLAUDE_PROFILE": "default"

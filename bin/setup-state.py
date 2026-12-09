@@ -358,6 +358,8 @@ _REMOVABLE_TOP_LEVEL_KEYS = (
     "modelPicker",
     # 消すと応答の言語の指定が外れ、既定に戻るだけ
     "language",
+    # 消すとサードパーティのマーケットプレイスの登録が外れるだけ。プラグインの有効・無効は enabledPlugins 側で守る
+    "extraKnownMarketplaces",
 )
 _REMOVABLE_PERMISSION_KEYS = ("allow",)
 

@@ -28,6 +28,13 @@ def make_stub_commands(base: Path) -> Path:
         "#!/bin/sh\nprintf 'claude %s\\n' \"$*\" >> \"$SETUP_COMMAND_LOG\"\n"
         "if [ \"$1 $2\" = 'plugin list' ]; then printf '%s' \"${CLAUDE_PLUGIN_LIST:-[]}\"; exit 0; fi\n"
         "if [ \"$1 $2\" = 'plugin install' ] && [ \"${CLAUDE_FAIL_PLUGIN:-}\" = \"$3\" ]; then exit 9; fi\n"
+        "if [ \"$1 $2 $3\" = 'plugin marketplace add' ] && [ \"${CLAUDE_FAIL_MARKETPLACE:-}\" = \"$4\" ]; then exit 9; fi\n"
+        # 本物の CLI と同じく、手元に無いマーケットプレイスのプラグインは導入できない。
+        # 公式と、ADR 0059 で手で足すフォルダのマーケットプレイスは、登録済みとみなす
+        "if [ \"$1 $2\" = 'plugin install' ]; then case \"${3##*@}\" in\n"
+        "  claude-plugins-official|my-claude-code-settings) ;;\n"
+        "  *) grep -q '^claude plugin marketplace add ' \"$SETUP_COMMAND_LOG\" || exit 9 ;;\n"
+        "esac; fi\n"
         "exit 0\n",
         encoding="utf-8",
     )
@@ -874,6 +881,50 @@ class SetupCliTests(unittest.TestCase):
         self.assertIn(f"plugin={failed} operation=install", result.stderr)
         self.assertIn(f"retry: claude plugin install {failed}", result.stderr)
 
+    def test_declared_marketplace_is_added_before_its_plugin_is_installed(self):
+        # extraKnownMarketplaces はセッション開始後にしか取得されないので、setup が install の前に足す
+        (self.home / ".claude").mkdir()
+        result = run_setup(self.repository, self.home, "--claude")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = (self.home.parent / "commands.log").read_text(encoding="utf-8").splitlines()
+        add = lines.index("claude plugin marketplace add cursor/plugins")
+        install = lines.index("claude plugin install pstack@cursor-plugins")
+        self.assertLess(add, install)
+
+    def test_marketplace_is_not_added_when_its_plugins_are_installed(self):
+        (self.home / ".claude").mkdir()
+        installed = json.dumps([{"id": "pstack@cursor-plugins"}])
+        result = run_setup(self.repository, self.home, "--claude", extra_env={"CLAUDE_PLUGIN_LIST": installed})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        commands = (self.home.parent / "commands.log").read_text(encoding="utf-8")
+        self.assertNotIn("plugin marketplace add", commands)
+
+    def test_failed_marketplace_add_skips_its_plugins_and_reports_once(self):
+        (self.home / ".claude").mkdir()
+        result = run_setup(self.repository, self.home, "--claude",
+                           extra_env={"CLAUDE_FAIL_MARKETPLACE": "cursor/plugins"})
+        self.assertEqual(result.returncode, 1)
+        commands = (self.home.parent / "commands.log").read_text(encoding="utf-8")
+        self.assertNotIn("claude plugin install pstack@cursor-plugins", commands)
+        # 同じマーケットプレイスの別プラグインは導入を続ける
+        self.assertIn("claude plugin install code-review@claude-plugins-official", commands)
+        self.assertIn("marketplace=cursor-plugins operation=add", result.stderr)
+        self.assertIn("retry: claude plugin marketplace add cursor/plugins", result.stderr)
+        self.assertNotIn("plugin=pstack@cursor-plugins operation=install", result.stderr)
+
+    def test_unsupported_marketplace_source_stops_before_home_apply(self):
+        (self.home / ".claude").mkdir()
+        template = self.repository / "settings.json.template"
+        document = json.loads(template.read_text(encoding="utf-8"))
+        document["extraKnownMarketplaces"]["cursor-plugins"]["source"] = {"source": "npm", "package": "x"}
+        template.write_text(json.dumps(document), encoding="utf-8")
+
+        result = run_setup(self.repository, self.home, "--claude")
+
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(list((self.home / ".claude").iterdir()), [])
+        self.assertIn("extraKnownMarketplaces", result.stderr)
+
     def test_claude_plugin_list_rejects_invalid_json_without_installing(self):
         (self.home / ".claude").mkdir()
 
@@ -949,7 +1000,9 @@ class SetupDryRunTests(unittest.TestCase):
         for plugin_id in self.enabled[1:]:
             self.assertIn(f"plugin install: host=claude plugin={plugin_id}", result.stdout)
         # 外部への副作用（plugin導入、git設定、submodule初期化）を起こさない。plugin一覧の照会だけはする
+        self.assertIn("marketplace add: host=claude marketplace=cursor-plugins source=cursor/plugins", result.stdout)
         self.assertNotIn("plugin install", self.commands())
+        self.assertNotIn("plugin marketplace add", self.commands())
         self.assertNotIn("config core.hooksPath", self.commands())
         self.assertNotIn("submodule", self.commands())
         self.assertIn("plugin list --json", self.commands())

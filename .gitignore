@@ -55,6 +55,10 @@ docs/blog/
 # 代償として自動承認の設定はマシン間で同期されない。新しいマシンでは承認をやり直す。
 rules/*.rules
 
+# pstack の /pstack:setup-pstack が ~/.claude/rules/ に書く、役割ごとのモデル設定。rules/ はリンク先なのでここに出る。
+# 使えるモデルはアカウントごとに違い、実行のたびに丸ごと上書きされるので追跡しない。
+rules/pstack-models.md
+
 # claude.ai から同期されたスキル（anthropic-skills:*）。配布元の生成物なので追跡しない。
 # ~/.claude/skills と ~/.agents/skills は実ディレクトリで、skillごとにリンクしているため、
 # どの経路でここへ書き込まれたかは未特定（2026-10-08 19:14 に作成されていた）。
