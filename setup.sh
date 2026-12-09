@@ -44,6 +44,8 @@ PENDING_SKILL_PARENTS=()
 BACKUP_TIMESTAMP=""
 CLAUDE_SETTINGS_STAGED=""
 CLAUDE_PERSONAL_STAGED=""
+# plugin の CLI に settings.json を書かせるコマンド（marketplace add・install）を走らせたか
+CLAUDE_PLUGIN_CLI_WROTE=false
 SETUP_ENV_JSON='{}'
 
 usage() {
@@ -1010,6 +1012,7 @@ setup_claude_plugins() {
   }
   while IFS=$'\t' read -r name source; do
     [ -n "$name" ] || continue
+    CLAUDE_PLUGIN_CLI_WROTE=true
     if ! claude plugin marketplace add "$source" >/dev/null 2>&1; then
       record_failure "host=claude marketplace=$name operation=add retry: claude plugin marketplace add $source"
       failed_marketplaces="$failed_marketplaces$name "
@@ -1019,6 +1022,7 @@ setup_claude_plugins() {
     [ "$action" = install ] || continue
     # マーケットプレイスを足せなかったプラグインは、同じ原因の失敗を重ねて報告しない
     case "$failed_marketplaces" in *" ${plugin_id##*@} "*) continue ;; esac
+    CLAUDE_PLUGIN_CLI_WROTE=true
     if ! claude plugin install "$plugin_id" >/dev/null 2>&1; then
       record_failure "host=claude plugin=$plugin_id operation=install retry: claude plugin install $plugin_id"
     fi
@@ -1178,6 +1182,16 @@ fi
 
 if selected_claude; then
   setup_claude_plugins
+  # plugin の CLI は user の settings.json を自分の形で書き直す（marketplace add は autoUpdate を落とす）。
+  # 記録した後の書き換えが次回の conflict にならないよう、今の中身にテンプレートを当て直して記録し直す
+  if [ "$CLAUDE_PLUGIN_CLI_WROTE" = true ]; then
+    { snapshot_targets && prepare_claude_files && validate_target_snapshots \
+      && commit_claude_files \
+        "$(state_path claude)" \
+        "$(target_snapshot_for_destination "$CLAUDE_DIR/settings.json")" \
+        "$(target_snapshot_for_destination "$CLAUDE_DIR/settings.personal.json")"; } \
+      || record_failure 'host=claude settings operation=reconcile-after-plugins retry: bash setup.sh --claude'
+  fi
 fi
 if selected_codex; then
   setup_codex_signing
