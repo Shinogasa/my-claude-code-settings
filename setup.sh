@@ -858,6 +858,10 @@ state.setdefault("templates", {})[settings_destination] = json.loads(
 )
 module.save_state(state_path, state)
 PY
+  # `||` の左辺から呼ばれると set -e が効かないので、失敗は自分で返す。
+  # 失敗したときは STAGED を空にせず、EXIT の trap に残った一時ファイルを消させる
+  local status=$?
+  [ "$status" -eq 0 ] || return "$status"
   CLAUDE_SETTINGS_STAGED=""
   CLAUDE_PERSONAL_STAGED=""
 }
