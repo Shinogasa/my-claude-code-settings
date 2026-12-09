@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -105,6 +106,74 @@ class SuggestSkillRoutingTests(unittest.TestCase):
         result = run_hook("stop", submit("こんにちは"))
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout.strip(), "")
+
+
+def registered_groups(event_name):
+    """settings.json.template で、このフックを呼ぶグループを返す。"""
+    settings = json.loads((REPO_ROOT / "settings.json.template").read_text(encoding="utf-8"))
+    return [group for group in settings["hooks"][event_name]
+            if any("suggest-skill-routing.py" in hook["command"] for hook in group["hooks"])]
+
+
+def registered_command(event_name):
+    hooks = [hook for group in registered_groups(event_name) for hook in group["hooks"]
+             if "suggest-skill-routing.py" in hook["command"]]
+    assert len(hooks) == 1, hooks
+    return hooks[0]
+
+
+def expected_command(event):
+    # フックの無いブランチへ設定リポジトリを戻しても、発言を止めずに表示して通す
+    return (
+        f"if [ -f ~/.claude/hooks/suggest-skill-routing.py ]; then python3 ~/.claude/hooks/suggest-skill-routing.py {event}; "
+        "else echo '{\"systemMessage\":\"フック（~/.claude/hooks/suggest-skill-routing.py）が見つからないので、"
+        "進め方の提案の指示を差し込まなかった。設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi"
+    )
+
+
+class WiringTests(unittest.TestCase):
+    def test_registered_on_user_prompt_submit_without_matcher(self):
+        groups = registered_groups("UserPromptSubmit")
+        self.assertEqual(len(groups), 1)
+        self.assertNotIn("matcher", groups[0])
+        hook = registered_command("UserPromptSubmit")
+        self.assertEqual((hook["command"], hook["timeout"]), (expected_command(SUBMIT), 10))
+
+    def test_registered_on_pstack_expansion(self):
+        # 2026-12-09 の実機確認で、command_name は "pstack:poteto-help" の形だった
+        groups = registered_groups("UserPromptExpansion")
+        self.assertEqual([group.get("matcher") for group in groups], ["pstack:.*"])
+        hook = registered_command("UserPromptExpansion")
+        self.assertEqual((hook["command"], hook["timeout"]), (expected_command(EXPANSION), 10))
+
+
+class MissingHookTests(unittest.TestCase):
+    """設定リポジトリをフックの無いブランチへ戻した状態を、一時 HOME で再現する。"""
+
+    def run_registered(self, event_name, home):
+        # テンプレートに登録された文字列そのものを走らせる。テスト側の定数を走らせても検証にならない
+        command = registered_command(event_name)["command"]
+        return subprocess.run(["sh", "-c", command], input=submit("こんにちは"), capture_output=True, text=True,
+                              env={**os.environ, "HOME": str(home)})
+
+    def test_missing_hook_file_passes_with_message(self):
+        for event_name in ("UserPromptSubmit", "UserPromptExpansion"):
+            with self.subTest(event_name=event_name), tempfile.TemporaryDirectory() as home:
+                result = self.run_registered(event_name, home)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                output = json.loads(result.stdout)
+                self.assertIn("見つからない", output["systemMessage"])
+                self.assertNotIn("hookSpecificOutput", output)
+
+    def test_present_hook_file_is_run(self):
+        for event_name, event in (("UserPromptSubmit", SUBMIT), ("UserPromptExpansion", EXPANSION)):
+            with self.subTest(event_name=event_name), tempfile.TemporaryDirectory() as home:
+                hooks = Path(home) / ".claude" / "hooks"
+                hooks.mkdir(parents=True)
+                (hooks / "suggest-skill-routing.py").write_text("import sys\nprint('ran', sys.argv[1])\n",
+                                                               encoding="utf-8")
+                result = self.run_registered(event_name, home)
+                self.assertEqual((result.returncode, result.stdout.strip()), (0, f"ran {event}"))
 
 
 if __name__ == "__main__":
