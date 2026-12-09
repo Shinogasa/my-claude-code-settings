@@ -22,22 +22,24 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 ## 各項目の書き方
 
+- 能力ID: この項目で記録する `capability_id`（`rules/learning-mode.md` の固定slug）
 - 検出: コード上の目印
-- 予測できる変更の例: 本人が変える場所に迷ってヒントを求めたときに、一つずつ出せる候補
+- 予測できる変更の例: Readの最初の依頼で、AIが実際のコード上の具体的な変更を1つ指定するときの候補
 - 採点の観点: 本人の予測と説明を採点するときにAIが見る観点
 - 検証: 予測を実行で確かめる道具と、このカタログの主張を確かめた検証テスト（`tools/catalog-verify/kotlin/`）
 - 出典: 主張の根拠にした一次資料
 - 確認: 主張を何で確かめたか。「原文」はページの本文から逐語で引いた文で確かめたもの（2026-12-03 取得。Ktor のページは 3.6.2 のもので、2.3 系の文書は公開されていない）、
   「原文（ソース）」は上のバージョンのライブラリのソースとその KDoc で確かめたもの、「実行」は検証テストで観測したもの（Kotlin 2.1.0、JVM 21、2026-12-03）
 
-**「予測できる変更の例」と「採点の観点」は本人に見せない。** 最初の依頼にも添えない。
-見せると注目箇所を渡したことになり、ヒントなしの成功に数えられなくなる。
+**「採点の観点」は、回答の前には本人に見せない。** 「予測できる変更の例」は、Read出題時にAIが
+具体的な変更箇所・変更内容を1つ指定するために使う（例: 「`!!` を `?.` と `?:` に置き換えたら」）。
 変更は使い捨てのコピーで行い、production のコードは変えない。
 
 ## 言語
 
 ### null 安全と `!!`
 
+- 能力ID: `kotlin-null-assertion`
 - 検出: `!!`、`lateinit`、Java の API から受け取った値
 - 予測できる変更の例: `!!` を `?.` と `?:` に置き換える。null を返す経路を通す入力にする
 - 採点の観点: `!!` は「ここは null にならない」という主張で、外れると NullPointerException になる。null になりうる理由と、既定値・早期 return・例外のどれで扱うべきか
@@ -47,6 +49,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 ### data class の equals と copy
 
+- 能力ID: `kotlin-data-class-copy`
 - 検出: `data class`、`.copy(`、本体（`{ }` の中）で宣言した `var` / `val`
 - 予測できる変更の例: 本体のプロパティだけが違う2つを `==` で比べる。`copy` した側の可変のリストに要素を足す
 - 採点の観点: 生成される `equals` / `hashCode` / `toString` が使うのは主コンストラクタのプロパティだけ。`copy` は浅いコピーで、主コンストラクタの可変のコレクションは元と同じ参照を共有する（本体で宣言したプロパティは `copy` に引き継がれず、初期化子で作り直される）
@@ -56,6 +59,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 ### value class
 
+- 能力ID: `kotlin-value-class`
 - 検出: `@JvmInline value class`、その `init` ブロック
 - 予測できる変更の例: `init` の `require` に引っかかる値で生成する。同じ値の2つを `==` で比べる
 - 採点の観点: `init` の検証は生成のたびに走る。等価性は中身の値で決まり、`===` は使えない。ジェネリクスや nullable として使うと箱に包まれる
@@ -65,6 +69,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 ### sealed と when の網羅性
 
+- 能力ID: `kotlin-sealed-when`
 - 検出: `sealed class` / `sealed interface` を対象にした `when`、その `else` 分岐
 - 予測できる変更の例: サブクラスを1つ足す。`else` を消す、または足す
 - 採点の観点: `else` の無い `when` 式はコンパイラが網羅性を確かめるので、既存の分岐（`is` で受ける親の型など）で覆われないサブクラスを足すと、分岐の書き漏れがコンパイルエラーになる。`else` があると、新しいサブクラスはコンパイルエラーにならずに既定の分岐へ入る
@@ -74,6 +79,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 ### スコープ関数の戻り値
 
+- 能力ID: `kotlin-scope-function`
 - 検出: `.let {`、`.run {`、`.apply {`、`.also {`、`with(`
 - 予測できる変更の例: `apply` を `let` に、`also` を `run` に入れ替える
 - 採点の観点: `apply` と `also` はレシーバ自身を返し、`let`・`run`・`with` はラムダの結果を返す。入れ替えると、続く呼び出しや代入の型が変わる
@@ -83,6 +89,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 ### reified な型引数
 
+- 能力ID: `kotlin-reified`
 - 検出: `inline fun <reified T>`、`is T`、`T::class`
 - 予測できる変更の例: `inline` と `reified` を外す
 - 採点の観点: 型引数は実行時に消えるので、`is T` が使えるのは `inline` 関数の `reified` な型引数だけ。外すとコンパイルが通らない
@@ -94,6 +101,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 ### CancellationException を飲み込む catch
 
+- 能力ID: `kotlin-cancellation-swallow`
 - 検出: `suspend` 関数の中の `catch (e: Exception)` / `catch (e: Throwable)`、`runCatching { ... }`
 - 予測できる変更の例: 繰り返しの途中で親の Job を `cancel` する。`catch` に `CancellationException` を投げ直す分岐を足す
 - 採点の観点: キャンセルは `CancellationException` として届くので、`Exception` を捕まえると飲み込まれ、キャンセル後も処理が続く。`runCatching` も同じ。投げ直すか、`ensureActive()` で確かめる
@@ -103,6 +111,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 ### 構造化並行性と supervisorScope
 
+- 能力ID: `kotlin-structured-concurrency`
 - 検出: `coroutineScope {`、`supervisorScope {`、`launch` / `async` を並べた箇所
 - 予測できる変更の例: `coroutineScope` を `supervisorScope` に入れ替える。子の1つで例外を投げる
 - 採点の観点: 通常のスコープでは、子の失敗が親を取り消し、兄弟も取り消され、例外が呼び出し元へ伝わる。`supervisorScope` では子の失敗が兄弟に及ばない。失敗を扱う場所は子の作り方で違い、`async` の子は `await` した側、`launch` の子は `CoroutineExceptionHandler` で扱う
@@ -112,6 +121,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 ### suspend とスレッド
 
+- 能力ID: `kotlin-suspend-thread`
 - 検出: ブロッキングする呼び出し（JDBC、`Thread.sleep`、同期の HTTP クライアント）を含む `suspend fun`、`withContext(Dispatchers.IO)`
 - 予測できる変更の例: `withContext(Dispatchers.IO)` を外す。外したときに、どのスレッドで動くかを予測する
 - 採点の観点: `suspend` を付けただけでは別のディスパッチャへ移らず、呼び出し元のディスパッチャで動く。中でブロッキングすると、そのディスパッチャのスレッドを塞ぐ。ブロッキングする処理は `Dispatchers.IO` へ移す
@@ -123,6 +133,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 ### 既定値と必須のプロパティ
 
+- 能力ID: `kotlin-serialization-defaults`
 - 検出: `@Serializable` のクラスで、既定値を持つプロパティと持たないプロパティ、`Json { encodeDefaults = ... }`
 - 予測できる変更の例: 既定値を消す、または足す。入力から必須のキーを消す。`encodeDefaults` を切り替える
 - 採点の観点: 既定値と同じ値のプロパティは、既定ではエンコードされない。既定値のあるプロパティは入力に無くてもよく、既定値の無いプロパティが欠けると `MissingFieldException` になる
@@ -132,6 +143,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 ### 未知のキーと null
 
+- 能力ID: `kotlin-serialization-unknown-keys`
 - 検出: `Json { ignoreUnknownKeys = ...; coerceInputValues = ... }`、外部 API のレスポンスを受けるクラス
 - 予測できる変更の例: 入力に知らないキーを足す。null にできないプロパティへ `null` を渡す。設定を切り替える
 - 採点の観点: 未知のキーは既定でエラーになる。null にできないプロパティに `null` が来ると、既定値があってもエラーになる。`coerceInputValues` で既定値に置き換えられるのは既定値があるときだけで、既定値が無ければ欠けたものとして扱われ、デコードは失敗する
@@ -143,6 +155,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 ### StatusPages と、テストでの未処理の例外
 
+- 能力ID: `kotlin-ktor-status-pages`
 - 検出: `install(StatusPages)`、`exception<T> { call, cause -> ... }`、ハンドラで扱っていない例外を投げるルート
 - 予測できる変更の例: ハンドラの型を親の型に変える。ハンドラを外して `testApplication` で呼ぶ
 - 採点の観点: `exception<T>` のハンドラは T の子の型の例外も処理する。ハンドラの無い例外は、本番では 500 になるが、`testApplication` の既定ではテスト側へ投げ直される（設定 `ktor.test.throwOnException` を `false` にすると 500 になる）
@@ -152,6 +165,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 ### 本文は一度しか受け取れない
 
+- 能力ID: `kotlin-ktor-receive-once`
 - 検出: 1つのハンドラの中の複数の `call.receive` / `call.receiveText`、ログ出力のために本文を読むプラグイン
 - 予測できる変更の例: `receive` をもう一度呼ぶ。DoubleReceive プラグインを入れる
 - 採点の観点: 2回目の `receive` は `RequestAlreadyConsumedException` になる。複数回読むなら DoubleReceive を入れるか、1回読んだ値を使い回す
@@ -161,6 +175,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 ### ContentNegotiation と不正な JSON
 
+- 能力ID: `kotlin-ktor-content-negotiation`
 - 検出: `install(ContentNegotiation) { json() }`、`call.receive<T>()`
 - 予測できる変更の例: 壊れた JSON や、必須のキーが欠けた JSON を送る
 - 採点の観点: 本文を型へ変換できないと `BadRequestException` になり、400 が返る。500 にはならない。どのメッセージを返すかは StatusPages で決める
@@ -170,6 +185,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 ### ルーティングの優先度
 
+- 能力ID: `kotlin-ktor-routing-priority`
 - 検出: パスパラメータ（`{id}`）と定数のパスが同じ位置に並ぶルート
 - 予測できる変更の例: ルートの宣言の順番を入れ替える
 - 採点の観点: 宣言の順番ではなく、一致の質（定数 > パラメータ > ワイルドカード）でルートが選ばれる
@@ -179,6 +195,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 ### HttpClient の expectSuccess
 
+- 能力ID: `kotlin-ktor-expect-success`
 - 検出: `HttpClient(...)`、`client.get(...)` の戻り値の `status` を見ずに本文を使う箇所
 - 予測できる変更の例: 相手が 5xx を返すようにする。`expectSuccess = true` にする
 - 採点の観点: 既定ではステータスコードで検証しないので、4xx・5xx でも例外にならない。`expectSuccess = true` なら 4xx で `ClientRequestException`、5xx で `ServerResponseException` になる
@@ -190,6 +207,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 ### Kotest の分離モード
 
+- 能力ID: `kotlin-kotest-isolation`
 - 検出: spec の本体（`FunSpec({ ... })` の中、テストの外）で宣言した可変の値やモック
 - 予測できる変更の例: テストの順番を入れ替える。`isolationMode = IsolationMode.InstancePerTest` にする
 - 採点の観点: 既定の `SingleInstance` では、spec のインスタンスを1つ作って全テストを順に走らせるので、本体の状態がテスト間で引き継がれる。テストごとに作り直すか、分離モードを変える
@@ -199,6 +217,7 @@ Ktor の設計の推奨（ルーティングの分割、モジュール構成、
 
 ### MockK の strict と relaxed
 
+- 能力ID: `kotlin-mockk-strict-relaxed`
 - 検出: `mockk<T>()`、`mockk<T>(relaxed = true)`、`every` / `coEvery`、`verify(exactly = n)`
 - 予測できる変更の例: `every` を1つ消す。`relaxed = true` を付ける。`verify` の回数を変える
 - 採点の観点: 既定のモックは strict で、振る舞いを決めていない呼び出しは `MockKException` になる。relaxed は既定値を返すので、決め忘れに気づけない。suspend 関数には `coEvery` / `coVerify` を使う

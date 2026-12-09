@@ -9,7 +9,14 @@
   その結果が is_error でないこと。is_error は、Bashが0以外で終わると立つ（2026-12-05 に会話記録で実測。本文は "Exit code 1"）。
 限界: サブエージェントや別プロセスで実行した操作は見えないので、差し戻される。
   一度でも成功していれば、その後の報告はすべて通る。ハッシュやURLの値が正しいかは確かめない。
-非対話（claude -p）の見分け方は off-learning-observation-check.py と同じ（CLAUDE_CODE_ENTRYPOINT が sdk で始まる）。
+非対話（claude -p）の見分け方:
+  環境変数 CLAUDE_CODE_ENTRYPOINT が "sdk" で始まるなら非対話とみなして確かめない。
+  出典: 2026-12-05 に bin/claude-headless（claude -p）で Stop フックの環境を書き出して実測し、
+  sdk-cli だった。対話セッション（親）では cli だった。Stop の入力JSONのキー
+  （background_tasks, cwd, effort, hook_event_name, last_assistant_message, permission_mode,
+  prompt_id, session_crons, session_id, stop_hook_active, transcript_path）には
+  対話かどうかを示すものが無い。claude-code-best-practice の hooks の資料にも記載が無かった。
+  未知の値や未設定は対話として扱い、検査を黙って外さない。
 """
 import functools
 import importlib.util
