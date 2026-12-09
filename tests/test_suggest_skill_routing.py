@@ -123,11 +123,12 @@ def registered_command(event_name):
 
 
 def expected_command(event):
-    # フックの無いブランチへ設定リポジトリを戻しても、発言を止めずに表示して通す
+    # フックの無いブランチへ設定リポジトリを戻しても、発言を止めずに表示して通す。
+    # 文言はほかのフックと揃える（tests/test_missing_hook_files.py）
     return (
         f"if [ -f ~/.claude/hooks/suggest-skill-routing.py ]; then python3 ~/.claude/hooks/suggest-skill-routing.py {event}; "
-        "else echo '{\"systemMessage\":\"フック（~/.claude/hooks/suggest-skill-routing.py）が見つからないので、"
-        "進め方の提案の指示を差し込まなかった。設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi"
+        "else echo '{\"systemMessage\":\"フック（~/.claude/hooks/suggest-skill-routing.py）が見つからないので検査しなかった。"
+        "設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi"
     )
 
 
