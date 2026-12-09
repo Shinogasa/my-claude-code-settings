@@ -364,6 +364,27 @@ class TestAxesContract(unittest.TestCase):
         self.assertNotIn("### 追加の問い", skill)
         self.assertNotIn("1メッセージに1問", skill)
 
+    def test_premortem_has_two_fixed_wordings_by_domain(self):
+        # 2問目だけ、設計・実装方針と原因分析・レビュー力で文面を差し替える。1問目と3問目は共通
+        skill = SKILL.read_text(encoding="utf-8")
+        reason = skill[skill.index("## 理由フェーズ"):skill.index("## ★ Delta")]
+        for marker in (
+            "設計判断・実装方針（案や方針を選ぶ問い）",
+            "`2. 事前検死: 本番導入後にこの案が失敗したと仮定して、最もありそうな破綻原因1つと、その検知手段か切り戻し・互換性の扱い`",
+            "原因分析・レビュー力（原因レイヤーや最優先リスクを選ぶ問い）",
+            "`2. 事前検死: その見立てが外れていた（別の箇所や別のリスクが本丸だった）と仮定して、生じる手戻り・見落とし1つと、外れに早く気づく観測・確認手段`",
+            "1問目と3問目はどの判断でも同じ文面で出し、2問目は上の2つ以外の文面にしない",
+            "この判断に固有のヒント",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, reason)
+        self.assertNotIn("どの判断でも同じ文面で出す。", reason)
+        for path in (SKILL, self.AXES_REFERENCE):
+            with self.subTest(path=path.name):
+                text = path.read_text(encoding="utf-8")
+                self.assertIn("見立てが外れたときの悪影響1つ", text)
+                self.assertIn("外れを検知する反証・観測手段", text)
+
     def test_skill_and_axes_point_to_fixed_capability_ids(self):
         # 一覧の正本は rule。skill と axes.md は rule を指す
         self.assertIn("設計Predict（12領域）", RULE)

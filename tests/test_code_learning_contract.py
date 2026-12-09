@@ -140,7 +140,6 @@ class CodeLearningSkillContract(unittest.TestCase):
         for marker in (
             "対象箇所を先に示さない",
             "ヒントが2回に達しても解けなければ",
-            "同じevent_id",
             "反例または観測差を一つ",
             "本人が選んだ次の行動",
             "完成実装は、本人が引取りを依頼するか、ヒントが2回に達するまで保留",
@@ -148,6 +147,19 @@ class CodeLearningSkillContract(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, text)
         self.assertNotIn("真正かつ安全に成立する最初の形式", text)
+
+    def test_resume_saves_one_record_at_completion_without_invented_event_id(self):
+        # 途中保存と operation を廃止したので、再開時点では event_id が無い。捏造させず、完了時の1件でCLIに採番させる
+        text = SKILL.read_text(encoding="utf-8")
+        feedback = text[text.index("## フィードバック"):text.index("## 転移確認")]
+        for marker in ("途中結果はstoreへ保存せず会話内で保持し", "完了時に1件のrecordとして保存する",
+                       "別recordに分けず", "`id`・`event_id` は省略し、CLIに採番させる",
+                       "保存済みのrecordを訂正する場合だけ"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, feedback)
+        for removed in ("同じevent_id", "未完了だと明記"):
+            with self.subTest(removed=removed):
+                self.assertNotIn(removed, text)
 
     def test_tool_output_and_ai_tests_are_recorded_as_support(self):
         text = SKILL.read_text(encoding="utf-8")
