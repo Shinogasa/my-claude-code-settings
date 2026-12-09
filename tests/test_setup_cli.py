@@ -31,6 +31,9 @@ def make_stub_commands(base: Path) -> Path:
         # 再適用の記録（state の保存）だけを失敗させるため、install のついでに state のディレクトリを書き込み禁止にする
         "if [ \"$1 $2\" = 'plugin install' ] && [ -n \"${CLAUDE_LOCK_STATE_ON_INSTALL:-}\" ]; then "
         "chmod 500 \"$HOME/.claude/.my-claude-code-settings\"; fi\n"
+        # CLI の実行中に、別のプロセスが壊れた settings.json を保存した状態を作る
+        "if [ \"$1 $2\" = 'plugin install' ] && [ -n \"${CLAUDE_BREAK_SETTINGS_ON_INSTALL:-}\" ]; then "
+        "printf '{broken' > \"$HOME/.claude/settings.json\"; fi\n"
         "if [ \"$1 $2 $3\" = 'plugin marketplace add' ] && [ \"${CLAUDE_FAIL_MARKETPLACE:-}\" = \"$4\" ]; then exit 9; fi\n"
         # 本物の CLI は、足したマーケットプレイスを user 設定へ自分の形（autoUpdate なし）で書き直す（2026-12-09 に実機で確認）
         "if [ \"$1 $2 $3\" = 'plugin marketplace add' ] && [ -f \"$HOME/.claude/settings.json\" ]; then python3 -c '\n"
@@ -1047,6 +1050,15 @@ class SetupDryRunTests(unittest.TestCase):
                            extra_env={"CLAUDE_LOCK_STATE_ON_INSTALL": "1"})
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("operation=reconcile-after-plugins", result.stderr)
+        self.assertEqual(list((self.home / ".claude").glob(".settings*.setup.*")), [])
+
+    def test_reconcile_keeps_unparsable_settings_and_reports(self):
+        # 再適用で、解析できない settings.json を空の設定から作り直さない。利用者の設定が退避なしで消えるため
+        result = run_setup(self.repository, self.home, "--claude",
+                           extra_env={"CLAUDE_BREAK_SETTINGS_ON_INSTALL": "1"})
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("operation=reconcile-after-plugins", result.stderr)
+        self.assertEqual((self.home / ".claude" / "settings.json").read_text(encoding="utf-8"), "{broken")
         self.assertEqual(list((self.home / ".claude").glob(".settings*.setup.*")), [])
 
     def test_lists_linked_after_real_setup(self):
