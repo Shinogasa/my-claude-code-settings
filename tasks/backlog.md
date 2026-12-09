@@ -1820,3 +1820,12 @@ autoUpdate は、本人がこのリスクを承知のうえで選んだ（2026-1
 pstack の更新でモデル設定以外の指示が書き込まれても、気づけない（2026-12-09 の security-reviewer で Medium）。
 
 **決めること**: 初回の生成後に中身を目で確かめる運用で足りるか。`paths:` を付けて常時の展開を避けるか（pstack のスキルは「読み込まれていなければファイルを読む」と書いているので、外しても動く見込み）。setup が `rules/` 以外にも書くかどうかは未確認。
+
+### P3: `setup.sh` の marketplace add で残った Low（2026-12-09 の security-reviewer）
+
+テンプレートは自分で書く信頼済みのファイルなので、どれも実害は出にくい。
+
+- `extraKnownMarketplaces` の `repo` と `url` は、文字列であることしか検証していない。`-` で始まれば CLI のオプションとして読まれ、タブや改行が入ればタブ区切りの受け渡しが崩れる。`enabledPlugins` のキーも同じ
+- `claude plugin marketplace add` の stderr を捨てているので、失敗の原因（認証、到達不能など）が記録に残らない
+
+**決めること**: 検証を正規表現（github は `owner/repo`、git は `https://`・`ssh://`・`git@` で始まるもの）まで締めるか。stderr を失敗の記録に添えるか。
