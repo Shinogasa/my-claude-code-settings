@@ -61,6 +61,12 @@ class SuggestSkillRoutingTests(unittest.TestCase):
         context = self.assert_injected(SUBMIT, submit("設計し直したい"))
         self.assertIn("応答の本文", context)
 
+    def test_submit_context_shows_filled_example_line(self):
+        # 2026-12-09 の受け入れ確認 (a) 2回目: 書式を明記しても、口調に合わせた文に言い換えて書式の行が出なかった
+        context = self.assert_injected(SUBMIT, submit("設計し直したい"))
+        self.assertIn("進め方の提案: superpowers brainstorming — ", context)
+        self.assertIn("言い換えず", context)
+
     def test_submit_injects_for_path_like_prompts(self):
         # 名前の直後が / のパス、/ 単独、全角の／、空の発言はコマンドではない
         for prompt in ["/tmp/foo/bar を読んで", "/", "／clear", ""]:
