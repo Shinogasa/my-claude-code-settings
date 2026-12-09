@@ -1,7 +1,7 @@
 ---
 adr: 57
 date: 2026-11-25
-status: accepted
+status: superseded by 0069
 ---
 
 # grilling skill を上流からフォークし、推奨回答を外す

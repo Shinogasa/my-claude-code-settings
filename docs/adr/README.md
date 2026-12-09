@@ -98,7 +98,7 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0024](0024-jp-doc-review-hook.md) | 日本語文書のレビューとスキルの読み込み確認をフックで行う | 2026-10-01 | accepted |
 | [0025](0025-jp-doc-review-at-pr-creation.md) | 日本語文書のレビューの時機をPR作成時に移す | 2026-10-04 | accepted |
 | [0026](0026-codex-separate-personal-home.md) | Codexの個人用に `CODEX_HOME` を分ける | 2026-10-04 | accepted |
-| [0027](0027-code-learning-focus-area-cap.md) | 本人が宣言した重点学習領域だけコード学習の上限を上げる | 2026-10-08 | accepted |
+| [0027](0027-code-learning-focus-area-cap.md) | 本人が宣言した重点学習領域だけコード学習の上限を上げる | 2026-10-08 | superseded by 0068 |
 | [0028](0028-work-principles-delivery.md) | 仕事の原則集を、書き出したコピーと独立したレビュワーで届ける | 2026-10-08 | accepted |
 | [0029](0029-test-runner-split-and-parallel.md) | テストを遅い組と分けて、uvの一時環境で並列に実行する | 2026-10-09 | accepted |
 | [0030](0030-setup-state-batch-invocation.md) | setup.sh から setup-state.py を対象ごとではなく一括で呼ぶ | 2026-10-09 | accepted |
@@ -121,20 +121,23 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0047](0047-unmerged-branch-delete-guard.md) | origin/main に取り込まれていないローカルブランチの削除を、フックで止める | 2026-11-03 | accepted |
 | [0048](0048-depth-questions-and-instruments.md) | 完了条件を深くする4問と、道具で測ったかの区別を既存のruleに足す | 2026-11-04 | accepted |
 | [0049](0049-no-new-assets-from-ecc.md) | ECC（affaan-m/ECC）からは、新しい資産を導入しない | 2026-11-06 | accepted |
-| [0050](0050-code-learning-judgment-line-hook.md) | コード学習の判定を、開示の前に一行で残させ、Stopフックで有無を確かめる（学習storeの `observed_at` の自動化を含む） | 2026-11-12 | accepted |
+| [0050](0050-code-learning-judgment-line-hook.md) | コード学習の判定を、開示の前に一行で残させ、Stopフックで有無を確かめる（学習storeの `observed_at` の自動化を含む） | 2026-11-12 | accepted（判定の一行とStopフックは0068で廃止） |
 | [0051](0051-unify-worktree-location.md) | worktreeの置き場所を、ホストごとにrepoの中の1か所へ固定する | 2026-11-17 | accepted |
-| [0052](0052-code-learning-read-form.md) | AIが書いた正しいコードの読解を、コード学習の形式「Read」として切り出す | 2026-11-17 | accepted |
+| [0052](0052-code-learning-read-form.md) | AIが書いた正しいコードの読解を、コード学習の形式「Read」として切り出す | 2026-11-17 | accepted（出題の仕方・回数・ヒントは0068で部分置換） |
 | [0053](0053-session-rename-nudge-hook.md) | ブランチ作成後の /rename 提案を、PostToolUse フックで促す | 2026-11-18 | accepted |
 | [0054](0054-handoff-fork-into-repo-tasks.md) | handoff skill を上流からフォークし、引き継ぎ資料を作業repoの `tasks/handoff/` に置く | 2026-11-19 | accepted |
 | [0055](0055-transcript-retention-one-year.md) | Claude Code のセッションログの保持期間 | 2026-11-19 | accepted |
 | [0056](0056-personal-overlay-non-env-keys.md) | 個人プロファイルのoverlayに、`env` 以外のキーも通す | 2026-11-19 | accepted |
-| [0057](0057-grilling-fork-without-recommendation.md) | grilling skill を上流からフォークし、推奨回答を外す | 2026-11-25 | accepted |
-| [0058](0058-design-predict-fixed-axes.md) | 設計Predictを固定3軸で数え、欠落したときだけ追加で問う | 2026-12-03 | accepted |
+| [0057](0057-grilling-fork-without-recommendation.md) | grilling skill を上流からフォークし、推奨回答を外す | 2026-11-25 | superseded by 0069 |
+| [0058](0058-design-predict-fixed-axes.md) | 設計Predictを固定3軸で数え、欠落したときだけ追加で問う | 2026-12-03 | accepted（理由フェーズと追加の問いは0068で部分置換） |
 | [0059](0059-mods-in-settings-repo-folder-marketplace.md) | Claude Code の mod を設定リポジトリに置き、手元のフォルダのマーケットプレイスとして入れる | 2026-12-03 | accepted |
 | [0060](0060-pattern-catalog-for-any-language.md) | パターンカタログを、重点学習中でない言語にも使う | 2026-12-03 | accepted |
 | [0061](0061-language-conventions-from-primary-sources.md) | 言語の規約を、一次資料に基づく短い rule と出典つき参照資料に分けて入れる | 2026-12-04 | accepted |
-| [0062](0062-code-learning-count-by-form.md) | コード学習を形式ごとに数え、ヒントの数を記録に持たせる | 2026-12-03 | accepted |
-| [0063](0063-off-learning-observations.md) | 学習イベントの外で出た観測を、学習store に1件ずつ記録する | 2026-12-05 | accepted |
+| [0062](0062-code-learning-count-by-form.md) | コード学習を形式ごとに数え、ヒントの数を記録に持たせる | 2026-12-03 | accepted（ヒントの上限と保存前の確認は0068で部分置換） |
+| [0063](0063-off-learning-observations.md) | 学習イベントの外で出た観測を、学習store に1件ずつ記録する | 2026-12-05 | accepted（毎ターンの一行・Stopフック・H1は0068で部分置換） |
 | [0064](0064-security-reviewer-cross-model-in-workspace.md) | security-reviewer を、作業リポジトリが同名の定義で別系列のモデルへ上書きできるようにする | 2026-12-05 | accepted |
 | [0065](0065-report-evidence-stop-hook.md) | push・PR作成・コミットの報告を、成功したコマンドで裏付ける Stop フック | 2026-12-05 | accepted |
 | [0066](0066-persona-source-check-record.md) | ペルソナと原作との照合結果を `docs/research/` に残し、違和感が出たら読み直して追記する | 2026-11-03 | accepted（旧番号0047。0047の重複を2026-12-07に解消） |
+| [0067](0067-jp-doc-reviewer-launch-guard.md) | jp-doc-reviewer の起動時に、直せるファイルと差分を確かめて渡す | 2026-12-07 | accepted |
+| [0068](0068-learning-mode-subtraction.md) | 学習モードから測定アーティファクトと過剰な統制を取り除く | 2026-12-09 | accepted |
+| [0069](0069-grilling-three-tier-triage.md) | grilling の問いを、不可逆性と重要度で3段階に仕分ける | 2026-12-09 | accepted |
