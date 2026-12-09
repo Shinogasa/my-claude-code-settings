@@ -31,6 +31,7 @@ SESSION_RULES = (
     "rules/security-review-policy.md",
     "rules/fix-completion-criteria.md",
     "rules/off-learning-observations.md",
+    "rules/skill-routing.md",
 )
 
 # 生成物の rule と、setup.sh が既定で書き写す元
