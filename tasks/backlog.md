@@ -1801,3 +1801,22 @@ README の使用例（`init`・`status`・`list`・`axes`・`forms`・`record`�
 そのまま打つと `Permission denied` になる。rule や skill は `python3 ~/.claude/bin/learning-store.py` と書いているので、AI の保存は影響を受けない。
 
 **決めること**: 使用例を `python3 "$LEARNING_STORE" ...` に書き直すか、CLI に実行権限（`chmod +x`）を付けるか。
+
+## pstack プラグインの導入（2026-12-09）の残り
+
+### P3: autoUpdate で上流の変更が審査なしに入る
+
+`settings.json.template` の `extraKnownMarketplaces.cursor-plugins` は `autoUpdate: true` で、ref も固定していない。
+導入時点の pstack（`harness/pstack/claude-code`）は skills と agents だけでフックは無いが、更新後もそうだとは限らない。
+`cursor/plugins` は複数のプラグインが同居するリポジトリで、skills と agents の中身もエージェントへの指示そのものになる。
+autoUpdate は、本人がこのリスクを承知のうえで選んだ（2026-12-09 の security-reviewer で Medium）。
+
+**決めること**: `source` に ref（タグかコミット）を固定できるかを一次ドキュメントで確かめ、固定して更新はPRで上げるか。固定できないなら、autoUpdate を外して手動で更新し、更新のたびにフック・`.mcp.json`・スクリプトが増えていないかを差分で確かめるか。
+
+### P3: `rules/pstack-models.md` が、レビューの対象外のまま毎セッション読み込まれる
+
+`/pstack:setup-pstack` は `~/.claude/rules/pstack-models.md`（本体の `rules/` へのリンク）に書き込み、`.gitignore` で追跡から外している。
+`paths:` が無いので全セッションに展開され、Codex の `~/.codex/rules` からも見える。それでいて、中身は差分にもPRにも出てこない。
+pstack の更新でモデル設定以外の指示が書き込まれても、気づけない（2026-12-09 の security-reviewer で Medium）。
+
+**決めること**: 初回の生成後に中身を目で確かめる運用で足りるか。`paths:` を付けて常時の展開を避けるか（pstack のスキルは「読み込まれていなければファイルを読む」と書いているので、外しても動く見込み）。setup が `rules/` 以外にも書くかどうかは未確認。
