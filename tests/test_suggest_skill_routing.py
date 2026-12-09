@@ -56,6 +56,11 @@ class SuggestSkillRoutingTests(unittest.TestCase):
             with self.subTest(word=word):
                 self.assertIn(word, context)
 
+    def test_submit_context_puts_proposal_line_in_response_body(self):
+        # 2026-12-09 の受け入れ確認 (a): 提案を AskUserQuestion の問いの中だけに書き、本文の行が出なかった
+        context = self.assert_injected(SUBMIT, submit("設計し直したい"))
+        self.assertIn("応答の本文", context)
+
     def test_submit_injects_for_path_like_prompts(self):
         # 名前の直後が / のパス、/ 単独、全角の／、空の発言はコマンドではない
         for prompt in ["/tmp/foo/bar を読んで", "/", "／clear", ""]:
