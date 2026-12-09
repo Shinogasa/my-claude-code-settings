@@ -38,6 +38,11 @@ class TestSkillRoutingRule(unittest.TestCase):
         # 2026-12-09 の受け入れ確認 (a): 提案を確認の問いの中だけに書くと、出た回を会話記録から数えられない
         self.assertIn("応答の本文", self.rule)
 
+    def test_rule_allows_proposal_at_question_start(self):
+        # 2026-12-09 の受け入れ確認 (a) 3回目: 本文に書かせる指示を2回強めても、問いの中にしか書かれなかった
+        self.assertIn("問いの書き出し", self.rule)
+        self.assertNotIn("問いの中だけに書くと", self.rule)
+
     def test_rule_uses_task_as_decision_unit(self):
         # 会話単位だと、前のタスクの完了後に来た別件に提案が出なくなる（設計書の「提案する条件」）
         self.assertIn("現在のタスク", self.rule)
