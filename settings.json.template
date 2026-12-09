@@ -260,6 +260,29 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -f ~/.claude/hooks/suggest-skill-routing.py ]; then python3 ~/.claude/hooks/suggest-skill-routing.py user-prompt-submit; else echo '{\"systemMessage\":\"フック（~/.claude/hooks/suggest-skill-routing.py）が見つからないので検査しなかった。設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "matcher": "pstack:.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -f ~/.claude/hooks/suggest-skill-routing.py ]; then python3 ~/.claude/hooks/suggest-skill-routing.py user-prompt-expansion; else echo '{\"systemMessage\":\"フック（~/.claude/hooks/suggest-skill-routing.py）が見つからないので検査しなかった。設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

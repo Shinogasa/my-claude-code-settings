@@ -141,3 +141,4 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0067](0067-jp-doc-reviewer-launch-guard.md) | jp-doc-reviewer の起動時に、直せるファイルと差分を確かめて渡す | 2026-12-07 | accepted |
 | [0068](0068-learning-mode-subtraction.md) | 学習モードから測定アーティファクトと過剰な統制を取り除く | 2026-12-09 | accepted |
 | [0069](0069-grilling-three-tier-triage.md) | grilling の問いを、不可逆性と重要度で3段階に仕分ける | 2026-12-09 | accepted |
+| [0070](0070-skill-routing-suggest-hook.md) | 依頼の種類に応じた手順の提案を、rule と UserPromptSubmit フックで促す | 2026-12-09 | accepted |
