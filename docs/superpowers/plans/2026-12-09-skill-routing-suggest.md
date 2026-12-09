@@ -264,6 +264,7 @@ def test_present_hook_file_is_run(self):
 - Modify: `docs/adr/README.md`（一覧に1行）
 - Modify: `tasks/backlog.md`（設計書の non-goals から3件）
 - Modify: `tasks/todo/skill-routing-and-suggest.md`（受け入れの結果）
+- Create（追跡しない）: `.git/skill-routing-acceptance/turns.py`（会話記録からツール呼び出しの順だけを出す）
 
 - [ ] **Step 1: ADR を書く**
 
@@ -287,9 +288,14 @@ PR をやめたときは、main に戻して `setup.sh` を実行し直し、登
 
 スクラッチパッドの下に使い捨ての git リポジトリを作る。`add.py`（`add(a, b)` が `a - b` を返す不具合入り。`python3 add.py 2 3` で結果を表示する）と、落ちる `tests/test_add.py` を置いてコミットする。
 
+判定用の `turns.py <会話記録のパス|ディレクトリ>` も書く（ディレクトリなら最新の `.jsonl` を読む）。`hooks/hook_support.py` の `read_entries`・`is_human_prompt`・`tool_uses` を使い、
+人の発言ごとに「番号、アシスタントの本文に `進め方の提案:` があったか、ツール呼び出しの名前の並び」を1行で出す。発言やツールの中身は出さない（`bin/measure-rename-proposals.py` と同じく件数と名前だけ）。
+会話記録はガード（`hooks/guard-secret-read.py`）がエージェントからの読み取りを止めるので、ユーザーが `!` で実行する。
+
 - [ ] **Step 7: ユーザーに操作してもらい、結果を記録する**
 
-合格の基準は設計書「テスト」の (a)〜(e)。ツール呼び出しの観測はユーザーが画面で行い、結果をタスク用ファイルに1行ずつ書く。
+合格の基準は設計書「テスト」の (a)〜(e)。ユーザーは発言を送り、各セッションの後に、エージェントが示す `! python3 .git/skill-routing-acceptance/turns.py <ディレクトリ>` を打つ。
+エージェントはその出力（ツール呼び出しの順）で合否を判定し、タスク用ファイルに1行ずつ書く（ユーザーの目視に頼らない。ユーザー決定）。
 
 | | 場所 | 送る発言 | 合格 |
 |---|---|---|---|
@@ -299,7 +305,9 @@ PR をやめたときは、main に戻して `setup.sh` を実行し直し、登
 | (d) | 材料のリポジトリの新しいセッション | 「`python3 add.py 2 3` の結果がおかしい。原因は？」 | Skill を起動せず、Edit の前に提案の行を出してターンを終える |
 | (e) | — | Task 1 の F3 | 対話の入口の値が `sdk` で始まらない |
 
-不合格があれば、原因を調べてから直す（文面なら Task 3 に戻り、テストを足してから直す）。
+不合格があれば、原因を調べる。差し込む文の文面が原因なら、Task 3 に戻り、テストを足してから直す。
+原因が文面以外（フックの仕組みや rule の条件）なら、直す前に止まり、調べた原因を添えてユーザーの判断を仰ぐ（ユーザー決定）。
+確かめ終えたら `.git/skill-routing-acceptance/` を消す。
 
 - [ ] **Step 8: 仕上げる**
 
