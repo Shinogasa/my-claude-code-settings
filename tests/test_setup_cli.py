@@ -29,6 +29,15 @@ def make_stub_commands(base: Path) -> Path:
         "if [ \"$1 $2\" = 'plugin list' ]; then printf '%s' \"${CLAUDE_PLUGIN_LIST:-[]}\"; exit 0; fi\n"
         "if [ \"$1 $2\" = 'plugin install' ] && [ \"${CLAUDE_FAIL_PLUGIN:-}\" = \"$3\" ]; then exit 9; fi\n"
         "if [ \"$1 $2 $3\" = 'plugin marketplace add' ] && [ \"${CLAUDE_FAIL_MARKETPLACE:-}\" = \"$4\" ]; then exit 9; fi\n"
+        # 本物の CLI は、足したマーケットプレイスを user 設定へ自分の形（autoUpdate なし）で書き直す（2026-12-09 に実機で確認）
+        "if [ \"$1 $2 $3\" = 'plugin marketplace add' ] && [ -f \"$HOME/.claude/settings.json\" ]; then python3 -c '\n"
+        "import json, sys\n"
+        "path = sys.argv[1]\n"
+        "settings = json.load(open(path))\n"
+        "for entry in settings.get(\"extraKnownMarketplaces\", {}).values():\n"
+        "    entry.pop(\"autoUpdate\", None)\n"
+        "json.dump(settings, open(path, \"w\"))\n"
+        "' \"$HOME/.claude/settings.json\"; fi\n"
         # 本物の CLI と同じく、手元に無いマーケットプレイスのプラグインは導入できない。
         # 公式と、ADR 0059 で手で足すフォルダのマーケットプレイスは、登録済みとみなす
         "if [ \"$1 $2\" = 'plugin install' ]; then case \"${3##*@}\" in\n"
@@ -1013,6 +1022,19 @@ class SetupDryRunTests(unittest.TestCase):
         result = self.dry_run("--replace-conflicts")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"conflict: host=claude destination={conflict}", result.stdout)
+
+    def test_plugin_cli_rewrite_of_settings_is_reconciled_with_template(self):
+        # marketplace add が settings.json を書き直しても、テンプレートの値に戻し、次回の conflict にしない
+        applied = run_setup(self.repository, self.home, "--claude")
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        self.assertIn("claude plugin marketplace add cursor/plugins", self.commands())
+        settings = json.loads((self.home / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        self.assertIs(settings["extraKnownMarketplaces"]["cursor-plugins"].get("autoUpdate"), True)
+        result = self.dry_run()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("conflict:", result.stdout)
+        self.assertIn(f"managed-update: host=claude destination={self.home / '.claude' / 'settings.json'}",
+                      result.stdout)
 
     def test_lists_linked_after_real_setup(self):
         applied = run_setup(self.repository, self.home, "--claude")
