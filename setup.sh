@@ -716,14 +716,17 @@ check_personal_codex_home() {
   fi
 }
 
+# 引数に strict を渡すと、既存の settings.json を辞書として読めないときに作り直さず失敗する。
+# プラグイン操作の後の再適用で使う。通常の適用は conflict 判定と退避を通るので、従来どおり作り直す
 prepare_claude_files() {
+  local require_existing="${1:-}"
   CLAUDE_SETTINGS_STAGED="$(mktemp "$CLAUDE_DIR/.settings.json.setup.XXXXXX")" || return 1
   CLAUDE_PERSONAL_STAGED="$(mktemp "$CLAUDE_DIR/.settings.personal.json.setup.XXXXXX")" || return 1
   chmod 600 "$CLAUDE_SETTINGS_STAGED" "$CLAUDE_PERSONAL_STAGED" || return 1
   python3 - "$SCRIPT_DIR/settings.json.template" "$CLAUDE_DIR/settings.json" \
     "$SCRIPT_DIR/env.json.template" "$CLAUDE_SETTINGS_STAGED" \
     "$CLAUDE_PERSONAL_STAGED" "$SETUP_MERGE_ENV" "$CODEX_DIR" "$CODEX_PERSONAL_DIR" \
-    "$STATE_TOOL" "$(state_path claude)" <<'PY'
+    "$STATE_TOOL" "$(state_path claude)" "$require_existing" <<'PY'
 import importlib.util
 import json
 import os
@@ -732,13 +735,14 @@ from pathlib import Path
 
 (
     settings_template, settings_destination, env_template, settings_staged, personal_staged, merge_env,
-    codex_home, codex_personal_home, state_tool, state_file,
+    codex_home, codex_personal_home, state_tool, state_file, require_existing,
 ) = sys.argv[1:]
 spec = importlib.util.spec_from_file_location("setup_state", state_tool)
 state_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(state_module)
 existing_path = Path(settings_destination)
 settings = {}
+loaded_existing = False
 try:
     if (
         existing_path.is_file()
@@ -748,8 +752,13 @@ try:
         candidate = json.loads(existing_path.read_text(encoding="utf-8"))
         if isinstance(candidate, dict):
             settings = candidate
+            loaded_existing = True
 except (OSError, UnicodeError, json.JSONDecodeError):
     pass
+if require_existing == "strict" and not loaded_existing:
+    # 空の設定から作り直すと、利用者の設定が退避なしで消える。置き換えずに止め、次回の conflict 判定に任せる
+    print(f"{settings_destination} を辞書として読めないので、テンプレートを当て直しませんでした。", file=sys.stderr)
+    raise SystemExit(1)
 template = json.loads(Path(settings_template).read_text(encoding="utf-8"))
 # テンプレートから消したキーは、前回テンプレートが書いた値のままなら消す（3-way）。
 # 適用後に誰かが書き換えた値は残し、消さなかったことを知らせる
@@ -1189,7 +1198,7 @@ if selected_claude; then
   # plugin の CLI は user の settings.json を自分の形で書き直す（marketplace add は autoUpdate を落とす）。
   # 記録した後の書き換えが次回の conflict にならないよう、今の中身にテンプレートを当て直して記録し直す
   if [ "$CLAUDE_PLUGIN_CLI_WROTE" = true ]; then
-    { snapshot_targets && prepare_claude_files && validate_target_snapshots \
+    { snapshot_targets && prepare_claude_files strict && validate_target_snapshots \
       && commit_claude_files \
         "$(state_path claude)" \
         "$(target_snapshot_for_destination "$CLAUDE_DIR/settings.json")" \
