@@ -1,7 +1,7 @@
 ---
 adr: 27
 date: 2026-10-08
-status: accepted
+status: superseded by 0068
 ---
 
 # 本人が宣言した重点学習領域だけコード学習の上限を上げる
