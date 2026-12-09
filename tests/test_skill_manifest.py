@@ -329,16 +329,46 @@ class TestGrillingFork(unittest.TestCase):
         openai = (self.skill_dir / "agents" / "openai.yaml").read_text(encoding="utf-8")
         self.assertIn('display_name: "Grilling"', openai)
 
-    def test_asks_without_recommended_answer(self):
-        # 推奨を先に出すと、ユーザーは承認だけを返しやすい（2026-11-19 の観測で defer の発生源だった）
+    def test_triages_frontier_into_three_tiers(self):
+        # 全問で推奨を伏せて理由を書かせると負荷が高い。推奨を伏せるのは [Core] だけにし、残りは推奨付き・既定値の明示に分ける
         text = self.skill_md.read_text(encoding="utf-8")
+        for marker in ("**design tree**", "**frontier**", "**`[Core]` (max 2 per round)**",
+                       "**`[Recommended]` (all other open decisions)**",
+                       "**`Assumed defaults` (surfaced, not asked)**", "dispatch a sub-agent"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, text)
+
+    def test_core_asks_without_recommendation_and_with_reason(self):
+        # 推奨を先に出すと、ユーザーは承認だけを返しやすい（2026-11-19 の観測で defer の発生源だった）。[Core] では伏せる
+        text = self.skill_md.read_text(encoding="utf-8")
+        core = text[text.index("**`[Core]`"):text.index("**`[Recommended]`")]
+        for marker in ("**none marked as preferred**", "keep your own answer to yourself",
+                       "their choice and the reason behind it", "defer the rest to the next round"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, core)
         self.assertNotIn("➡️", text)
         self.assertNotIn("recommended answer", text)
         self.assertNotIn('"yes" accepts', text)
 
+    def test_recommended_tier_has_axis_and_bulk_approval(self):
+        text = self.skill_md.read_text(encoding="utf-8")
+        recommended = text[text.index("**`[Recommended]`"):text.index("**`Assumed defaults`")]
+        for marker in ("Mark one option **(Recommended)**", "evaluation axis", "in one concise line",
+                       "bulk-approve", "only needs to state a reason when overriding"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, recommended)
+
+    def test_assumed_defaults_are_listed_not_asked(self):
+        text = self.skill_md.read_text(encoding="utf-8")
+        self.assertIn("Do not turn these into numbered questions", text)
+        self.assertIn("**Assumed defaults** (speak up only to override)", text)
+        self.assertIn("all assumed defaults have been surfaced", text)
+
     def test_gives_own_view_after_user_answers(self):
         text = self.skill_md.read_text(encoding="utf-8")
         self.assertIn("after the user answers", text)
+        self.assertIn("do not add redundant commentary", text)
+        self.assertIn("do not fire separate `★ Predict`", text)
 
     def test_upstream_unchanged_since_fork(self):
         # フォークには上流の更新が自動で入らない。submoduleを進めて上流が変わったら、ここで落とす。
