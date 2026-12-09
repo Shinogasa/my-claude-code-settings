@@ -218,6 +218,15 @@ class PrReviewTests(HookCase):
         self.assertIn("jp-doc-reviewer", reason)
         self.assertIn("main", reason)
 
+    def test_reason_says_the_whole_command_did_not_run(self):
+        # 前段の push まで走ったと誤読して「push 済み」と報告した（2026-12-08）
+        self.commit_file("docs/a.md", JP_LONG)
+        for command in ("git push -u origin feature && gh pr create --fill", "gh pr create --base nope"):
+            with self.subTest(command=command):
+                reason = self.reason(self.pr(command, session=command))
+                self.assertIn("コマンドは丸ごと実行していない", reason)
+                self.assertIn("git push", reason)
+
     def test_reason_asks_to_show_pairs_without_summary(self):
         # 直した内容を、ユーザーが元と後の対で確かめられるようにする（ADR 0038）
         self.commit_file("docs/a.md", JP_LONG)

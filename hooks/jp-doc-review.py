@@ -27,6 +27,17 @@ from hook_support import (  # noqa: E402
     TranscriptError, completed_tool_use_ids, emit, read_entries, tool_use_ids, tool_uses, with_messages,
 )
 
+# 止めたのはBashのコマンド全体。&& でつないだ前段まで走ったと誤読し、push 済みと報告した事例がある（2026-12-08）
+NOT_RUN_NOTE = "このコマンドは丸ごと実行していない。&& や ; でつないだ前後のコマンド（git push など）も走っていない。"
+
+
+def _deny_bash(reason: str) -> dict:
+    return {"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": f"{reason}\n{NOT_RUN_NOTE}",
+    }}
+
 
 @functools.lru_cache(maxsize=None)
 def sources():
@@ -624,13 +635,9 @@ def handle_pre_tool_use_bash(payload: dict) -> None:
         _check_pr_create(payload, command)
     except Exception as error:  # PR作成と分かった後の失敗は、終了コード1で通さず止める側に倒す
         print(f"jp-doc-review pre-tool-use-bash: {type(error).__name__}: {error}", file=sys.stderr)
-        emit({"hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": f"日本語の文書のレビュー対象を確かめられなかったので、このPRはまだ作っていない"
-                                        f"（{type(error).__name__}: {error}）。原因を直してから、もう一度 gh pr create を実行して。"
-                                        "急ぐときは、ユーザーが自分の端末で gh pr create を実行すれば、このフックを通らずに作れる。",
-        }})
+        emit(_deny_bash(f"日本語の文書のレビュー対象を確かめられなかったので、このPRはまだ作っていない"
+                        f"（{type(error).__name__}: {error}）。原因を直してから、もう一度 gh pr create を実行して。"
+                        "急ぐときは、ユーザーが自分の端末で gh pr create を実行すれば、このフックを通らずに作れる。"))
 
 
 def _check_pr_create(payload: dict, command: str) -> None:
@@ -649,12 +656,8 @@ def _check_pr_create(payload: dict, command: str) -> None:
         if payload.get("agent_type"):
             emit({"systemMessage": f"{reason}\n日本語の文書をレビューしないまま、サブエージェントのPR作成を通した。"})
             return
-        emit({"hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": f"{reason}\n日本語の文書のレビュー対象を決められないので、このPRはまだ作っていない。\n"
-                                        "cd <リポジトリの絶対パス> && gh pr create ... の形で、もう一度実行して。",
-        }})
+        emit(_deny_bash(f"{reason}\n日本語の文書のレビュー対象を決められないので、このPRはまだ作っていない。\n"
+                        "cd <リポジトリの絶対パス> && gh pr create ... の形で、もう一度実行して。"))
         return
     if not roots:
         return
@@ -693,12 +696,8 @@ def _handle_pr_create(key: str, payload: dict, root: Path, command: str) -> None
             emit({"systemMessage": f"日本語の文書のレビュー対象を決められなかった（{error}）"})
             return
         write_json(_pr_state_path(key), {**state, state_id: {"paths": [], "transcript_offset": _transcript_size(payload)}})
-        emit({"hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": f"日本語の文書のレビュー対象を決められなかった（{error}）。"
-                                        "--base の指定を確かめて、もう一度 gh pr create を実行して。2回目は止めない。",
-        }})
+        emit(_deny_bash(f"日本語の文書のレビュー対象を決められなかった（{error}）。"
+                        "--base の指定を確かめて、もう一度 gh pr create を実行して。2回目は止めない。"))
         return
     messages = [f"制御文字を含むパスの{unsafe}件は、日本語の文書のレビュー対象から外した。名前を確かめてほしい"] if unsafe else []
     candidates = authored + others
@@ -718,11 +717,7 @@ def _handle_pr_create(key: str, payload: dict, root: Path, command: str) -> None
         return
     diff = _write_pr_diff(key, root, base_ref, candidates)
     write_json(_pr_state_path(key), {**state, state_id: {"paths": candidates, "transcript_offset": _transcript_size(payload)}})
-    emit(with_messages({"hookSpecificOutput": {
-        "hookEventName": "PreToolUse",
-        "permissionDecision": "deny",
-        "permissionDecisionReason": _pr_reason(base or base_ref, authored, others, diff),
-    }}, messages))
+    emit(with_messages(_deny_bash(_pr_reason(base or base_ref, authored, others, diff)), messages))
 
 
 def _confluence_path(key: str) -> Path:
