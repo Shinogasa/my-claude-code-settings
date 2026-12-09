@@ -67,7 +67,10 @@ class TestSkillRoutingRule(unittest.TestCase):
 
     def test_rule_confirms_completion_criteria_before_measuring(self):
         # 2026-12-09 の受け入れ確認 (c): pstack が完了条件に触れずに計測を始め、ターンの終わりまで続けた
-        self.assertIn("計測や調査を始める前", self.rule)
+        self.assertIn("計測や編集を始める前", self.rule)
+        # 最終レビュー: 無条件だと、明確な依頼（fix-completion-criteria の対象外）や /pstack:poteto-help でも止まる
+        self.assertIn("完了条件の対象のタスク", self.rule)
+        self.assertIn("読み取りは先にしてよい", self.rule)
 
     def test_rule_overrides_using_superpowers(self):
         self.assertIn("using-superpowers", self.rule)
