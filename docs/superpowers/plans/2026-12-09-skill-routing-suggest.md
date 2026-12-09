@@ -5,7 +5,7 @@
 **Goal:** 依頼の種類が変わる区切りでエージェントが superpowers / pstack の手順を提案するよう、rule と UserPromptSubmit / UserPromptExpansion のフックを入れる。
 
 **Architecture:** 判断の基準と振る舞いは常時読み込みの `rules/skill-routing.md` に書く。ステートレスなフック `hooks/suggest-skill-routing.py` が、発言のたびに3行以内の行動制約を、`/pstack:*` の展開時に優先順位を差し込む。
-フックの入力の形と実行環境の値は推測で作らず、最初のタスクで、使い捨てのプローブで実測してから本番のフックを書く。
+フックの入力の形と実行環境の値は推測で作らず、最初のタスクで使い捨てのプローブを使って実測してから、本番のフックを書く。
 
 **Tech Stack:** Python 3（標準ライブラリのみ）、unittest（`bash tests/run.sh` が pytest-xdist で並列に流す）、Claude Code の hooks、Markdown の rule・ADR
 
@@ -54,7 +54,7 @@
 
 - [ ] **Step 1: 並列セッションを確かめ、ローカル設定を書き換えてよいかをユーザーに確認する**
 
-`bin/detect-parallel-sessions` を実行する。プローブは、このリポジトリで新しく開いたすべてのセッションの発言の先頭40文字をログに残すことも添えて、`AskUserQuestion` で確認を取る。
+`bin/detect-parallel-sessions` を実行する。プローブが、このリポジトリで新しく開いたすべてのセッションの発言の先頭40文字をログに残すことも添えて、`AskUserQuestion` で確認を取る。
 
 - [ ] **Step 2: プローブを書く**
 
