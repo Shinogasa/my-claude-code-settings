@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Callable, Iterable, List, NamedTuple, Optional
+from typing import Callable, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 HOOK_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(HOOK_DIR))
@@ -34,6 +34,15 @@ SAFE_GIT_CONFIG = ("-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null
 # 差分の中身を作るサブコマンド。textconv と外部 diff を使わせない
 DIFF_SUBCOMMANDS = {"diff", "log", "diff-tree"}
 SPEC_DIRS = (("docs", "specs"), ("docs", "superpowers", "specs"))
+# PR 作成前のセルフレビューの5項目。設計書の 11-3 の文言をそのまま使う
+SELF_REVIEW_ITEMS: Tuple[str, ...] = (
+    "背景・利用ケース・成功の条件だけを読んで、何のための変更かを1文で言えるか",
+    "会話でしか通じない語・日付・「合意した」が残っていないか",
+    "「AI の提案（未確認）」が残っていないか。理由・比べた案・失敗するケースは、実際に誰かが決めたものか",
+    "判断表や手順を、実装と1回照らしたか",
+    "経緯でまとめた節（「〜で合意」「見送った指摘」）が残っていないか",
+)
+CONFIRMED_NOTE = "（確認済みの記録と内容が同じなので、手順1の起動は不要）"
 
 Git = Callable[..., str]
 
@@ -46,6 +55,13 @@ class SpecScan(NamedTuple):
     paths: List[str]  # realpath の絶対パス（並べ替え済み）
     unsafe: int  # 制御文字を含むため外した件数
     missing: int  # 作業ツリーに無いため外した件数
+
+
+class Stage(NamedTuple):
+    """PR 作成時の読み手確認の段の結果。"""
+    action: str  # "deny"（止める）・"pass"（同じ呼び出しの重複なので通す）・"continue"（日本語レビューの段へ進む）
+    reason: str  # deny のときの止める理由。ほかは空
+    messages: List[str]  # systemMessage に出す文
 
 
 def _git_env() -> dict:
@@ -275,3 +291,106 @@ def cleanup_old_state() -> None:
     limit = time.time() - STATE_RETENTION_DAYS * 86400
     for directory in (state_dir(), _confirmed_dir()):
         _remove_older_files(directory, limit)
+
+
+def _transcript_size(payload: dict) -> Optional[int]:
+    """会話記録の今の大きさ。分からないときは None。"""
+    path = payload.get("transcript_path")
+    if not isinstance(path, str) or not path:
+        return None
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return None
+
+
+def _pr_stops_file(key: str) -> Path:
+    return state_dir() / f"{key}.pr-stops.json"
+
+
+def _names(paths: Iterable[str]) -> str:
+    return "、".join(Path(path).name for path in paths)
+
+
+def _excluded_messages(scan: SpecScan) -> List[str]:
+    messages = []
+    if scan.unsafe:
+        messages.append(f"制御文字を含むパスの{scan.unsafe}件は、設計書の読み手確認の対象から外した。名前を確かめてほしい")
+    if scan.missing:
+        messages.append(f"作業ツリーに無い設計書の{scan.missing}件は、読み手確認の対象から外した")
+    return messages
+
+
+def pr_reason(paths: List[str], confirmed: Set[str]) -> str:
+    """読み手確認の段で止める理由。設計書の 11-2 の4つの手順を、この順に番号を付けて書く。"""
+    lines = [
+        "新しい設計書を含むPRを作る前に、会話の外の読み手による確認（読み手確認）が要る。このPRはまだ作っていない。",
+        "対象の設計書:",
+        *(f"- {path}{CONFIRMED_NOTE if path in confirmed else ''}" for path in paths),
+        "次の順で進め、途中を飛ばさない。",
+        f"1. 設計書ごとに、Agent ツールで subagent_type を {READER_AGENT} にし、依頼文には設計書の絶対パスだけを書く。"
+        "確認済みの記録と内容が同じと添えた設計書は省く。",
+        "2. 読み手役の指摘のうち、出どころ（会話・コード・計測・既存の文書）のあるものは直し、元 → 後をユーザーに見せる。"
+        "出どころの無いもの（誰も決めていない理由・比べた案・失敗するケース）は書かずにユーザーに問い、"
+        "答えを設計書に入れるか「未決のこと」へ移す。",
+        "3. 確定した設計書を実装と照らしたうえで、次の5項目をユーザーに見せ、AskUserQuestion で確かめ、回答があるまで進まない。",
+        *(f"   - {item}" for item in SELF_REVIEW_ITEMS),
+        "4. 直したらコミットしてpushし、もう一度 gh pr create を実行する。2回目は読み手確認の段では止めない"
+        "（日本語の文書があれば、日本語レビューの段で1回止まる）。",
+    ]
+    return "\n".join(lines)
+
+
+def _unlaunched_messages(payload: dict, entry: dict) -> List[str]:
+    """止めた後の初めての呼び出しで、確認済みでない設計書について、止めた時点より後に読み手役を起動したかを確かめる。"""
+    paths = entry.get("paths")
+    offset = entry.get("transcript_offset")
+    start = offset if isinstance(offset, int) else 0
+    try:
+        missing = [path for path in (paths if isinstance(paths, list) else [])
+                   if isinstance(path, str) and not is_confirmed(path)
+                   and not reader_invoked(payload.get("transcript_path"), path, start_offset=start)]
+    except TranscriptError as error:
+        return [f"{READER_AGENT} を起動したかを確認できないまま、読み手確認の段を通した（{error}）"]
+    if not missing:
+        return []
+    return [f"{READER_AGENT} を起動しないまま、読み手確認の段を通した。読み手確認をしていない設計書: {_names(missing)}"]
+
+
+def pr_stage(key: str, payload: dict, root: Path, base_ref: str, state_id: str, git: Git) -> Stage:
+    """PR 作成時の読み手確認の段。日本語レビューの段の前に、セッション・リポジトリ・ブランチ（state_id）ごとに1回だけ止める。
+
+    git の失敗は呼び出し元の git が投げる例外のまま返す。止めた記録は state_dir()/<key>.pr-stops.json に持つ。
+    """
+    cleanup_old_state()
+    scan = new_specs_at_pr(git, root, base_ref)
+    messages = _excluded_messages(scan)
+    if not scan.paths:
+        return Stage("continue", "", messages)
+    file = _pr_stops_file(key)
+    stops = read_json(file)
+    entry = stops.get(state_id)
+    size = _transcript_size(payload)
+    if isinstance(entry, dict):
+        # 止めた記録は消さずに残し、以降は通す。1回のBashでフックが2回呼ばれる環境があるので、
+        # 会話記録が止めた時点から伸びていなければ同じ呼び出しの重複とみなし、日本語レビューの段を消費せずに通す
+        offset = entry.get("transcript_offset")
+        if isinstance(offset, int) and offset == size:
+            return Stage("pass", "", [])
+        if not entry.get("reported"):
+            write_json(file, {**stops, state_id: {**entry, "reported": True}})
+            messages += _unlaunched_messages(payload, entry)
+        return Stage("continue", "", messages)
+    if payload.get("agent_type"):
+        return Stage("continue", "", messages + [
+            f"サブエージェントは {READER_AGENT} を起動できないので、読み手確認の段では止めない。"
+            f"次の設計書は、読み手確認をしないままPRになる: {_names(scan.paths)}"])
+    if not agent_definition().is_file():
+        return Stage("continue", "", messages + [
+            f"{READER_AGENT} の定義が見つからない（{agent_definition()}）ので、設計書の読み手確認を省略した。"
+            f"setup.sh を実行したかと、{READER_AGENT} の定義を含むブランチを開いているかを確かめてほしい。"])
+    confirmed = {path for path in scan.paths if is_confirmed(path)}
+    # 大きさが分からないか0の会話記録では null で残す。読めない会話記録で 0 == 0 を重複と取り違えないため
+    offset = size if isinstance(size, int) and size > 0 else None
+    write_json(file, {**stops, state_id: {"paths": scan.paths, "transcript_offset": offset}})
+    return Stage("deny", pr_reason(scan.paths, confirmed), messages)

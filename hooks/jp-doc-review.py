@@ -49,6 +49,15 @@ def sources():
 
 
 @functools.lru_cache(maxsize=None)
+def reader():
+    """spec_reader.py を読み込む。PR作成の判定でだけ読み、ファイルが無いときにPR作成以外のBashを巻き込まない。"""
+    spec = importlib.util.spec_from_file_location("spec_reader", HOOK_DIR / "spec_reader.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@functools.lru_cache(maxsize=None)
 def guard():
     """guard-dangerous-bash.py を読み込む。cd の移動先の解決を、コミットの判定とそろえるために使う。"""
     spec = importlib.util.spec_from_file_location("guard_dangerous_bash", HOOK_DIR / "guard-dangerous-bash.py")
@@ -689,7 +698,10 @@ def _handle_pr_create(key: str, payload: dict, root: Path, command: str) -> None
     base = _pr_base(command)
     try:
         base_ref = _resolve_base(root, base)
-        authored, others, unsafe = pr_candidates(root, base_ref)
+        # 日本語レビューの段の前に、新しい設計書の読み手確認の段を置く（中身は spec_reader.py が持つ）
+        stage = reader().pr_stage(key, payload, root, base_ref, state_id, _git)
+        if stage.action == "continue":
+            authored, others, unsafe = pr_candidates(root, base_ref)
     except GitError as error:
         # 検査できなかったことを「問題なし」に畳まない。1回だけ止めて、理由を伝える
         if is_subagent:
@@ -699,21 +711,31 @@ def _handle_pr_create(key: str, payload: dict, root: Path, command: str) -> None
         emit(_deny_bash(f"日本語の文書のレビュー対象を決められなかった（{error}）。"
                         "--base の指定を確かめて、もう一度 gh pr create を実行して。2回目は止めない。"))
         return
-    messages = [f"制御文字を含むパスの{unsafe}件は、日本語の文書のレビュー対象から外した。名前を確かめてほしい"] if unsafe else []
+    if stage.action == "deny":
+        emit(with_messages(_deny_bash(stage.reason), stage.messages))
+        return
+    if stage.action == "pass":
+        emit(with_messages({}, stage.messages))
+        return
+    # 1回のフックで出力は1回だけ。読み手確認の段の文を先頭に置き、以降のどの出力にも合わせる
+    messages = list(stage.messages)
+    if unsafe:
+        messages.append(f"制御文字を含むパスの{unsafe}件は、日本語の文書のレビュー対象から外した。名前を確かめてほしい")
     candidates = authored + others
     if not candidates:
         emit(with_messages({}, messages))
         return
     if not yomiyasu_skill().is_file() or not reviewer_definition().is_file():
         if _mark_once(key, "missing-reviewer"):
-            emit({"systemMessage":
-                  f"yomiyasuのSKILL.mdか、{REVIEWER_AGENT}の定義が見つからないので、日本語の文書のレビューを省略した。"
-                  "skills/yomiyasuのsubmoduleと、setup.shを実行したかを確かめてほしい。"})
+            messages.append(f"yomiyasuのSKILL.mdか、{REVIEWER_AGENT}の定義が見つからないので、日本語の文書のレビューを省略した。"
+                            "skills/yomiyasuのsubmoduleと、setup.shを実行したかを確かめてほしい。")
+        emit(with_messages({}, messages))
         return
     if is_subagent:
         names = "、".join(Path(path).name for path in candidates)
-        emit({"systemMessage": f"サブエージェントは{REVIEWER_AGENT}を起動できないので、このPR作成は止めない。"
-                               f"次の日本語の文書は、レビューしないままPRになる: {names}"})
+        messages.append(f"サブエージェントは{REVIEWER_AGENT}を起動できないので、このPR作成は止めない。"
+                        f"次の日本語の文書は、レビューしないままPRになる: {names}")
+        emit(with_messages({}, messages))
         return
     diff = _write_pr_diff(key, root, base_ref, candidates)
     write_json(_pr_state_path(key), {**state, state_id: {"paths": candidates, "transcript_offset": _transcript_size(payload)}})
