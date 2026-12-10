@@ -587,6 +587,19 @@ class PrReaderStageTests(GitRepoCase):
         self.assertIn("起動は不要", confirmed_line)
         self.assertNotIn("起動は不要", other_line)
 
+    def test_confirmed_spec_edited_after_stop_is_not_reported_as_unlaunched(self):
+        # 止めた時点で「起動は不要」と伝えた設計書は、セルフレビューで直した後も、起動していないと報告しない
+        spec = self.commit_spec()
+        self.confirm(spec.read_bytes())
+        t = self.start_transcript()
+        self.assertIn("起動は不要", self.reason(self.pr(transcript=t)))
+        self.commit_spec(JP_LONG + "直した一文。")
+        self.transcript({"type": "assistant", "message": {"content": "セルフレビューで直した"}})
+        second = self.pr(transcript=t)
+        self.assertEqual(decision_of(second), "deny")
+        self.assertIn("jp-doc-reviewer", self.reason(second))
+        self.assertEqual(self.message_lines(second, "読み手確認をしていない"), [])
+
     def test_spec_changed_after_confirmation_needs_launch(self):
         spec = self.commit_spec("確認を受けた時点の設計書\n")
         self.confirm(spec.read_bytes())
@@ -676,6 +689,31 @@ class PrReaderStageTests(GitRepoCase):
         self.assertIn("jp-doc-reviewer", self.reason(result))
         [line] = self.message_lines(result, "outside-reader の定義が見つからない")
         self.assertIn("setup.sh", line)
+
+    def remove_blob(self, text):
+        """中身が text の blob を消す。名前だけの差分は読めるが、中身の差分を読む git は失敗する。"""
+        data = text.encode("utf-8")
+        sha = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+        (self.git_repo / ".git" / "objects" / sha[:2] / sha[2:]).unlink()
+
+    def test_reader_stage_messages_survive_git_error_in_jp_stage(self):
+        # 読み手確認の段の文は1回しか出ないので、その後の日本語レビューの段で git が失敗しても捨てない
+        spec = self.commit_spec()
+        self.commit_file("docs/a.md", "中身を読めなくする文書\n")
+        self.remove_blob("中身を読めなくする文書\n")
+        t = self.start_transcript()
+        self.assertEqual(decision_of(self.pr(transcript=t)), "deny")
+        self.transcript({"type": "assistant", "message": {"content": "起動せずに進める"}})
+        second = self.pr(transcript=t)
+        self.assertEqual(decision_of(second), "deny")
+        self.assertIn("決められなかった", self.reason(second))
+        [line] = self.message_lines(second, "読み手確認をしていない設計書")
+        self.assertIn(spec.name, line)
+        subagent = self.pr(session="sub", agent_type="general-purpose")
+        self.assertIsNone(decision_of(subagent))
+        self.assertIn("決められなかった", subagent[1].get("systemMessage", ""))
+        [line] = self.message_lines(subagent, "outside-reader")
+        self.assertIn(spec.name, line)
 
     def test_excluded_specs_are_counted_in_message(self):
         # 制御文字を含むパスは止める理由に並べず、作業ツリーに無い設計書と合わせて件数だけを知らせる
