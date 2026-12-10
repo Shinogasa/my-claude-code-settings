@@ -31,6 +31,7 @@ EXPECTED_PROFILES = {
     "code-explorer": ("gpt-6-sol", "medium"),
     "code-simplifier": ("gpt-6-luna", "medium"),
     "jp-doc-reviewer": ("gpt-6-sol", "high"),
+    "outside-reader": ("gpt-6-sol", "high"),
     "planner": ("gpt-6-sol", "high"),
     "principle-reviewer": ("gpt-6-sol", "high"),
     "refactor-cleaner": ("gpt-6-luna", "high"),
