@@ -17,7 +17,7 @@ from typing import Callable, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 HOOK_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(HOOK_DIR))
-from hook_support import TranscriptError, read_entries, tool_uses  # noqa: E402
+from hook_support import TranscriptError, completed_tool_use_ids, read_entries, tool_use_ids  # noqa: E402
 
 READER_AGENT = "outside-reader"
 AGENT_TOOL_NAMES = frozenset({"Agent", "Task"})
@@ -247,14 +247,18 @@ def _prompt_mentions(prompt: object, spec_path: str) -> bool:
     return any(os.path.realpath(token) == target for token in PATH_TOKEN.findall(prompt))
 
 
-def reader_invoked(transcript_path: object, spec_path: str, start_offset: int = 0) -> bool:
-    """会話記録の start_offset より後に、この設計書を渡して読み手役を起動したか。読めなければ TranscriptError。"""
+def reader_completed(transcript_path: object, spec_path: str, start_offset: int = 0) -> bool:
+    """会話記録の start_offset より後に、この設計書を渡して読み手役を起動し、それが最後まで終わったか。
+
+    完了は、同期なら結果の toolUseResult.status、非同期なら終わったときの通知の status が completed のとき。
+    利用上限・権限の拒否・中断で終わらなかった起動（killed・failed、通知の無い非同期の起動）は数えない。
+    起動と完了は同じ start_offset から読む。読めなければ TranscriptError。
+    """
     entries = read_entries(transcript_path if isinstance(transcript_path, str) else None, start_offset)
-    return any(
-        name in AGENT_TOOL_NAMES and tool_input.get("subagent_type") == READER_AGENT
-        and _prompt_mentions(tool_input.get("prompt"), spec_path)
-        for name, tool_input in tool_uses(entries)
-    )
+    launched = {tool_use_id for tool_use_id, name, tool_input in tool_use_ids(entries)
+                if name in AGENT_TOOL_NAMES and tool_input.get("subagent_type") == READER_AGENT
+                and _prompt_mentions(tool_input.get("prompt"), spec_path)}
+    return bool(launched & completed_tool_use_ids(entries))
 
 
 def _design_stops_file(key: str) -> Path:
@@ -328,8 +332,8 @@ def pr_reason(paths: List[str], confirmed: Set[str]) -> str:
         "対象の設計書:",
         *(f"- {path}{CONFIRMED_NOTE if path in confirmed else ''}" for path in paths),
         "次の順で進め、途中を飛ばさない。",
-        f"1. 設計書ごとに、Agent ツールで subagent_type を {READER_AGENT} にし、依頼文には設計書の絶対パスだけを書く。"
-        "確認済みの記録と内容が同じと添えた設計書は省く。",
+        f"1. 設計書ごとに、Agent ツールで subagent_type を {READER_AGENT} にして起動し、完了させる。依頼文には設計書の絶対パスだけを書く。"
+        "バックグラウンドで起動したときは、完了の通知が届くまで次へ進まない。確認済みの記録と内容が同じと添えた設計書は省く。",
         "2. 読み手役の指摘のうち、出どころ（会話・コード・計測・既存の文書）のあるものは直し、元 → 後をユーザーに見せる。"
         "出どころの無いもの（誰も決めていない理由・比べた案・失敗するケース）は書かずにユーザーに問い、"
         "答えを設計書に入れるか「未決のこと」へ移す。",
@@ -341,8 +345,8 @@ def pr_reason(paths: List[str], confirmed: Set[str]) -> str:
     return "\n".join(lines)
 
 
-def _unlaunched_messages(payload: dict, entry: dict) -> List[str]:
-    """止めた後の初めての呼び出しで、確認済みでない設計書について、止めた時点より後に読み手役を起動したかを確かめる。
+def _incomplete_messages(payload: dict, entry: dict) -> List[str]:
+    """止めた後の初めての呼び出しで、確認済みでない設計書について、止めた時点より後に読み手役を起動して完了したかを確かめる。
 
     止めた時点で「起動は不要」と伝えた設計書は、その後にセルフレビューで直して中身が変わっていても、確かめる対象から外す。
     """
@@ -354,12 +358,12 @@ def _unlaunched_messages(payload: dict, entry: dict) -> List[str]:
     try:
         missing = [path for path in (paths if isinstance(paths, list) else [])
                    if isinstance(path, str) and path not in confirmed and not is_confirmed(path)
-                   and not reader_invoked(payload.get("transcript_path"), path, start_offset=start)]
+                   and not reader_completed(payload.get("transcript_path"), path, start_offset=start)]
     except TranscriptError as error:
-        return [f"{READER_AGENT} を起動したかを確認できないまま、読み手確認の段を通した（{error}）"]
+        return [f"{READER_AGENT} の起動が完了したかを確認できないまま、読み手確認の段を通した（{error}）"]
     if not missing:
         return []
-    return [f"{READER_AGENT} を起動しないまま、読み手確認の段を通した。読み手確認をしていない設計書: {_names(missing)}"]
+    return [f"{READER_AGENT} の起動が完了しないまま、読み手確認の段を通した。読み手確認が完了していない設計書: {_names(missing)}"]
 
 
 def pr_stage(key: str, payload: dict, root: Path, base_ref: str, state_id: str, git: Git) -> Stage:
@@ -384,7 +388,7 @@ def pr_stage(key: str, payload: dict, root: Path, base_ref: str, state_id: str, 
             return Stage("pass", "", [])
         if not entry.get("reported"):
             write_json(file, {**stops, state_id: {**entry, "reported": True}})
-            messages += _unlaunched_messages(payload, entry)
+            messages += _incomplete_messages(payload, entry)
         return Stage("continue", "", messages)
     if payload.get("agent_type"):
         return Stage("continue", "", messages + [
@@ -414,16 +418,17 @@ ERROR_STOP_KEY = "<error>"  # 設計書ではなく、フック自身の失敗�
 
 
 def design_reason(paths: List[str]) -> str:
-    """設計完了時に止める理由。設計書ごとの読み手役の起動、指摘の扱い（設計判断8-2）、再呼び出しで通ることを書く。"""
+    """設計完了時に止める理由。設計書ごとの読み手役の起動と完了、指摘の扱い（設計判断8-2）、再呼び出しで通ることを書く。"""
     lines = [
         "新しい設計書を、会話の外の読み手（読み手確認）に読ませてから、計画を書く。writing-plans はまだ読み込んでいない。",
-        "読み手確認をしていない設計書:",
+        "読み手役の起動が完了していない設計書:",
         *(f"- {path}" for path in paths),
-        f"1. 設計書ごとに、Agent ツールで subagent_type を {READER_AGENT} にして起動する。依頼文には設計書の絶対パスだけを書く。",
+        f"1. 設計書ごとに、Agent ツールで subagent_type を {READER_AGENT} にして起動し、完了させる。依頼文には設計書の絶対パスだけを書く。"
+        "バックグラウンドで起動したときは、完了の通知が届くまで次へ進まない。",
         "2. 読み手役の指摘のうち、出どころ（会話・コード・計測・既存の文書）のあるものは直し、元 → 後をユーザーに見せる。"
         "出どころの無いもの（誰も決めていない理由・比べた案・失敗するケース）は書かずにユーザーに問い、"
         "答えを設計書に入れるか「未決のこと」へ移す。",
-        "3. もう一度 writing-plans を呼ぶ。同じ設計書では2回目は止めない。",
+        "3. 読み手役がすべて完了してから、もう一度 writing-plans を呼ぶ。同じ設計書では2回目は止めない。",
     ]
     return "\n".join(lines)
 

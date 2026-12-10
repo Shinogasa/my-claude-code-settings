@@ -49,31 +49,34 @@ def _decide(payload: dict, root: Path, deadline: float) -> Tuple[dict, List[str]
         return {}, messages + [
             f"{spec_reader.READER_AGENT} の定義が見つからない（{spec_reader.agent_definition()}）ので、"
             "設計書の読み手確認を省略した。setup.sh を実行したかと、定義を含むブランチを開いているかを確かめてほしい。"]
-    launched: List[str] = []
-    unlaunched: List[str] = []
+    # 確認済みの記録は、読み手役の起動が完了した設計書にだけ付ける。終わらなかった起動で付けると、PR 作成時の段も起動を省く
+    completed: List[str] = []
+    incomplete: List[str] = []
     transcript_error: Optional[TranscriptError] = None
     for path in scan.paths:
         try:
-            invoked = spec_reader.reader_invoked(payload.get("transcript_path"), path)
-        except TranscriptError as error:  # 読めないときは、どれも起動していないとみなす
+            done = spec_reader.reader_completed(payload.get("transcript_path"), path)
+        except TranscriptError as error:  # 読めないときは、どれも完了していないとみなす
             transcript_error = error
-            invoked = False
-        (launched if invoked else unlaunched).append(path)
+            done = False
+        (completed if done else incomplete).append(path)
     if transcript_error:
-        messages.append(f"会話記録を読めなかったので、{spec_reader.READER_AGENT} の起動を確認できなかった（{transcript_error}）")
-    names = "、".join(Path(path).name for path in unlaunched)
-    if unlaunched and payload.get("agent_type"):
+        messages.append(
+            f"会話記録を読めなかったので、{spec_reader.READER_AGENT} の起動が完了したかを確認できなかった（{transcript_error}）")
+    names = "、".join(Path(path).name for path in incomplete)
+    if incomplete and payload.get("agent_type"):
         return {}, messages + [
             f"サブエージェントは {spec_reader.READER_AGENT} を起動できないので止めない。読み手確認をしないまま計画に進む設計書: {names}"]
-    if not unlaunched:
-        spec_reader.record_confirmed(launched)
+    if not incomplete:
+        spec_reader.record_confirmed(completed)
         return {}, messages
     key = spec_reader.session_key(payload)
-    if any(not spec_reader.design_stopped(key, path) for path in unlaunched):
-        spec_reader.mark_design_stopped(key, unlaunched)
-        return _deny(spec_reader.design_reason(unlaunched)), messages
-    spec_reader.record_confirmed(launched)
-    return {}, messages + [f"{spec_reader.READER_AGENT} を起動せず、読み手確認をしないまま計画に進む設計書: {names}"]
+    if any(not spec_reader.design_stopped(key, path) for path in incomplete):
+        spec_reader.mark_design_stopped(key, incomplete)
+        return _deny(spec_reader.design_reason(incomplete)), messages
+    spec_reader.record_confirmed(completed)
+    return {}, messages + [
+        f"{spec_reader.READER_AGENT} の起動が完了しておらず、読み手確認をしないまま計画に進む設計書: {names}"]
 
 
 def _on_error(key: str, error: Exception) -> Tuple[dict, List[str]]:
