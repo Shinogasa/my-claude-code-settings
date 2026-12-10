@@ -42,6 +42,11 @@ class OutsideReaderDefinitionTests(unittest.TestCase):
         ):
             self.assertIn(text, self.body)
 
+    def test_unreadable_spec_still_starts_with_verdict_line(self):
+        # 読めないときも1行目は判定行。自由な文章で止まらず、PASS にも畳まない
+        self.assertIn("- 読めなかった:", self.body)
+        self.assertNotIn("理由を書いて止まる", self.body)
+
     def test_overflow_count_is_one_line_after_findings(self):
         # 出力例で「上限を超えた指摘」が最後の ### 指摘 より後にあり、出力全体で1回だけ
         self.assertGreater(self.example.index("- 上限を超えた指摘:"), self.example.rindex("### 指摘"))
