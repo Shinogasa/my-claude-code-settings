@@ -342,13 +342,18 @@ def pr_reason(paths: List[str], confirmed: Set[str]) -> str:
 
 
 def _unlaunched_messages(payload: dict, entry: dict) -> List[str]:
-    """止めた後の初めての呼び出しで、確認済みでない設計書について、止めた時点より後に読み手役を起動したかを確かめる。"""
+    """止めた後の初めての呼び出しで、確認済みでない設計書について、止めた時点より後に読み手役を起動したかを確かめる。
+
+    止めた時点で「起動は不要」と伝えた設計書は、その後にセルフレビューで直して中身が変わっていても、確かめる対象から外す。
+    """
     paths = entry.get("paths")
+    recorded = entry.get("confirmed")
+    confirmed = {path for path in recorded if isinstance(path, str)} if isinstance(recorded, list) else set()
     offset = entry.get("transcript_offset")
     start = offset if isinstance(offset, int) else 0
     try:
         missing = [path for path in (paths if isinstance(paths, list) else [])
-                   if isinstance(path, str) and not is_confirmed(path)
+                   if isinstance(path, str) and path not in confirmed and not is_confirmed(path)
                    and not reader_invoked(payload.get("transcript_path"), path, start_offset=start)]
     except TranscriptError as error:
         return [f"{READER_AGENT} を起動したかを確認できないまま、読み手確認の段を通した（{error}）"]
@@ -392,5 +397,5 @@ def pr_stage(key: str, payload: dict, root: Path, base_ref: str, state_id: str, 
     confirmed = {path for path in scan.paths if is_confirmed(path)}
     # 大きさが分からないか0の会話記録では null で残す。読めない会話記録で 0 == 0 を重複と取り違えないため
     offset = size if isinstance(size, int) and size > 0 else None
-    write_json(file, {**stops, state_id: {"paths": scan.paths, "transcript_offset": offset}})
+    write_json(file, {**stops, state_id: {"paths": scan.paths, "confirmed": sorted(confirmed), "transcript_offset": offset}})
     return Stage("deny", pr_reason(scan.paths, confirmed), messages)

@@ -696,6 +696,7 @@ def _handle_pr_create(key: str, payload: dict, root: Path, command: str) -> None
             _finish_pr_dispatch(key, payload, entry)
         return
     base = _pr_base(command)
+    stage = None
     try:
         base_ref = _resolve_base(root, base)
         # 日本語レビューの段の前に、新しい設計書の読み手確認の段を置く（中身は spec_reader.py が持つ）
@@ -703,13 +704,16 @@ def _handle_pr_create(key: str, payload: dict, root: Path, command: str) -> None
         if stage.action == "continue":
             authored, others, unsafe = pr_candidates(root, base_ref)
     except GitError as error:
-        # 検査できなかったことを「問題なし」に畳まない。1回だけ止めて、理由を伝える
+        # 検査できなかったことを「問題なし」に畳まない。1回だけ止めて、理由を伝える。
+        # 読み手確認の段の文は報告済みの印を立ててから作るので、ここで捨てると二度と出ない
+        stage_messages = stage.messages if stage else []
         if is_subagent:
-            emit({"systemMessage": f"日本語の文書のレビュー対象を決められなかった（{error}）"})
+            emit(with_messages({}, [*stage_messages, f"日本語の文書のレビュー対象を決められなかった（{error}）"]))
             return
         write_json(_pr_state_path(key), {**state, state_id: {"paths": [], "transcript_offset": _transcript_size(payload)}})
-        emit(_deny_bash(f"日本語の文書のレビュー対象を決められなかった（{error}）。"
-                        "--base の指定を確かめて、もう一度 gh pr create を実行して。2回目は止めない。"))
+        emit(with_messages(_deny_bash(f"日本語の文書のレビュー対象を決められなかった（{error}）。"
+                                      "--base の指定を確かめて、もう一度 gh pr create を実行して。2回目は止めない。"),
+                           stage_messages))
         return
     if stage.action == "deny":
         emit(with_messages(_deny_bash(stage.reason), stage.messages))
