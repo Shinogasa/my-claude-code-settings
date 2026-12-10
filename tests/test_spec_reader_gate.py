@@ -16,7 +16,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 HOOK = REPO_ROOT / "hooks" / "spec-reader-gate.py"
 SPEC = "app/server/docs/specs/2026-01-01-x-design.md"
-SPEC_B = "app/server/docs/superpowers/specs/2026-01-02-y-design.md"
+SPEC_B = "app/server/docs/specs/2026-01-02-y-design.md"
 # 個人の除外設定で fixture の git add が拒否されないよう、git の設定を空にする
 GIT_ISOLATION = {
     "GIT_CONFIG_GLOBAL": os.devnull,

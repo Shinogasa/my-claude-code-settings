@@ -399,3 +399,40 @@ def pr_stage(key: str, payload: dict, root: Path, base_ref: str, state_id: str, 
     offset = size if isinstance(size, int) and size > 0 else None
     write_json(file, {**stops, state_id: {"paths": scan.paths, "confirmed": sorted(confirmed), "transcript_offset": offset}})
     return Stage("deny", pr_reason(scan.paths, confirmed), messages)
+
+
+# 設計完了時のフック（spec-reader-gate.py）が使う値と文面
+# 実測（Task 1）: Skill にはどちらの名前も渡したとおりに届き、UserPromptExpansion の command_name は
+# どちらの打ち方でも superpowers:writing-plans になる。省略形の値が変わっても拾えるよう、どちらも持つ
+WRITING_PLANS_SKILLS = frozenset({"superpowers:writing-plans", "writing-plans"})
+WRITING_PLANS_COMMANDS = frozenset({"superpowers:writing-plans", "writing-plans"})
+EXPANSION_CONTEXT = (
+    "計画を書く前に、新しく足した設計書があれば、outside-reader で読み手確認を済ませる（rules/design-docs.md）。"
+    "未確認のまま writing-plans を呼ぶと、フックが1回止める。"
+)
+ERROR_STOP_KEY = "<error>"  # 設計書ではなく、フック自身の失敗で止めたことを記録するキー
+
+
+def design_reason(paths: List[str]) -> str:
+    """設計完了時に止める理由。設計書ごとの読み手役の起動、指摘の扱い（設計判断8-2）、再呼び出しで通ることを書く。"""
+    lines = [
+        "新しい設計書を、会話の外の読み手（読み手確認）に読ませてから、計画を書く。writing-plans はまだ読み込んでいない。",
+        "読み手確認をしていない設計書:",
+        *(f"- {path}" for path in paths),
+        f"1. 設計書ごとに、Agent ツールで subagent_type を {READER_AGENT} にして起動する。依頼文には設計書の絶対パスだけを書く。",
+        "2. 読み手役の指摘のうち、出どころ（会話・コード・計測・既存の文書）のあるものは直し、元 → 後をユーザーに見せる。"
+        "出どころの無いもの（誰も決めていない理由・比べた案・失敗するケース）は書かずにユーザーに問い、"
+        "答えを設計書に入れるか「未決のこと」へ移す。",
+        "3. もう一度 writing-plans を呼ぶ。同じ設計書では2回目は止めない。",
+    ]
+    return "\n".join(lines)
+
+
+def design_stops_path(key: str) -> Path:
+    """設計完了時に止めた記録のファイル。状態が壊れたとき、利用者が消して復旧できるよう、パスを知らせるために公開する。"""
+    return _design_stops_file(key)
+
+
+def excluded_messages(scan: SpecScan) -> List[str]:
+    """対象から外した設計書の件数を知らせる文。"""
+    return _excluded_messages(scan)
