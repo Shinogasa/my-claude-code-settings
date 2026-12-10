@@ -4,13 +4,20 @@
 実行: python3 -m unittest tests.test_spec_reader -v
 """
 import importlib.util
+import json
 import os
 import stat
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tests.git_fixture import git
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
+from hook_support import TranscriptError  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MODULE = REPO_ROOT / "hooks" / "spec_reader.py"
@@ -174,6 +181,131 @@ class ResolveBaseTests(unittest.TestCase):
     def test_raises_when_no_candidate_exists(self):
         with self.assertRaises(spec_reader.GitError):
             spec_reader.resolve_base(spec_reader.safe_git, self.root)
+
+
+def _agent_entry(name: str, subagent_type: str, prompt: object) -> dict:
+    return {"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "name": name, "input": {"subagent_type": subagent_type, "prompt": prompt}}]}}
+
+
+class _TempDirCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="spec-reader-")
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(os.path.realpath(tmp.name))
+        patcher = mock.patch.dict(os.environ, {"SPEC_READER_STATE_DIR": str(self.tmp / "state")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _spec(self, name: str = "a.md", text: str = "設計書\n") -> Path:
+        path = self.tmp / "app" / "docs" / "specs" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+
+class ReaderInvokedTests(_TempDirCase):
+    def _transcript(self, *entries: dict) -> str:
+        path = self.tmp / "transcript.jsonl"
+        path.write_text("".join(json.dumps(entry, ensure_ascii=False) + "\n" for entry in entries), encoding="utf-8")
+        return str(path)
+
+    def test_outside_reader_with_spec_path_counts(self):
+        spec = self._spec()
+        transcript = self._transcript(_agent_entry("Agent", "outside-reader", f"{spec} を読んで"))
+        self.assertTrue(spec_reader.reader_invoked(transcript, str(spec)))
+
+    def test_old_task_tool_name_counts(self):
+        spec = self._spec()
+        transcript = self._transcript(_agent_entry("Task", "outside-reader", f"{spec} を読んで"))
+        self.assertTrue(spec_reader.reader_invoked(transcript, str(spec)))
+
+    def test_other_agent_or_other_path_does_not_count(self):
+        spec = self._spec()
+        other = self._spec("b.md")
+        self.assertFalse(spec_reader.reader_invoked(
+            self._transcript(_agent_entry("Agent", "jp-doc-reviewer", f"{spec} を読んで")), str(spec)))
+        self.assertFalse(spec_reader.reader_invoked(
+            self._transcript(_agent_entry("Agent", "outside-reader", f"{other} を読んで")), str(spec)))
+        self.assertFalse(spec_reader.reader_invoked(
+            self._transcript(_agent_entry("Agent", "outside-reader", ["非文字列"])), str(spec)))
+
+    def test_symlinked_absolute_path_counts(self):
+        spec = self._spec()
+        link = self.tmp / "link"
+        link.symlink_to(spec.parent.parent.parent)  # app/ を指す
+        via_link = link / "docs" / "specs" / "a.md"
+        for prompt in (f"{via_link}を読んで", f"{via_link}、次に", f"{via_link}。", f"`{via_link}` を読んで"):
+            transcript = self._transcript(_agent_entry("Agent", "outside-reader", prompt))
+            self.assertTrue(spec_reader.reader_invoked(transcript, str(spec)), prompt)
+
+    def test_only_entries_after_offset_count(self):
+        spec = self._spec()
+        first = _agent_entry("Agent", "outside-reader", f"{spec} を読んで")
+        transcript = self._transcript(first)
+        offset = os.path.getsize(transcript)
+        self.assertFalse(spec_reader.reader_invoked(transcript, str(spec), offset))
+        with open(transcript, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(first, ensure_ascii=False) + "\n")
+        self.assertTrue(spec_reader.reader_invoked(transcript, str(spec), offset))
+
+    def test_unreadable_transcript_raises(self):
+        with self.assertRaises(TranscriptError):
+            spec_reader.reader_invoked(None, str(self._spec()))
+
+
+class ConfirmedRecordTests(_TempDirCase):
+    def test_recorded_content_is_confirmed_until_changed(self):
+        spec = self._spec()
+        spec_reader.record_confirmed([str(spec)])
+        self.assertTrue(spec_reader.is_confirmed(str(spec)))
+        spec.write_text("変えた", encoding="utf-8")
+        self.assertFalse(spec_reader.is_confirmed(str(spec)))
+
+    def test_missing_spec_is_not_confirmed(self):
+        spec = self._spec()
+        spec_reader.record_confirmed([str(spec)])
+        spec.unlink()
+        self.assertFalse(spec_reader.is_confirmed(str(spec)))
+
+    def test_record_older_than_retention_is_not_confirmed(self):
+        spec = self._spec()
+        spec_reader.record_confirmed([str(spec)])
+        record = spec_reader.state_dir() / "confirmed" / spec_reader.content_digest(str(spec))
+        old = time.time() - 8 * 86400
+        os.utime(record, (old, old))
+        self.assertFalse(spec_reader.is_confirmed(str(spec)))
+        spec_reader.cleanup_old_state()
+        self.assertFalse(record.exists())
+
+    def test_cleanup_without_state_dir_does_not_fail(self):
+        spec_reader.cleanup_old_state()
+
+    def test_state_is_private(self):
+        spec = self._spec()
+        spec_reader.record_confirmed([str(spec)])
+        spec_reader.mark_design_stopped("s1", [str(spec)])
+        self.assertEqual(stat.S_IMODE(os.stat(spec_reader.state_dir()).st_mode), 0o700)
+        record = spec_reader.state_dir() / "confirmed" / spec_reader.content_digest(str(spec))
+        self.assertEqual(stat.S_IMODE(os.stat(record).st_mode), 0o600)
+        stops = spec_reader.state_dir() / "s1.design-stops.json"
+        self.assertEqual(stat.S_IMODE(os.stat(stops).st_mode), 0o600)
+
+
+class DesignStopTests(_TempDirCase):
+    def test_stop_is_per_session_and_path(self):
+        a, b = str(self._spec("a.md")), str(self._spec("b.md"))
+        spec_reader.mark_design_stopped("s1", [a])
+        self.assertTrue(spec_reader.design_stopped("s1", a))
+        self.assertFalse(spec_reader.design_stopped("s1", b))
+        self.assertFalse(spec_reader.design_stopped("s2", a))
+
+    def test_session_key_hashes_unsafe_ids(self):
+        self.assertEqual(spec_reader.session_key({"session_id": "abc-1_2"}), "abc-1_2")
+        key = spec_reader.session_key({"session_id": "../x"})
+        self.assertRegex(key, r"^[0-9a-f]{32}$")
+        with self.assertRaises(ValueError):
+            spec_reader.session_key({})
 
 
 if __name__ == "__main__":
