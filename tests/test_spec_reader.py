@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""hooks/spec_reader.py の設計書の検出を検証する。
+
+実行: python3 -m unittest tests.test_spec_reader -v
+"""
+import importlib.util
+import os
+import stat
+import tempfile
+import unittest
+from pathlib import Path
+
+from tests.git_fixture import git
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+MODULE = REPO_ROOT / "hooks" / "spec_reader.py"
+
+_spec = importlib.util.spec_from_file_location("spec_reader", MODULE)
+spec_reader = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(spec_reader)
+
+
+def _realpath(root: Path, relative: str) -> str:
+    return os.path.realpath(root / relative)
+
+
+class IsSpecTests(unittest.TestCase):
+    def test_spec_dirs_at_any_depth(self):
+        for path in ("docs/specs/a.md", "docs/superpowers/specs/a.md",
+                     "app/server/docs/specs/a.md", "docs/specs/2026/a.md"):
+            self.assertTrue(spec_reader.is_spec(path), path)
+
+    def test_lookalikes_and_readme_are_not_specs(self):
+        for path in ("docs/specs-old/a.md", "mydocs/specs/a.md", "docs/specs/README.md",
+                     "docs/specs/a.txt", "specs/a.md", "docs/adr/0001-a.md", "docs/superpowers/plans/a.md"):
+            self.assertFalse(spec_reader.is_spec(path), path)
+
+
+class NewSpecScanTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory(prefix="spec-reader-")
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name) / "repo"
+        self.root.mkdir()
+        git(self.root, "init", "-q", "-b", "main")
+        self._write("README.md", "# repo\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "init")
+        git(self.root, "switch", "-q", "-c", "feature")
+
+    def _write(self, relative: str, text: str = "設計書\n") -> None:
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def _commit(self, message: str) -> None:
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", message)
+
+    def _design(self):
+        return spec_reader.new_specs_at_design(spec_reader.safe_git, self.root, "main")
+
+    def _pr(self):
+        return spec_reader.new_specs_at_pr(spec_reader.safe_git, self.root, "main")
+
+    def test_design_scan_unions_untracked_staged_and_committed(self):
+        committed = "docs/specs/committed.md"
+        self._write(committed)
+        self._commit("add committed spec")
+        staged = "docs/superpowers/specs/staged.md"
+        self._write(staged)
+        git(self.root, "add", staged)
+        untracked = "app/server/docs/specs/untracked.md"
+        self._write(untracked)
+        scan = self._design()
+        self.assertEqual(scan.paths, sorted(_realpath(self.root, p) for p in (untracked, staged, committed)))
+        self.assertEqual((scan.unsafe, scan.missing), (0, 0))
+
+    def test_pr_scan_sees_only_committed_additions(self):
+        committed = "docs/specs/committed.md"
+        self._write(committed)
+        self._commit("add committed spec")
+        self._write("docs/specs/staged.md")
+        git(self.root, "add", "docs/specs/staged.md")
+        self._write("docs/specs/untracked.md")
+        self.assertEqual(self._pr().paths, [_realpath(self.root, committed)])
+
+    def test_spec_on_base_branch_or_modified_is_not_new(self):
+        git(self.root, "switch", "-q", "main")
+        self._write("docs/specs/old.md", "古い設計書\n")
+        self._commit("add spec on main")
+        git(self.root, "switch", "-q", "feature")
+        git(self.root, "merge", "-q", "main")
+        self._write("docs/specs/old.md", "書き換えた設計書\n")
+        self._commit("modify spec")
+        self.assertEqual(self._design().paths, [])
+        self.assertEqual(self._pr().paths, [])
+
+    def test_new_spec_similar_to_deleted_file_is_still_new(self):
+        body = "".join(f"行{i}\n" for i in range(30))
+        git(self.root, "switch", "-q", "main")
+        self._write("notes/old.md", body)
+        self._commit("add notes on main")
+        git(self.root, "switch", "-q", "feature")
+        git(self.root, "merge", "-q", "main")
+        (self.root / "notes" / "old.md").unlink()
+        spec = "docs/specs/new.md"
+        self._write(spec, body)
+        self._commit("move notes into a spec")
+        expected = [_realpath(self.root, spec)]
+        self.assertEqual(self._design().paths, expected)
+        self.assertEqual(self._pr().paths, expected)
+
+    def test_control_character_paths_are_counted_not_listed(self):
+        self._write("docs/specs/bad\nname.md")
+        scan = self._design()
+        self.assertEqual((scan.paths, scan.unsafe), ([], 1))
+
+    def test_specs_missing_from_working_tree_are_counted_not_listed(self):
+        staged = "docs/specs/staged.md"
+        self._write(staged)
+        git(self.root, "add", staged)
+        (self.root / staged).unlink()
+        committed = "docs/specs/committed.md"
+        self._write(committed)
+        self._commit("add committed spec")
+        (self.root / committed).unlink()
+        design = self._design()
+        pr = self._pr()
+        self.assertEqual((design.paths, design.missing), ([], 2))
+        self.assertEqual((pr.paths, pr.missing), ([], 1))
+
+    def test_non_spec_files_count_toward_neither(self):
+        self._write("docs/adr/0001-a.md")
+        self._write("docs/specs/README.md")
+        scan = self._design()
+        self.assertEqual((scan.paths, scan.unsafe, scan.missing), ([], 0, 0))
+
+    def test_repository_configured_diff_commands_are_not_run(self):
+        marker = Path(self._tmp.name) / "marker"
+        script = Path(self._tmp.name) / "run.sh"
+        script.write_text(f"#!/bin/sh\ntouch '{marker}'\n", encoding="utf-8")
+        script.chmod(script.stat().st_mode | stat.S_IXUSR)
+        git(self.root, "config", "diff.external", str(script))
+        git(self.root, "config", "diff.spec.textconv", str(script))
+        self._write(".gitattributes", "*.md diff=spec\n")
+        self._write("docs/specs/a.md")
+        self._commit("add spec")
+        self._write("docs/specs/a.md", "書き換え\n")
+        git(self.root, "add", "-A")
+        self._design()
+        self._pr()
+        spec_reader.safe_git(self.root, "diff", "HEAD")
+        self.assertFalse(marker.exists())
+
+
+class ResolveBaseTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory(prefix="spec-reader-")
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name) / "repo"
+        self.root.mkdir()
+        git(self.root, "init", "-q", "-b", "trunk")
+        (self.root / "a.txt").write_text("a\n", encoding="utf-8")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "init")
+
+    def test_falls_back_to_main_or_master(self):
+        git(self.root, "branch", "master")
+        self.assertEqual(spec_reader.resolve_base(spec_reader.safe_git, self.root), "master")
+        git(self.root, "branch", "main")
+        self.assertEqual(spec_reader.resolve_base(spec_reader.safe_git, self.root), "main")
+
+    def test_raises_when_no_candidate_exists(self):
+        with self.assertRaises(spec_reader.GitError):
+            spec_reader.resolve_base(spec_reader.safe_git, self.root)
+
+
+if __name__ == "__main__":
+    unittest.main()
