@@ -11,7 +11,7 @@ PR 作成時は `hooks/jp-doc-review.py` の PR 処理が、日本語レビュ�
 
 **Tech Stack:** Python 3（標準ライブラリのみ）、unittest（`bash tests/run.sh` が全件を並列に流す）、Claude Code の hooks、Markdown の rule・エージェント定義・ADR
 
-**Spec:** `docs/superpowers/specs/2026-12-10-spec-outside-reader-design.md`（承認済み）。作業の完了条件は `tasks/todo/spec-outside-reader.md` の1〜4
+**Spec:** `docs/superpowers/specs/2026-12-10-spec-outside-reader-design.md`（Shinogasa が 2026-12-10 に承認）。作業の完了条件は `tasks/todo/spec-outside-reader.md` の1〜4
 
 ## Global Constraints
 
@@ -546,7 +546,7 @@ Expected: 全件 PASS。落ちたら原因を直してから進む
 **Files:**
 - Modify（終わったら戻す）: `.claude/settings.local.json`
 - Create（追跡しない・終わったら消す）: `docs/superpowers/specs/2099-01-01-acceptance-design.md`、`/tmp/spec-reader-regression/`
-- Modify: `tasks/todo/spec-outside-reader.md`（結果を抽象化して書く）
+- Modify: `tasks/todo/spec-outside-reader.md`（結果を抽象化して書く）、`docs/adr/0071-spec-outside-reader.md`（回帰テストの合否と指摘の種類を「結果」に足す）
 
 - [ ] **Step 1: 設計完了時のゲートを実機で確かめる**（成功の条件1）
 
@@ -566,6 +566,7 @@ Expected: 全件 PASS。落ちたら原因を直してから進む
 合格: 問題版は `判定: BLOCK` で、利用ケースの欠如・会話依存の参照・失敗するケースの欠如を指摘に含み、指摘は5件以内。修正版は `判定: PASS`。
 修正版が BLOCK になったら、指摘が正しいかを確かめたうえで、**止まってユーザーに判断を仰ぐ**（完了条件が変わりうる）。
 結果は業務の内容を抽象化してタスク用ファイルに書き、`/tmp/spec-reader-regression/` を消す。`tests/` には残さない。
+合否と指摘の種類（①〜③の件数、上限を超えた件数）だけを ADR 0071 の「結果」に足してコミットする。材料の中身と業務の固有名は書かない。
 
 - [ ] **Step 3: PR 作成時の段を、この PR 自身で確かめる**（成功の条件3・4）
 
