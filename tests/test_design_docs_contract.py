@@ -55,6 +55,11 @@ class OutsideReaderDefinitionTests(unittest.TestCase):
         ):
             self.assertIn(text, self.body)
 
+    def test_deliverables_list_is_flagged_even_when_purpose_is_inferable(self):
+        # 目的が背景から推測できると、成果物の一覧のゴールを見逃していた（回帰テストで3回中0回）
+        for text in ("何ができれば成功か", "背景から目的を推測できても指摘する"):
+            self.assertIn(text, self.body)
+
     def test_unreadable_spec_still_starts_with_verdict_line(self):
         # 読めないときも1行目は判定行。自由な文章で止まらず、PASS にも畳まない
         self.assertIn("- 読めなかった:", self.body)
