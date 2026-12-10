@@ -7,6 +7,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -36,6 +37,21 @@ def reader_call(path):
     return {"type": "assistant", "message": {"content": [
         {"type": "tool_use", "id": "toolu_r", "name": "Agent",
          "input": {"subagent_type": "outside-reader", "description": "d", "prompt": path}}]}}
+
+
+def reader_result(status):
+    """reader_call の結果の行。同期で終われば status は completed、非同期で起動しただけなら async_launched。"""
+    return {"type": "user", "toolUseResult": {"status": status},
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "toolu_r",
+                                     "content": [{"type": "text", "text": "判定: PASS"}]}]}}
+
+
+def reader_notification(status):
+    """非同期で起動した reader_call が止まったときの通知の行。status は completed・killed・failed。"""
+    prompt = ("<task-notification>\n<task-id>a1</task-id>\n<tool-use-id>toolu_r</tool-use-id>\n"
+              f"<status>{status}</status>\n</task-notification>")
+    return {"type": "attachment",
+            "attachment": {"type": "queued_command", "commandMode": "task-notification", "prompt": prompt}}
 
 
 class GateCase(unittest.TestCase):
@@ -117,6 +133,8 @@ class SkillGateTests(GateCase):
         self.assertEqual((first[0], self.decision(first)), (0, "deny"))
         self.assertIn(path, self.reason(first))
         self.assertIn("outside-reader", self.reason(first))
+        # 非同期で起動したら、完了の通知を待ってから writing-plans を呼び直すことが分かる
+        self.assertIn("完了の通知", self.reason(first))
         second = self.skill()
         self.assertEqual((second[0], self.decision(second)), (0, None))
         self.assertIn("読み手確認をしないまま", second[1]["systemMessage"])
@@ -134,20 +152,43 @@ class SkillGateTests(GateCase):
             self.assertIn(path, reason)
 
     def test_only_specs_without_reader_are_listed(self):
-        launched = self.write_spec()
+        completed = self.write_spec()
         other = self.write_spec(SPEC_B)
-        self.transcript(reader_call(launched))
+        self.transcript(reader_call(completed), reader_result("completed"))
         result = self.skill()
         self.assertEqual(self.decision(result), "deny")
         self.assertIn(other, self.reason(result))
-        self.assertNotIn(launched, self.reason(result))
+        self.assertNotIn(completed, self.reason(result))
 
-    def test_reader_launched_passes_and_records_confirmation(self):
+    def test_completed_reader_passes_and_records_confirmation(self):
         path = self.write_spec()
-        self.transcript(reader_call(path))
-        self.assertEqual(self.skill(), (0, {}, ""))
         digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
-        self.assertTrue((self.state / "confirmed" / digest).exists())
+        for session, entries in (("sync", [reader_result("completed")]),
+                                 ("async", [reader_result("async_launched"), reader_notification("completed")])):
+            with self.subTest(session=session):
+                self.transcript_path.unlink(missing_ok=True)
+                shutil.rmtree(self.state, ignore_errors=True)
+                self.transcript(reader_call(path), *entries)
+                self.assertEqual(self.skill(session=session), (0, {}, ""))
+                self.assertTrue((self.state / "confirmed" / digest).exists())
+
+    def test_incomplete_reader_stops_and_is_not_recorded(self):
+        # 利用上限・権限の拒否・中断で終わらなかった起動では、確認済みの記録を付けない（PR 作成時の段が起動を省かないように）
+        path = self.write_spec()
+        digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+        for session, entries in (("async-launched", [reader_result("async_launched")]),
+                                 ("failed", [reader_result("async_launched"), reader_notification("failed")]),
+                                 ("killed", [reader_result("async_launched"), reader_notification("killed")])):
+            with self.subTest(session=session):
+                self.transcript_path.unlink(missing_ok=True)
+                self.transcript(reader_call(path), *entries)
+                first = self.skill(session=session)
+                self.assertEqual(self.decision(first), "deny")
+                self.assertIn(path, self.reason(first))
+                second = self.skill(session=session)
+                self.assertEqual((second[0], self.decision(second)), (0, None))
+                self.assertIn("完了して", second[1]["systemMessage"])
+                self.assertFalse((self.state / "confirmed" / digest).exists())
 
     def test_unqualified_skill_name_is_gated(self):
         self.write_spec()

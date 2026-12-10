@@ -12,6 +12,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from typing import List
 from unittest import mock
 
 from tests.git_fixture import git
@@ -183,9 +184,30 @@ class ResolveBaseTests(unittest.TestCase):
             spec_reader.resolve_base(spec_reader.safe_git, self.root)
 
 
-def _agent_entry(name: str, subagent_type: str, prompt: object) -> dict:
+def _agent_entry(name: str, subagent_type: str, prompt: object, tool_use_id: str = "toolu_r") -> dict:
     return {"type": "assistant", "message": {"content": [
-        {"type": "tool_use", "name": name, "input": {"subagent_type": subagent_type, "prompt": prompt}}]}}
+        {"type": "tool_use", "id": tool_use_id, "name": name,
+         "input": {"subagent_type": subagent_type, "prompt": prompt}}]}}
+
+
+def _result_entry(status: str, tool_use_id: str = "toolu_r") -> dict:
+    """Agent ツールの結果の行。同期で終われば status は completed、非同期で起動しただけなら async_launched。"""
+    return {"type": "user", "toolUseResult": {"status": status},
+            "message": {"content": [{"type": "tool_result", "tool_use_id": tool_use_id,
+                                     "content": [{"type": "text", "text": "判定: PASS"}]}]}}
+
+
+def _notification_entry(status: str, tool_use_id: str = "toolu_r") -> dict:
+    """非同期で起動した読み手役が止まったときの通知の行。status は completed・killed・failed。"""
+    prompt = (f"<task-notification>\n<task-id>a1</task-id>\n<tool-use-id>{tool_use_id}</tool-use-id>\n"
+              f"<status>{status}</status>\n</task-notification>")
+    return {"type": "attachment",
+            "attachment": {"type": "queued_command", "commandMode": "task-notification", "prompt": prompt}}
+
+
+def _completed_call(name: str, subagent_type: str, prompt: object, tool_use_id: str = "toolu_r") -> List[dict]:
+    """起動して、同期で最後まで終わった読み手役の行。"""
+    return [_agent_entry(name, subagent_type, prompt, tool_use_id), _result_entry("completed", tool_use_id)]
 
 
 class _TempDirCase(unittest.TestCase):
@@ -204,7 +226,7 @@ class _TempDirCase(unittest.TestCase):
         return path
 
 
-class ReaderInvokedTests(_TempDirCase):
+class ReaderCompletedTests(_TempDirCase):
     def _transcript(self, *entries: dict) -> str:
         path = self.tmp / "transcript.jsonl"
         path.write_text("".join(json.dumps(entry, ensure_ascii=False) + "\n" for entry in entries), encoding="utf-8")
@@ -212,23 +234,56 @@ class ReaderInvokedTests(_TempDirCase):
 
     def test_outside_reader_with_spec_path_counts(self):
         spec = self._spec()
-        transcript = self._transcript(_agent_entry("Agent", "outside-reader", f"{spec} を読んで"))
-        self.assertTrue(spec_reader.reader_invoked(transcript, str(spec)))
+        transcript = self._transcript(*_completed_call("Agent", "outside-reader", f"{spec} を読んで"))
+        self.assertTrue(spec_reader.reader_completed(transcript, str(spec)))
 
     def test_old_task_tool_name_counts(self):
         spec = self._spec()
-        transcript = self._transcript(_agent_entry("Task", "outside-reader", f"{spec} を読んで"))
-        self.assertTrue(spec_reader.reader_invoked(transcript, str(spec)))
+        transcript = self._transcript(*_completed_call("Task", "outside-reader", f"{spec} を読んで"))
+        self.assertTrue(spec_reader.reader_completed(transcript, str(spec)))
 
     def test_other_agent_or_other_path_does_not_count(self):
         spec = self._spec()
         other = self._spec("b.md")
-        self.assertFalse(spec_reader.reader_invoked(
-            self._transcript(_agent_entry("Agent", "jp-doc-reviewer", f"{spec} を読んで")), str(spec)))
-        self.assertFalse(spec_reader.reader_invoked(
-            self._transcript(_agent_entry("Agent", "outside-reader", f"{other} を読んで")), str(spec)))
-        self.assertFalse(spec_reader.reader_invoked(
-            self._transcript(_agent_entry("Agent", "outside-reader", ["非文字列"])), str(spec)))
+        self.assertFalse(spec_reader.reader_completed(
+            self._transcript(*_completed_call("Agent", "jp-doc-reviewer", f"{spec} を読んで")), str(spec)))
+        self.assertFalse(spec_reader.reader_completed(
+            self._transcript(*_completed_call("Agent", "outside-reader", f"{other} を読んで")), str(spec)))
+        self.assertFalse(spec_reader.reader_completed(
+            self._transcript(*_completed_call("Agent", "outside-reader", ["非文字列"])), str(spec)))
+
+    def test_launch_without_completion_does_not_count(self):
+        # 利用上限・権限の拒否・中断で終わらなかった起動を、読み手確認として数えない
+        spec = self._spec()
+        launch = _agent_entry("Agent", "outside-reader", f"{spec} を読んで")
+        for name, entries in (
+            ("起動だけ", [launch]),
+            ("非同期の起動の結果だけ", [launch, _result_entry("async_launched")]),
+            ("failed の通知", [launch, _result_entry("async_launched"), _notification_entry("failed")]),
+            ("killed の通知", [launch, _result_entry("async_launched"), _notification_entry("killed")]),
+        ):
+            with self.subTest(name=name):
+                self.assertFalse(spec_reader.reader_completed(self._transcript(*entries), str(spec)))
+
+    def test_sync_or_async_completion_counts(self):
+        spec = self._spec()
+        launch = _agent_entry("Agent", "outside-reader", f"{spec} を読んで")
+        for name, entries in (
+            ("同期で completed の結果", [launch, _result_entry("completed")]),
+            ("非同期で completed の通知", [launch, _result_entry("async_launched"), _notification_entry("completed")]),
+        ):
+            with self.subTest(name=name):
+                self.assertTrue(spec_reader.reader_completed(self._transcript(*entries), str(spec)))
+
+    def test_completion_of_another_launch_does_not_count(self):
+        # 完了したのが別の設計書の起動なら、この設計書の読み手確認として数えない
+        spec = self._spec()
+        other = self._spec("b.md")
+        transcript = self._transcript(
+            _agent_entry("Agent", "outside-reader", f"{spec} を読んで", "toolu_a"),
+            _result_entry("async_launched", "toolu_a"),
+            *_completed_call("Agent", "outside-reader", f"{other} を読んで", "toolu_b"))
+        self.assertFalse(spec_reader.reader_completed(transcript, str(spec)))
 
     def test_symlinked_absolute_path_counts(self):
         spec = self._spec()
@@ -236,22 +291,26 @@ class ReaderInvokedTests(_TempDirCase):
         link.symlink_to(spec.parent.parent.parent)  # app/ を指す
         via_link = link / "docs" / "specs" / "a.md"
         for prompt in (f"{via_link}を読んで", f"{via_link}、次に", f"{via_link}。", f"`{via_link}` を読んで"):
-            transcript = self._transcript(_agent_entry("Agent", "outside-reader", prompt))
-            self.assertTrue(spec_reader.reader_invoked(transcript, str(spec)), prompt)
+            transcript = self._transcript(*_completed_call("Agent", "outside-reader", prompt))
+            self.assertTrue(spec_reader.reader_completed(transcript, str(spec)), prompt)
 
     def test_only_entries_after_offset_count(self):
         spec = self._spec()
-        first = _agent_entry("Agent", "outside-reader", f"{spec} を読んで")
-        transcript = self._transcript(first)
+        launch = _agent_entry("Agent", "outside-reader", f"{spec} を読んで")
+        transcript = self._transcript(*_completed_call("Agent", "outside-reader", f"{spec} を読んで"))
         offset = os.path.getsize(transcript)
-        self.assertFalse(spec_reader.reader_invoked(transcript, str(spec), offset))
+        self.assertFalse(spec_reader.reader_completed(transcript, str(spec), offset))
         with open(transcript, "a", encoding="utf-8") as handle:
-            handle.write(json.dumps(first, ensure_ascii=False) + "\n")
-        self.assertTrue(spec_reader.reader_invoked(transcript, str(spec), offset))
+            handle.write(json.dumps(launch, ensure_ascii=False) + "\n")
+        # offset より前の起動の完了ではなく、offset より後の起動が完了したかを見る
+        self.assertFalse(spec_reader.reader_completed(transcript, str(spec), offset))
+        with open(transcript, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(_result_entry("completed"), ensure_ascii=False) + "\n")
+        self.assertTrue(spec_reader.reader_completed(transcript, str(spec), offset))
 
     def test_unreadable_transcript_raises(self):
         with self.assertRaises(TranscriptError):
-            spec_reader.reader_invoked(None, str(self._spec()))
+            spec_reader.reader_completed(None, str(self._spec()))
 
 
 class ConfirmedRecordTests(_TempDirCase):

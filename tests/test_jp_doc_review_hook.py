@@ -547,11 +547,13 @@ class PrReaderStageTests(GitRepoCase):
             self.assertIn(item, reason)
         # 起動 → 5項目の順に並べる
         self.assertLess(reason.index("outside-reader"), reason.index(spec_reader.SELF_REVIEW_ITEMS[0]))
-        self.transcript(reader_call(spec))
+        # 非同期で起動したら、完了の通知を待ってから gh pr create をやり直すことが分かる
+        self.assertIn("完了の通知", reason)
+        self.transcript(reader_call(spec), agent_result("completed", "toolu_r"))
         second = self.pr(transcript=t)
         self.assertEqual(decision_of(second), "deny")
         self.assertIn("jp-doc-reviewer", self.reason(second))
-        self.assertEqual(self.message_lines(second, "読み手確認をしていない"), [])
+        self.assertEqual(self.message_lines(second, "完了していない"), [])
         self.transcript(agent_call("jp-doc-reviewer"))
         self.assertIsNone(decision_of(self.pr(transcript=t)))
 
@@ -598,7 +600,7 @@ class PrReaderStageTests(GitRepoCase):
         second = self.pr(transcript=t)
         self.assertEqual(decision_of(second), "deny")
         self.assertIn("jp-doc-reviewer", self.reason(second))
-        self.assertEqual(self.message_lines(second, "読み手確認をしていない"), [])
+        self.assertEqual(self.message_lines(second, "完了していない"), [])
 
     def test_spec_changed_after_confirmation_needs_launch(self):
         spec = self.commit_spec("確認を受けた時点の設計書\n")
@@ -617,7 +619,7 @@ class PrReaderStageTests(GitRepoCase):
         t = self.start_transcript()
         self.assertEqual(decision_of(self.pr(transcript=t)), "deny")
         self.assertEqual(self.pr(transcript=t), (0, {}, ""))
-        self.transcript(reader_call(spec))
+        self.transcript(reader_call(spec), agent_result("completed", "toolu_r"))
         third = self.pr(transcript=t)
         self.assertEqual(decision_of(third), "deny")
         self.assertIn("jp-doc-reviewer", self.reason(third))
@@ -644,15 +646,47 @@ class PrReaderStageTests(GitRepoCase):
         second = self.pr(transcript=t)
         self.assertEqual(decision_of(second), "deny")
         self.assertIn("jp-doc-reviewer", self.reason(second))
-        [line] = self.message_lines(second, "読み手確認をしていない設計書")
+        [line] = self.message_lines(second, "読み手確認が完了していない設計書")
         self.assertIn(spec.name, line)
+
+    def test_passing_reader_stage_with_incomplete_launch_is_reported(self):
+        # 利用上限・権限の拒否・中断で終わらなかった起動は、読み手確認として数えない
+        spec = self.commit_spec()
+        for session, entries in (("async-launched", [agent_result("async_launched", "toolu_r")]),
+                                 ("failed", [agent_result("async_launched", "toolu_r"),
+                                             task_notification("failed", "toolu_r")]),
+                                 ("killed", [agent_result("async_launched", "toolu_r"),
+                                             task_notification("killed", "toolu_r")])):
+            with self.subTest(session=session):
+                self.transcript_path.unlink(missing_ok=True)
+                t = self.start_transcript()
+                self.assertEqual(decision_of(self.pr(session=session, transcript=t)), "deny")
+                self.transcript(reader_call(spec), *entries)
+                second = self.pr(session=session, transcript=t)
+                self.assertEqual(decision_of(second), "deny")
+                self.assertIn("jp-doc-reviewer", self.reason(second))
+                [line] = self.message_lines(second, "読み手確認が完了していない設計書")
+                self.assertIn(spec.name, line)
+        # PR 作成時の段は、確認済みの記録を付けない
+        self.assertFalse((self.reader_state / "confirmed").exists())
+
+    def test_async_completion_after_stop_is_not_reported(self):
+        spec = self.commit_spec()
+        t = self.start_transcript()
+        self.assertEqual(decision_of(self.pr(transcript=t)), "deny")
+        self.transcript(reader_call(spec), agent_result("async_launched", "toolu_r"),
+                        task_notification("completed", "toolu_r"))
+        second = self.pr(transcript=t)
+        self.assertEqual(decision_of(second), "deny")
+        self.assertIn("jp-doc-reviewer", self.reason(second))
+        self.assertEqual(self.message_lines(second, "完了していない"), [])
 
     def test_rewording_spec_after_both_stages_does_not_stop_again(self):
         # 日本語の言い回しを直した後に、読み手確認が再び走らない（設計書の成功の条件3）
         spec = self.commit_spec()
         t = self.start_transcript()
         self.assertEqual(decision_of(self.pr(transcript=t)), "deny")
-        self.transcript(reader_call(spec))
+        self.transcript(reader_call(spec), agent_result("completed", "toolu_r"))
         self.assertEqual(decision_of(self.pr(transcript=t)), "deny")
         self.transcript(agent_call("jp-doc-reviewer"))
         self.commit_spec(JP_LONG.replace("テスト用", "試験用"))
@@ -666,7 +700,7 @@ class PrReaderStageTests(GitRepoCase):
         first = self.pr(transcript=t)
         self.assertEqual(decision_of(first), "deny")
         self.assertIn(str(spec), self.reason(first))
-        self.transcript(reader_call(spec))
+        self.transcript(reader_call(spec), agent_result("completed", "toolu_r"))
         self.assertIsNone(decision_of(self.pr(transcript=t)))
 
     def test_subagent_passes_reader_stage_with_message(self):
@@ -707,7 +741,7 @@ class PrReaderStageTests(GitRepoCase):
         second = self.pr(transcript=t)
         self.assertEqual(decision_of(second), "deny")
         self.assertIn("決められなかった", self.reason(second))
-        [line] = self.message_lines(second, "読み手確認をしていない設計書")
+        [line] = self.message_lines(second, "読み手確認が完了していない設計書")
         self.assertIn(spec.name, line)
         subagent = self.pr(session="sub", agent_type="general-purpose")
         self.assertIsNone(decision_of(subagent))
