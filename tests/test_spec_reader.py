@@ -117,14 +117,14 @@ class NewSpecScanTests(unittest.TestCase):
         self.assertEqual((scan.paths, scan.unsafe), ([], 1))
 
     def test_specs_missing_from_working_tree_are_counted_not_listed(self):
-        staged = "docs/specs/staged.md"
-        self._write(staged)
-        git(self.root, "add", staged)
-        (self.root / staged).unlink()
         committed = "docs/specs/committed.md"
         self._write(committed)
         self._commit("add committed spec")
         (self.root / committed).unlink()
+        staged = "docs/specs/staged.md"
+        self._write(staged)
+        git(self.root, "add", staged)
+        (self.root / staged).unlink()
         design = self._design()
         pr = self._pr()
         self.assertEqual((design.paths, design.missing), ([], 2))
