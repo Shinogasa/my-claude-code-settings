@@ -1537,21 +1537,10 @@ LiteLLMのバージョンは分からない（gatewayの `/health/readiness` と
 **着手条件**: 指示が守られない事例が実際に出たとき、または CLAUDE.md と rules の
 合計がさらに増えたとき。
 
-### コンテナ環境で PreToolUse フックが fail-open している → `cw-workspace-local` へ移管する（先方への追記待ち）
+### コンテナ環境で PreToolUse フックが fail-open している → `cw-workspace-local` へ移管した
 
-2026-08-16 に、Linux コンテナで `rtk: Permission denied` などの `hook_non_blocking_error` が
-多発し、PreToolUse の hook が静かに素通りしていた。2026-10-01 の確認では次のとおり。
-
-- `cw-workspace-local` はコンテナ起動時に `cw_doctor.py --check-pre-tool-use-hooks-only` を実行し、
-  PreToolUse の hook が起動できない・他ユーザーが書き込めるときは起動を止める（fail-closed）
-- 直近のコンテナセッション（2026-09-08 の3件）に hook のエラーは無い
-- コンテナ内で `guard-dangerous-bash` が登録され効いているかは未確認。記録に残る PreToolUse:Bash は
-  `rtk hook claude` だけだが、無出力で成功した hook が記録に残るかが分からない
-
-残りの確認は、コンテナの設定を管理する `cw-workspace-local/tasks/backlog.md` で追跡する（二重管理を避ける）。
-2026-10-01 時点で先方の作業ツリーに未コミットの変更があったため、追記は保留している。
-追記したらこの項目を参照だけに縮める。
-2026-12-05 の棚卸しの時点で、先方の作業ツリーは main でクリーンなので、保留した理由はもう無い。先方の backlog にはまだ追記されていない。
+2026-12-11 に、`cw-workspace-local/tasks/backlog.md` の「コンテナ内で PreToolUse の守りのフックが効いているかを確かめていない」へ移した。
+経緯と残りの確認（コンテナ内で `guard-dangerous-bash` が効いているか）は、そちらで追跡する。
 
 ### P2: sandboxを有効にするか検証する
 
