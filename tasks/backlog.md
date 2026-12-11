@@ -503,7 +503,7 @@ Codexのモデルには別名が無い（`codex debug models` の `alias` が全
 **2026-12-05 の棚卸しの時点**: toml は今も `gpt-6-sol` / `gpt-6-luna` で、会社用 config の既定は `gpt-6.1-sol`。
 
 **GPT-6.2 世代へ上げる（ADR 0064 の残り）**: PR #175 で別の項目として足し、マージ後にここへ統合した。
-Claude Code 側は、別系列のモデルを使える環境で `gpt-6.2-sol` に上書きできるようになった（ADR 0064）。
+Claude Code 側は別系列のモデルを使える環境で `gpt-6.2-sol` に上書きできるようになった（ADR 0064）。
 Codex 側の `CODEX_AGENT_PROFILES`（`bin/generate-codex-agents.py`）は、2026-12-11 の時点でも `gpt-6-sol` / `gpt-6-luna` のまま。
 全roleを6.2世代へ上げるか `security-reviewer` だけか、handoff validator に許可するペアをどうするか（ADR 0018 の旧ペアの扱いに倣うか）を、下の「決めること」と一緒に決める。
 6.2 世代については、Codex で `gpt-6.2-sol` が使えることを `codex exec -m gpt-6.2-sol` で確かめてから着手する。
@@ -746,7 +746,7 @@ external callを毎回のtestへ入れない。
 ### コンテナのセッションで見つかった guard-secret-read の誤検知（2026-11-30）
 
 出典: CW ワークスペースのコンテナ内セッションの引き継ぎ資料（`tasks/handoff/learning-mode-predict-without-context.md`）。
-本題（問いを文脈なしに出す件）は `fix/learning-predict-context` で直した。付随の3件のうち、残るのはこの1件だけ（ほかの2件は ADR 0068 で operation の保存と Stop フックが無くなり、前提が消えた）。
+本題（問いを文脈なしに出す件）は `fix/learning-predict-context` で直した。付随の3件のうち、残るのはこの1件だけ。ほかの2件は、ADR 0068 で operation の保存と Stop フックが無くなり、前提が消えた。
 
 - **`guard-secret-read.py` の誤検知。** `python3 -c` 内の `int(u, 16)` やシェルの `16#$u` を「`/` を読む」と判定した。
   運用文書 `~/.claude/learning/code/README.md` も secret を含みうる場所として止めた。
@@ -902,9 +902,9 @@ AI が正解を作ると差分フィードバックの信頼性が落ちるた�
 heredoc の本文を除く処理の写しが、3つのフックにある（`guard-agent-profile.py`、`guard-dangerous-bash.py`、
 `guard-secret-read.py`）。どれも似ているが、戻り値と、終端が見つからないときの扱いが少しずつ違う。
 `jp-doc-review.py`・`principle-review.py`・`report-evidence-check.py` は、`guard-dangerous-bash.py` の `strip_heredocs` を読み込んで使っている。
-4つ目の写しだった `code-learning-check.py` は、2026-12-09 にフックごと撤去した（ADR 0068）。`hook_support.py` は会話記録の読み取りに役割を絞っているので、そこへは入れなかった。
+4つ目の写しだった `code-learning-check.py` は、2026-12-09 にフックごと撤去した（ADR 0068）。`hook_support.py` は会話記録の読み取りに役割を絞っているので、heredoc の本文を除く処理をそこへは入れなかった。
 
-**決めること**: シェルの解析用に共有モジュールを新しく作るか。作るなら、3つの違い（本文を返すか、引用した区切り語を区別するか）をどれに揃えるか。
+**決めること**: シェルの解析用に共有モジュールを新しく作るか。作るなら、3つの写しの違い（本文を返すか、引用した区切り語を区別するか）をどれに揃えるか。
 
 ### P3: Orca がグローバル設定へフックを差し込む
 
