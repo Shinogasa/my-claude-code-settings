@@ -619,16 +619,49 @@ def _pr_state_path(key: str) -> Path:
     return state_dir() / f"{key}.pr-dispatched.json"
 
 
-def _finish_pr_dispatch(key: str, payload: dict, entry: dict) -> None:
-    """止めた後の2回目。通したうえで、レビュワーが起動したかを確かめる。"""
+def _pr_dispatch_message(payload: dict, entry: dict) -> Optional[str]:
+    """止めた後の2回目に、レビュワーが起動したかを確かめる。起動していないか、確かめられなければ、その文を返す。"""
     try:
         invoked = reviewer_invoked_after(payload.get("transcript_path"), entry.get("transcript_offset"))
     except TranscriptError as error:
-        emit({"systemMessage": f"{REVIEWER_AGENT}が起動したかを確認できなかった（{error}）"})
-        return
-    if not invoked:
-        names = "、".join(sorted(Path(path).name for path in entry.get("paths", [])))
-        emit({"systemMessage": f"{REVIEWER_AGENT}が起動されないまま、2回目のPR作成を通した。レビューされていない文書: {names}"})
+        return f"{REVIEWER_AGENT}が起動したかを確認できなかった（{error}）"
+    if invoked:
+        return None
+    names = "、".join(sorted(Path(path).name for path in entry.get("paths", [])))
+    return f"{REVIEWER_AGENT}が起動されないまま、2回目のPR作成を通した。レビューされていない文書: {names}"
+
+
+def _retry_after_jp_stop(key: str, payload: dict, root: Path, command: str, state: dict, state_id: str,
+                         entry: dict) -> None:
+    """日本語レビューの段で止めた後の呼び出し。日本語レビューの段は通すが、読み手確認の段は毎回確かめる。
+
+    日本語の文書だけで止めた後に新しい設計書を足しても、読み手確認の段を飛ばさないため。
+    """
+    messages: List[str] = []
+    try:
+        stage = reader().pr_stage(key, payload, root, _resolve_base(root, _pr_base(command)), state_id, _git)
+    except GitError as error:
+        # 日本語レビューの段は git の失敗でも1回止め、「2回目は止めない」と伝えてある。確かめられなかったことを伝えて通す
+        stage = None
+        messages.append(f"新しい設計書の読み手確認の段を確かめられなかった（{error}）")
+    if stage is not None:
+        if stage.action == "deny":
+            emit(with_messages(_deny_bash(stage.reason), stage.messages))
+            return
+        messages += stage.messages
+        if stage.action == "pass":
+            emit(with_messages({}, messages))
+            return
+    # 止めた記録は消さずに残し、以降は通す。1回のBashでフックが2回呼ばれる環境があり、
+    # 記録を消すと止める・通すが交互になる。レビュワーが起動したかは、会話記録が伸びた後に1回だけ確かめる
+    size, offset = _transcript_size(payload), entry.get("transcript_offset")
+    grown = size is None or not isinstance(offset, int) or size > offset
+    if grown and not entry.get("reported"):
+        write_json(_pr_state_path(key), {**state, state_id: {**entry, "reported": True}})
+        message = _pr_dispatch_message(payload, entry)
+        if message:
+            messages.append(message)
+    emit(with_messages({}, messages))
 
 
 def handle_pre_tool_use_bash(payload: dict) -> None:
@@ -687,13 +720,7 @@ def _handle_pr_create(key: str, payload: dict, root: Path, command: str) -> None
     is_subagent = bool(payload.get("agent_type"))
     entry = state.get(state_id)
     if not is_subagent and isinstance(entry, dict):
-        # 止めた記録は消さずに残し、以降は通す。1回のBashでフックが2回呼ばれる環境があり、
-        # 記録を消すと止める・通すが交互になる。レビュワーが起動したかは、会話記録が伸びた後に1回だけ確かめる
-        size, offset = _transcript_size(payload), entry.get("transcript_offset")
-        grown = size is None or not isinstance(offset, int) or size > offset
-        if grown and not entry.get("reported"):
-            write_json(_pr_state_path(key), {**state, state_id: {**entry, "reported": True}})
-            _finish_pr_dispatch(key, payload, entry)
+        _retry_after_jp_stop(key, payload, root, command, state, state_id, entry)
         return
     base = _pr_base(command)
     stage = None
