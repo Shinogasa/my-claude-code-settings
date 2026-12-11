@@ -12,6 +12,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -33,8 +34,20 @@ case "$FAKE_RTK_MODE" in
     echo "error: config parse failed" >&2; exit 1 ;;
   garbage)
     echo "something unexpected"; exit 0 ;;
+  rewrite_option_form)
+    # 素の "git log" "git branch" は外れるが、正規表現の行が効かず git -C <dir> の形だけ書き換わる
+    case "$3" in
+      "git -C "*) echo "rtk $3"; exit 0 ;;
+      *) echo "No rewrite for: $3" >&2; exit 1 ;;
+    esac ;;
+  hang)
+    # sh ごと置き換えて、打ち切られたときに子が残らないようにする
+    exec sleep 30 ;;
 esac
 """
+
+# Claude Code が settings.json.template の登録どおりにフックを打ち切るまでの秒数
+HOOK_TIMEOUT_SECONDS = 10
 
 STARTUP = json.dumps({"hook_event_name": "SessionStart", "source": "startup"})
 
@@ -53,7 +66,8 @@ class CheckRtkExclusions(unittest.TestCase):
         env = dict(os.environ, FAKE_RTK_MODE=mode)
         env["PATH"] = (self.tmp.name + os.pathsep if with_rtk else "") + "/usr/bin:/bin"
         return subprocess.run([sys.executable, str(HOOK)], input=raw_input, env=env,
-                              text=True, capture_output=True, check=False)
+                              text=True, capture_output=True, check=False,
+                              timeout=HOOK_TIMEOUT_SECONDS)
 
     def warning(self, result):
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -74,6 +88,19 @@ class CheckRtkExclusions(unittest.TestCase):
 
     def test_warns_on_unexpected_output(self):
         self.assertIn("確かめられなかった", self.warning(self.run_hook("garbage")))
+
+    def test_warns_when_option_form_rewritten(self):
+        # 正規表現の行が効かなくなる（壊れた正規表現は前方一致へ戻る）と、git -C <dir> log だけが書き換わる
+        message = self.warning(self.run_hook("rewrite_option_form"))
+        self.assertIn("git -C", message)
+        self.assertIn("除外が効いていない", message)
+
+    def test_warns_before_hook_timeout_when_rtk_hangs(self):
+        # rtk が固まっても、Claude Code に打ち切られる前に「確かめられなかった」を出す
+        started = time.monotonic()
+        message = self.warning(self.run_hook("hang"))
+        self.assertIn("確かめられなかった", message)
+        self.assertLess(time.monotonic() - started, HOOK_TIMEOUT_SECONDS - 3)
 
     def test_silent_without_rtk(self):
         # rtk が無ければ書き換えそのものが起きない
