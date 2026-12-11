@@ -118,18 +118,6 @@ ADR 0048 は成功の判定を2つ決めた。「未確認（読んだだけ）�
 
 ---
 
-## handoff のフォーク（ADR 0054）の残り
-
-### P3: 上流の更新を取り込み忘れていないかを検査する
-
-handoff skill は上流 `4ae2317` からフォークした。上流が変わっても、その変更は自動では入らない。
-grilling のフォーク（ADR 0057）には、submodule を進めて上流が変わったらテストが落ちる検査がある
-（`tests/test_skill_manifest.py` の `test_upstream_unchanged_since_fork`）。handoff には無い。
-
-**決めること**: grilling と同じハッシュ検査を handoff にも足すか。足すなら、`GRILLING_UPSTREAM_BLOBS` と同じ形で
-上流の `SKILL.md` と `agents/openai.yaml` のハッシュを固定する。
-**着手条件**: なし（いつでも着手できる。上流の SKILL.md は940バイトなので、取り込みの手間は小さい）
-
 ## テスト実行環境と再実行の削減
 
 ### P3: Codexサンドボックスでlocalhostの待受が拒否される理由を特定する
