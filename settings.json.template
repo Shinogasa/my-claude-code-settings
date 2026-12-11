@@ -135,6 +135,16 @@
         ]
       },
       {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -f ~/.claude/hooks/spec-reader-gate.py ]; then python3 ~/.claude/hooks/spec-reader-gate.py pre-tool-use-skill; else echo '{\"systemMessage\":\"フック（~/.claude/hooks/spec-reader-gate.py）が見つからないので検査しなかった。設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi",
+            "timeout": 30
+          }
+        ]
+      },
+      {
         "matcher": "Read|Grep|Bash",
         "hooks": [
           {
@@ -273,6 +283,16 @@
       }
     ],
     "UserPromptExpansion": [
+      {
+        "matcher": "(superpowers:)?writing-plans",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -f ~/.claude/hooks/spec-reader-gate.py ]; then python3 ~/.claude/hooks/spec-reader-gate.py user-prompt-expansion; else echo '{\"systemMessage\":\"フック（~/.claude/hooks/spec-reader-gate.py）が見つからないので検査しなかった。設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi",
+            "timeout": 10
+          }
+        ]
+      },
       {
         "matcher": "pstack:.*",
         "hooks": [

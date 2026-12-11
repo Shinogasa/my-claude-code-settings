@@ -520,6 +520,7 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 │   ├── build-error-resolver.md  #   ビルドエラー解決
 │   ├── jp-doc-reviewer.md       #   日本語文書のレビュー（opus、yomiyasu）
 │   ├── principle-reviewer.md    #   仕様書・ADR・計画を仕事の原則に照らす（Readだけ）
+│   ├── outside-reader.md        #   会話を見ていない読み手として設計書だけを読む（Readだけ）
 │   └── silent-failure-hunter.md #   サイレント障害検出
 ├── codex/                       # Codex固有アダプター
 │   ├── RTK.md                   #   RTK公式のCodex向けシェル指示
@@ -536,6 +537,8 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 │   ├── persona.md               #   応答の口調（bin/persona が personas/ から書き写す。追跡しない）
 │   ├── output-formatting.md     #   URL表示フォーマット
 │   ├── task-management.md       #   タスク管理手順
+│   ├── design-docs.md           #   設計書の書き方と読み手確認の手順
+│   ├── design-doc-template.md   #   設計書の節の構成と書き方（設計書を読んだときだけ）
 │   ├── go-conventions.md        #   Go の書き方（*.go を読んだときだけ。根拠は skills/code-learning/references/）
 │   ├── kotlin-conventions.md    #   Kotlin・Ktor・Kotest の書き方（*.kt・*.kts を読んだときだけ）
 │   └── ecc-development-workflow.md  # 開発ワークフロー
@@ -549,6 +552,8 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 │   ├── jp-doc-review.py         #   PR作成前の日本語文書のレビュー依頼・Confluenceの事前チェック
 │   ├── jp-doc-lint.py           #   jp-doc-reviewerが使うyomiyasuリンターのラッパー
 │   ├── principle-review.py      #   仕様書・計画を含むコミットを1回止め、原則レビューを依頼する
+│   ├── spec-reader-gate.py      #   新しい設計書の読み手確認が済むまで writing-plans を1回止める
+│   ├── spec_reader.py           #   設計書の検出と、確認済みの記録（ほかのフックが import する）
 │   ├── skill-read-check.py      #   スキルの必読資料の読み漏れ確認
 │   ├── detect-parallel-sessions.sh # 同じ作業ツリーの並列セッションを知らせる（SessionStart）
 │   ├── inject-superpowers.sh    #   Codexで using-superpowers の読込を指示する（SessionStart）

@@ -43,6 +43,7 @@ Codex CLIでは、セッション開始時に以下をすべて全文読む。�
 - `rules/fix-completion-criteria.md`
 - `rules/off-learning-observations.md`
 - `rules/skill-routing.md`
+- `rules/design-docs.md`
 
 Markdownリンクは参照先への経路にすぎず、内容がコンテキストへ展開（transclusion）された
 証明にはならない。リンクの存在ではなく、ファイルを全文読んだことを確認する。

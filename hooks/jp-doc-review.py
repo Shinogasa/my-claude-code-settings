@@ -49,6 +49,15 @@ def sources():
 
 
 @functools.lru_cache(maxsize=None)
+def reader():
+    """spec_reader.py を読み込む。PR作成の判定でだけ読み、ファイルが無いときにPR作成以外のBashを巻き込まない。"""
+    spec = importlib.util.spec_from_file_location("spec_reader", HOOK_DIR / "spec_reader.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@functools.lru_cache(maxsize=None)
 def guard():
     """guard-dangerous-bash.py を読み込む。cd の移動先の解決を、コミットの判定とそろえるために使う。"""
     spec = importlib.util.spec_from_file_location("guard_dangerous_bash", HOOK_DIR / "guard-dangerous-bash.py")
@@ -610,16 +619,49 @@ def _pr_state_path(key: str) -> Path:
     return state_dir() / f"{key}.pr-dispatched.json"
 
 
-def _finish_pr_dispatch(key: str, payload: dict, entry: dict) -> None:
-    """止めた後の2回目。通したうえで、レビュワーが起動したかを確かめる。"""
+def _pr_dispatch_message(payload: dict, entry: dict) -> Optional[str]:
+    """止めた後の2回目に、レビュワーが起動したかを確かめる。起動していないか、確かめられなければ、その文を返す。"""
     try:
         invoked = reviewer_invoked_after(payload.get("transcript_path"), entry.get("transcript_offset"))
     except TranscriptError as error:
-        emit({"systemMessage": f"{REVIEWER_AGENT}が起動したかを確認できなかった（{error}）"})
-        return
-    if not invoked:
-        names = "、".join(sorted(Path(path).name for path in entry.get("paths", [])))
-        emit({"systemMessage": f"{REVIEWER_AGENT}が起動されないまま、2回目のPR作成を通した。レビューされていない文書: {names}"})
+        return f"{REVIEWER_AGENT}が起動したかを確認できなかった（{error}）"
+    if invoked:
+        return None
+    names = "、".join(sorted(Path(path).name for path in entry.get("paths", [])))
+    return f"{REVIEWER_AGENT}が起動されないまま、2回目のPR作成を通した。レビューされていない文書: {names}"
+
+
+def _retry_after_jp_stop(key: str, payload: dict, root: Path, command: str, state: dict, state_id: str,
+                         entry: dict) -> None:
+    """日本語レビューの段で止めた後の呼び出し。日本語レビューの段は通すが、読み手確認の段は毎回確かめる。
+
+    日本語の文書だけで止めた後に新しい設計書を足しても、読み手確認の段を飛ばさないため。
+    """
+    messages: List[str] = []
+    try:
+        stage = reader().pr_stage(key, payload, root, _resolve_base(root, _pr_base(command)), state_id, _git)
+    except GitError as error:
+        # 日本語レビューの段は git の失敗でも1回止め、「2回目は止めない」と伝えてある。確かめられなかったことを伝えて通す
+        stage = None
+        messages.append(f"新しい設計書の読み手確認の段を確かめられなかった（{error}）")
+    if stage is not None:
+        if stage.action == "deny":
+            emit(with_messages(_deny_bash(stage.reason), stage.messages))
+            return
+        messages += stage.messages
+        if stage.action == "pass":
+            emit(with_messages({}, messages))
+            return
+    # 止めた記録は消さずに残し、以降は通す。1回のBashでフックが2回呼ばれる環境があり、
+    # 記録を消すと止める・通すが交互になる。レビュワーが起動したかは、会話記録が伸びた後に1回だけ確かめる
+    size, offset = _transcript_size(payload), entry.get("transcript_offset")
+    grown = size is None or not isinstance(offset, int) or size > offset
+    if grown and not entry.get("reported"):
+        write_json(_pr_state_path(key), {**state, state_id: {**entry, "reported": True}})
+        message = _pr_dispatch_message(payload, entry)
+        if message:
+            messages.append(message)
+    emit(with_messages({}, messages))
 
 
 def handle_pre_tool_use_bash(payload: dict) -> None:
@@ -678,42 +720,53 @@ def _handle_pr_create(key: str, payload: dict, root: Path, command: str) -> None
     is_subagent = bool(payload.get("agent_type"))
     entry = state.get(state_id)
     if not is_subagent and isinstance(entry, dict):
-        # 止めた記録は消さずに残し、以降は通す。1回のBashでフックが2回呼ばれる環境があり、
-        # 記録を消すと止める・通すが交互になる。レビュワーが起動したかは、会話記録が伸びた後に1回だけ確かめる
-        size, offset = _transcript_size(payload), entry.get("transcript_offset")
-        grown = size is None or not isinstance(offset, int) or size > offset
-        if grown and not entry.get("reported"):
-            write_json(_pr_state_path(key), {**state, state_id: {**entry, "reported": True}})
-            _finish_pr_dispatch(key, payload, entry)
+        _retry_after_jp_stop(key, payload, root, command, state, state_id, entry)
         return
     base = _pr_base(command)
+    stage = None
     try:
         base_ref = _resolve_base(root, base)
-        authored, others, unsafe = pr_candidates(root, base_ref)
+        # 日本語レビューの段の前に、新しい設計書の読み手確認の段を置く（中身は spec_reader.py が持つ）
+        stage = reader().pr_stage(key, payload, root, base_ref, state_id, _git)
+        if stage.action == "continue":
+            authored, others, unsafe = pr_candidates(root, base_ref)
     except GitError as error:
-        # 検査できなかったことを「問題なし」に畳まない。1回だけ止めて、理由を伝える
+        # 検査できなかったことを「問題なし」に畳まない。1回だけ止めて、理由を伝える。
+        # 読み手確認の段の文は報告済みの印を立ててから作るので、ここで捨てると二度と出ない
+        stage_messages = stage.messages if stage else []
         if is_subagent:
-            emit({"systemMessage": f"日本語の文書のレビュー対象を決められなかった（{error}）"})
+            emit(with_messages({}, [*stage_messages, f"日本語の文書のレビュー対象を決められなかった（{error}）"]))
             return
         write_json(_pr_state_path(key), {**state, state_id: {"paths": [], "transcript_offset": _transcript_size(payload)}})
-        emit(_deny_bash(f"日本語の文書のレビュー対象を決められなかった（{error}）。"
-                        "--base の指定を確かめて、もう一度 gh pr create を実行して。2回目は止めない。"))
+        emit(with_messages(_deny_bash(f"日本語の文書のレビュー対象を決められなかった（{error}）。"
+                                      "--base の指定を確かめて、もう一度 gh pr create を実行して。2回目は止めない。"),
+                           stage_messages))
         return
-    messages = [f"制御文字を含むパスの{unsafe}件は、日本語の文書のレビュー対象から外した。名前を確かめてほしい"] if unsafe else []
+    if stage.action == "deny":
+        emit(with_messages(_deny_bash(stage.reason), stage.messages))
+        return
+    if stage.action == "pass":
+        emit(with_messages({}, stage.messages))
+        return
+    # 1回のフックで出力は1回だけ。読み手確認の段の文を先頭に置き、以降のどの出力にも合わせる
+    messages = list(stage.messages)
+    if unsafe:
+        messages.append(f"制御文字を含むパスの{unsafe}件は、日本語の文書のレビュー対象から外した。名前を確かめてほしい")
     candidates = authored + others
     if not candidates:
         emit(with_messages({}, messages))
         return
     if not yomiyasu_skill().is_file() or not reviewer_definition().is_file():
         if _mark_once(key, "missing-reviewer"):
-            emit({"systemMessage":
-                  f"yomiyasuのSKILL.mdか、{REVIEWER_AGENT}の定義が見つからないので、日本語の文書のレビューを省略した。"
-                  "skills/yomiyasuのsubmoduleと、setup.shを実行したかを確かめてほしい。"})
+            messages.append(f"yomiyasuのSKILL.mdか、{REVIEWER_AGENT}の定義が見つからないので、日本語の文書のレビューを省略した。"
+                            "skills/yomiyasuのsubmoduleと、setup.shを実行したかを確かめてほしい。")
+        emit(with_messages({}, messages))
         return
     if is_subagent:
         names = "、".join(Path(path).name for path in candidates)
-        emit({"systemMessage": f"サブエージェントは{REVIEWER_AGENT}を起動できないので、このPR作成は止めない。"
-                               f"次の日本語の文書は、レビューしないままPRになる: {names}"})
+        messages.append(f"サブエージェントは{REVIEWER_AGENT}を起動できないので、このPR作成は止めない。"
+                        f"次の日本語の文書は、レビューしないままPRになる: {names}")
+        emit(with_messages({}, messages))
         return
     diff = _write_pr_diff(key, root, base_ref, candidates)
     write_json(_pr_state_path(key), {**state, state_id: {"paths": candidates, "transcript_offset": _transcript_size(payload)}})
