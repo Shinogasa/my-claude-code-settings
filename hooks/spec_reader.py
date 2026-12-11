@@ -23,8 +23,12 @@ READER_AGENT = "outside-reader"
 AGENT_TOOL_NAMES = frozenset({"Agent", "Task"})
 STATE_RETENTION_DAYS = 7
 UNSAFE_ID_CHARS = re.compile(r"[^A-Za-z0-9_-]")
+# 依頼文の中でパスの前後に来る区切り（空白・引用符・括弧・日本語の句読点）
+PATH_DELIMITERS = r"\s`'\"<>()\[\]「」、。"
+# .md の直後にパスの続きが無いこと。a.md.backup.md の「.b」も続きとみなし、文末の「.」だけは区切りとみなす
+PATH_END = r"(?!\.?[A-Za-z0-9_\-/])"
 # 依頼文の中の絶対パスらしい語。.md までで切り、助詞や句読点が空白なしで続いても取れるようにする
-PATH_TOKEN = re.compile(r"/[^\s`'\"<>()\[\]「」、。]+?\.md(?![A-Za-z0-9_\-/])")
+PATH_TOKEN = re.compile(rf"/[^{PATH_DELIMITERS}]+?\.md{PATH_END}")
 CONTROL_CHAR = re.compile(r"[\x00-\x1f\x7f]")
 GIT_TIMEOUT_SECONDS = 10
 # jp-doc-review.py と同じ値。リポジトリの設定から起動されうるコマンドを止める
@@ -241,7 +245,8 @@ def is_confirmed(path: str) -> bool:
 def _prompt_mentions(prompt: object, spec_path: str) -> bool:
     if not isinstance(prompt, str):
         return False
-    if spec_path in prompt:
+    # 空白を含むパスは PATH_TOKEN が途中で切るので、文字列のままでも探す。より長い別のパスの一部は数えない
+    if re.search(rf"(?:^|(?<=[{PATH_DELIMITERS}])){re.escape(spec_path)}{PATH_END}", prompt):
         return True
     target = os.path.realpath(spec_path)
     return any(os.path.realpath(token) == target for token in PATH_TOKEN.findall(prompt))

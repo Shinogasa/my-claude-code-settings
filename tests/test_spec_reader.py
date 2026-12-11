@@ -294,6 +294,14 @@ class ReaderCompletedTests(_TempDirCase):
             transcript = self._transcript(*_completed_call("Agent", "outside-reader", prompt))
             self.assertTrue(spec_reader.reader_completed(transcript, str(spec)), prompt)
 
+    def test_path_with_space_counts(self):
+        # 空白を含むパスは PATH_TOKEN が途中で切るので、文字列のままの一致で数える
+        spec = self._spec("a b.md")
+        for prompt in (f"{spec} を読んで", f"`{spec}`", f"「{spec}」を読んで", f"{spec}."):
+            with self.subTest(prompt=prompt):
+                transcript = self._transcript(*_completed_call("Agent", "outside-reader", prompt))
+                self.assertTrue(spec_reader.reader_completed(transcript, str(spec)))
+
     def test_longer_path_containing_spec_path_does_not_count(self):
         # 別のファイルのパスの一部に、この設計書のパスがそのまま含まれていても、この設計書の起動として数えない
         spec = self._spec()
