@@ -8,7 +8,7 @@ status: accepted
 
 ## 背景
 
-解く問題: エージェントがworktreeを作るとき、どのホスト・どの経路で作っても、置き場所がホストごとに1つに決まるようにする。
+解く問題: エージェントがworktreeを作るとき、ruleで宣言した経路では、どのホストで作っても、置き場所がホストごとに1つに決まるようにする。あわせて、片付け漏れに気づけるようにする。
 
 2026-11-17に、業務の作業ディレクトリ（複数の子repoを束ねるworkspace。以下WS）を調べた。worktreeは次の場所に散らばっていた。
 
@@ -37,7 +37,7 @@ status: accepted
 - Claude Codeは `<repo>/.claude/worktrees/<名前>` に作る。ネイティブ機能（`EnterWorktree`、`claude -w`）をそのまま使う
 - Codexは `<repo>/.codex/worktrees/<名前>` に作る。ネイティブ機能（`codex --worktree`、`create_worktree`）は使わず、
   常に `git worktree add` で作る。superpowersがネイティブ機能を優先するよう求めても、ruleを優先する
-- `<repo>` は、そのブランチを持つrepoの本体の作業ツリー（`git worktree list --porcelain` の先頭の `worktree` 行。worktreeの中の `--show-toplevel` は入れ子を生むので使わない。最終レビューで判明）とする。子repoのworktreeを親の作業ディレクトリへ集めない
+- `<repo>` は、そのブランチを持つrepoの本体の作業ツリー（`git worktree list --porcelain` の先頭の `worktree` 行。worktreeの中の `--show-toplevel` は入れ子を生むので使わない。2026-11-17、最終レビューの指摘を受けてユーザーが決めた）とする。子repoのworktreeを親の作業ディレクトリへ集めない
 - 2つの置き場所は、dotfilesのグローバルignore（`**/.claude/worktrees/`、`**/.codex/worktrees/`）で無視する。
   作る前に `git check-ignore` で確かめ、無視されていなければ `git rev-parse --git-path info/exclude` が指すファイル（通常は `.git/info/exclude`）に足す
 - 宣言は `rules/parallel-worktree.md` の「worktreeの置き場所」節だけに置き、`tests/test_worktree_location_contract.py` で固定する
@@ -87,6 +87,8 @@ Claude Codeの `EnterWorktree` は、子repoの中で使うと子repoの `.claud
 - ruleの宣言としては、どちらのホストでもworktreeの置き場所はrepoの中の1か所に決まる。superpowersの手作業ルートも、宣言を最優先にするので同じ場所を選ぶ。
   Codexのエージェントが実際に従うかは未確認（下記）
 - 覚えることは、ホストごとの1か所に減る。作った場所は、ホストに関係なく `git worktree list` で一覧できる
+- 片付け漏れを自動では知らせない。置き場所がホストごとに1か所なので、`git worktree list` を見れば見つかる。
+  残骸の `.worktrees/` があっても、superpowersは宣言した場所を優先するので、そこを選び続けることは無くなる
 - 諦めたこと: Codexのネイティブ機能でホストが管理する掃除（直近15件を残す）と、`.worktreeinclude` による未追跡ファイルのコピーが効かない。
   未追跡ファイルは同じruleの「分離した後にやること」で、掃除は `git worktree list` で見つけて、ブランチを仕上げるときの `git worktree remove` で補う。
   ユーザーは、この損失を原則レビュー（P03a）で示されたうえで、決定を変えないと答えた
