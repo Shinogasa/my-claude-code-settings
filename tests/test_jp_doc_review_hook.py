@@ -557,6 +557,33 @@ class PrReaderStageTests(GitRepoCase):
         self.transcript(agent_call("jp-doc-reviewer"))
         self.assertIsNone(decision_of(self.pr(transcript=t)))
 
+    def test_spec_added_after_jp_stop_still_stops_at_reader_stage(self):
+        # 日本語レビューの段で止めた後に足した新しい設計書も、読み手確認の段を飛ばさずに1回止める
+        self.commit_file("docs/a.md", JP_LONG)
+        t = self.start_transcript()
+        first = self.pr(transcript=t)
+        self.assertEqual(decision_of(first), "deny")
+        self.assertNotIn("outside-reader", self.reason(first))
+        self.transcript(agent_call("jp-doc-reviewer"))
+        spec = self.commit_spec()
+        second = self.pr(transcript=t)
+        self.assertEqual(decision_of(second), "deny")
+        self.assertIn(str(spec), self.reason(second))
+        self.transcript(reader_call(spec), agent_result("completed", "toolu_r"))
+        third = self.pr(transcript=t)
+        self.assertIsNone(decision_of(third))
+        self.assertEqual(self.message_lines(third, "起動されないまま"), [])
+
+    def test_unknown_base_after_jp_stop_passes_with_reader_message(self):
+        # 日本語レビューの段は git の失敗でも1回止めて「2回目は止めない」と伝えるので、読み手確認の段を確かめられないことを伝えて通す
+        self.commit_spec()
+        first = self.pr("gh pr create --base nope")
+        self.assertEqual(decision_of(first), "deny")
+        second = self.pr("gh pr create --base nope")
+        self.assertIsNone(decision_of(second))
+        [line] = self.message_lines(second, "読み手確認の段を確かめられなかった")
+        self.assertIn("nope", line)
+
     def test_spec_in_monorepo_subdirectory_stops(self):
         spec = self.commit_spec(relative="app/server/docs/specs/a.md")
         result = self.pr()
