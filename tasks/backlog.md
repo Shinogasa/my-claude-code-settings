@@ -1789,14 +1789,6 @@ Codex のフックの stdin で渡る session ID を使う経路などが考え�
 
 **決めること**: Codex で `session_id` を取る手段を作るか、`null` のまま受け入れるか。着手条件: Codex で observation を記録し始めたとき。
 
-### `learning/README.md` の使用例が CLI に実行権限が無いと動かない
-
-2026-12-05、PR #176 の CodeRabbit のレビューで出た。`bin/learning-store.py` の git 上の権限は `100644` で、`setup.sh` も実行権限を付けない。
-README の使用例（`init`・`status`・`list`・`axes`・`forms`・`record`・`observations`・`bind`）は、どれも `"$LEARNING_STORE" ...` と直接呼んでいるので、
-そのまま打つと `Permission denied` になる。rule や skill は `python3 ~/.claude/bin/learning-store.py` と書いているので、AI の保存は影響を受けない。
-
-**決めること**: 使用例を `python3 "$LEARNING_STORE" ...` に書き直すか、CLI に実行権限（`chmod +x`）を付けるか。
-
 ## pstack プラグインの導入（2026-12-09）の残り
 
 ### P3: autoUpdate で上流の変更が審査なしに入る

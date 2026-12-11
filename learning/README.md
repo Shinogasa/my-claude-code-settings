@@ -25,6 +25,7 @@
 | Codex CLI | `~/.codex/bin/learning-store.py` |
 
 以下では利用中ホストのCLIを `LEARNING_STORE` と表記する。
+CLIには実行権限を付けていないので、rule や skill と同じく `python3` で呼ぶ。
 
 ```bash
 # Claude Codeの場合
@@ -53,9 +54,9 @@ OS lockを使う。lock fileは作らない。markerの`schema_version: 2`はこ
 この時点のstoreは `prepared` であり、新規recordはまだ保存できない。
 
 ```bash
-"$LEARNING_STORE" init --repo /absolute/path/to/learning-store
-"$LEARNING_STORE" import --source /absolute/path/to/my-claude-code-settings
-"$LEARNING_STORE" status
+python3 "$LEARNING_STORE" init --repo /absolute/path/to/learning-store
+python3 "$LEARNING_STORE" import --source /absolute/path/to/my-claude-code-settings
+python3 "$LEARNING_STORE" status
 ```
 
 `import` は旧 `learning/entries/` と `learning/code/entries/` を本文不変でlegacy領域へ複製し、
@@ -75,12 +76,12 @@ storeを `active` にする。中断後は同じ `import --source` を再実行�
 `forms` は言語×形式ごとの独立した成功と直近のヒント数を返す。数え方と使い方は `skills/code-learning/references/forms.md`（ADR 0062）。
 
 ```bash
-"$LEARNING_STORE" status
-"$LEARNING_STORE" list
-"$LEARNING_STORE" list --capability public-capability-id
-"$LEARNING_STORE" axes
-"$LEARNING_STORE" forms
-"$LEARNING_STORE" record --input /absolute/path/to/abstracted-record.json
+python3 "$LEARNING_STORE" status
+python3 "$LEARNING_STORE" list
+python3 "$LEARNING_STORE" list --capability public-capability-id
+python3 "$LEARNING_STORE" axes
+python3 "$LEARNING_STORE" forms
+python3 "$LEARNING_STORE" record --input /absolute/path/to/abstracted-record.json
 ```
 
 `record` の入力は公開可能な内容だけを持つJSONファイルである。同じID・同じ内容の再送は
@@ -97,8 +98,8 @@ storeを `active` にする。中断後は同じ `import --source` を再実行�
 `observations` で引く。種類と期間で絞り込め、種類×月の件数、当否と層の内訳を出す。
 
 ```bash
-"$LEARNING_STORE" observations
-"$LEARNING_STORE" observations --mode overturn --since 2026-12-01 --until 2026-12-05
+python3 "$LEARNING_STORE" observations
+python3 "$LEARNING_STORE" observations --mode overturn --since 2026-12-01 --until 2026-12-05
 ```
 
 `--mode` は `overturn`・`articulate`・`critiqued` のどれか。`--since`・`--until` は `YYYY-MM-DD` で、両端を含む。どれも省略できる。
@@ -126,8 +127,8 @@ observation の本文は、本人の発言とAIの案を抽象化して言い換
 
 ```bash
 git clone <approved-remote> /absolute/path/to/learning-store
-"$LEARNING_STORE" bind --repo /absolute/path/to/learning-store
-"$LEARNING_STORE" status
+python3 "$LEARNING_STORE" bind --repo /absolute/path/to/learning-store
+python3 "$LEARNING_STORE" status
 ```
 
 storeを移設する前に、そのstoreへ書き込む全CLI処理を終了する。移動と同時に保存を走らせない。
