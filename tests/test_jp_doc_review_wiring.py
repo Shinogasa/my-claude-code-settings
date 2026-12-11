@@ -189,7 +189,9 @@ class WiringTests(unittest.TestCase):
 
     def test_session_start_is_kept(self):
         self.assertEqual(commands("SessionStart"), ["~/.claude/hooks/detect-parallel-sessions.sh",
-                                                    guarded("compact-language.py")])
+                                                    guarded("compact-language.py"),
+                                                    # rtk の除外が効き続けているかの見張り（設計書 2026-12-11-rtk-silent-elision）
+                                                    guarded("check-rtk-exclusions.py")])
 
     def test_every_hook_has_a_timeout(self):
         for event, groups in SETTINGS["hooks"].items():
