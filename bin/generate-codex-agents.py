@@ -34,11 +34,6 @@ CODEX_AGENT_PROFILES = {
     "silent-failure-hunter": ("gpt-6-luna", "high"),
 }
 
-# 受信ガード（ADR 0011）を付けない agent。outside-reader は会話を知らない読み手として、設計書の絶対パスだけを受け取る
-# （rules/design-docs.md）。handoff には確定済みの設計判断など会話の内容が入るので、渡すと前提が崩れ、
-# 渡さないとガードが NEEDS_CONTEXT で止める（ADR 0071）
-AGENTS_WITHOUT_HANDOFF_GUARD = {"outside-reader"}
-
 # 書き込み系ツールを持つエージェントだけ workspace-write にする。
 # Codex にはツール単位の制限が無く、sandbox_mode の2値でしか表現できない。
 # 粗い写像になるため、read-only 側に倒せるものは倒す (権限は狭い方が安全)。
@@ -122,10 +117,7 @@ def build_toml(meta: dict, body: str) -> str:
     sandbox = "workspace-write" if WRITE_TOOLS & set(tools) else "read-only"
     lines.append(f"sandbox_mode = {toml_literal(sandbox)}")
 
-    if meta["name"] in AGENTS_WITHOUT_HANDOFF_GUARD:
-        instructions = body
-    else:
-        instructions = f"{body}\n\n{handoff_guard(model, effort)}"
+    instructions = f"{body}\n\n{handoff_guard(model, effort)}"
     lines.append(f"developer_instructions = {toml_literal(instructions)}")
     return "\n".join(lines) + "\n"
 
