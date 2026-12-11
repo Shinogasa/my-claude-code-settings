@@ -312,6 +312,17 @@ def _pr_stops_file(key: str) -> Path:
     return state_dir() / f"{key}.pr-stops.json"
 
 
+# 状態ファイルの読み書きの失敗（壊れた JSON は ValueError、権限や容量は OSError）
+STATE_ERRORS = (OSError, ValueError)
+
+
+def _stops_unusable(file: Path, error: Exception, messages: List[str]) -> Stage:
+    """止めた記録を読み書きできないときは、検査できなかったことを通過に畳まず、消せば戻るパスを示して止める。"""
+    return Stage("deny", f"PR 作成時の読み手確認の段の記録 {file} を読み書きできなかったので、このPRはまだ作っていない"
+                         f"（{type(error).__name__}: {error}）。ファイルが壊れているなら、消してからもう一度 gh pr create を実行して"
+                         "（読み手確認の段からやり直しになる）。", messages)
+
+
 def _names(paths: Iterable[str]) -> str:
     return "、".join(Path(path).name for path in paths)
 
@@ -369,7 +380,8 @@ def _incomplete_messages(payload: dict, entry: dict) -> List[str]:
 def pr_stage(key: str, payload: dict, root: Path, base_ref: str, state_id: str, git: Git) -> Stage:
     """PR 作成時の読み手確認の段。日本語レビューの段の前に、セッション・リポジトリ・ブランチ（state_id）ごとに1回だけ止める。
 
-    git の失敗は呼び出し元の git が投げる例外のまま返す。止めた記録は state_dir()/<key>.pr-stops.json に持つ。
+    git の失敗は呼び出し元の git が投げる例外のまま返す。止めた記録は state_dir()/<key>.pr-stops.json に持ち、
+    読み書きできなければ通さずに、消せば戻るそのパスを示して止める。
     """
     cleanup_old_state()
     scan = new_specs_at_pr(git, root, base_ref)
@@ -377,7 +389,10 @@ def pr_stage(key: str, payload: dict, root: Path, base_ref: str, state_id: str, 
     if not scan.paths:
         return Stage("continue", "", messages)
     file = _pr_stops_file(key)
-    stops = read_json(file)
+    try:
+        stops = read_json(file)
+    except STATE_ERRORS as error:
+        return _stops_unusable(file, error, messages)
     entry = stops.get(state_id)
     size = _transcript_size(payload)
     if isinstance(entry, dict):
@@ -387,7 +402,10 @@ def pr_stage(key: str, payload: dict, root: Path, base_ref: str, state_id: str, 
         if isinstance(offset, int) and offset == size:
             return Stage("pass", "", [])
         if not entry.get("reported"):
-            write_json(file, {**stops, state_id: {**entry, "reported": True}})
+            try:
+                write_json(file, {**stops, state_id: {**entry, "reported": True}})
+            except STATE_ERRORS as error:
+                return _stops_unusable(file, error, messages)
             messages += _incomplete_messages(payload, entry)
         return Stage("continue", "", messages)
     if payload.get("agent_type"):
@@ -401,7 +419,10 @@ def pr_stage(key: str, payload: dict, root: Path, base_ref: str, state_id: str, 
     confirmed = {path for path in scan.paths if is_confirmed(path)}
     # 大きさが分からないか0の会話記録では null で残す。読めない会話記録で 0 == 0 を重複と取り違えないため
     offset = size if isinstance(size, int) and size > 0 else None
-    write_json(file, {**stops, state_id: {"paths": scan.paths, "confirmed": sorted(confirmed), "transcript_offset": offset}})
+    try:
+        write_json(file, {**stops, state_id: {"paths": scan.paths, "confirmed": sorted(confirmed), "transcript_offset": offset}})
+    except STATE_ERRORS as error:
+        return _stops_unusable(file, error, messages)
     return Stage("deny", pr_reason(scan.paths, confirmed), messages)
 
 
