@@ -31,10 +31,10 @@ rtk 1.0.1 と、2026-12-11 時点で最新の安定版の 1.3.0 で、黙って�
 
 ## 成功の条件
 
-1. Claude Code で `git log` と `git branch` を打っても、rtk が書き換えない。`rtk hook check "git log --oneline"` と `rtk hook check "git branch -a"` が `No rewrite for:` を返す
+1. Claude Code で `git log` と `git branch` を打っても、rtk が書き換えない。`git -C <dir> log` のように、`git` の後にオプションが入る形も含む。`rtk hook check "git log --oneline"`、`rtk hook check "git branch -a"`、`rtk hook check "git -C /tmp log --oneline"` が `No rewrite for:` を返す
 2. 件数を付けない `git log --oneline` の行数が、rtk を通さない git の行数と一致する
 3. `git status` などのほかのコマンドは、今までどおり書き換えられる。`rtk hook check "git status"` が `rtk git status` を返す
-4. `rtk config` の表示が、dotfiles の設定ファイルを読んだ内容になっている（`exclude_commands` に2つが入っている）
+4. `rtk config` の表示が、dotfiles の設定ファイルを読んだ内容になっている（`exclude_commands` に、設計判断2の3つの値が入っている）
 5. `codex/RTK.md` に、`git log` と `git branch` には `rtk` を付けないことが書いてある
 6. Claude Code のセッションを始めたとき、除外が効いていなければ警告が出る。効いていれば何も出ない（設計判断5）
 
@@ -54,15 +54,22 @@ rtk 1.0.1 と、2026-12-11 時点で最新の安定版の 1.3.0 で、黙って�
 
 ### 2. rtk の設定 `[hooks] exclude_commands` で `git log` と `git branch` を外す
 
-- 決定: dotfiles の `config/rtk/config.toml` に `exclude_commands = ["git log", "git branch"]` を書く。件数を付けた `git log -N` は黙って消さないが、サブコマンドごと外す。条件を付けて外し分けると、設定が複雑になるわりに得が小さいため
+- 決定: dotfiles の `config/rtk/config.toml` の `exclude_commands` に、次の3つの値を書く
+  - 2-1. `"git log"` と `"git branch"`。件数を付けた `git log -N` は黙って消さないが、サブコマンドごと外す。条件を付けて外し分けると、設定が複雑になるわりに得が小さいため
+  - 2-2. `git` の後にオプション（`-C <dir>`、`-c <key=value>`、`--no-pager` など）が入る形を拾う、`^` で始まる正規表現の行。rtk は素の値を `^git\ log($|\s)` の形に変換して照合するので、`git -C <dir> log` は 2-1 の値では外れない（計測と出典の8・9）
 - 比べた案:
   - rules に「確かめるときは `RTK_DISABLED=1` を付ける」と書く案。付け忘れても出力から分からない。`rules/proving-absence.md` が「守ったかどうかが成果物に跡を残さない」として退けた順序の指示と同じ形なので、退けた
   - rtk を上げて直るのを待つ案。1.3.0 に上げて測り直しても、2つとも黙って消すままだった（計測と出典の1・2）。マージを落とす件は上流で未解決なので、退けた
+  - 2-2. 正規表現の行を足さず、オプションが入る形の漏れを受け入れる案。エージェントは `git -C <dir> log` をよく打つので、黙って消すことが残る。そのため退けた
 - 失敗するケース:
   - rtk を上げたときに、設定ファイルの場所や `exclude_commands` の意味が変わり、黙って加工が戻る。設計判断5のフックが、次のセッションの開始時に警告する
   - rtk の更新で、ほかのコマンドが黙って消すようになる。この設計の範囲では気づけない
   - `git log` は縮まなくなる。件数を付けずに打つと全件（このリポジトリでは1626件）が出る。Claude Code は長い出力をファイルへ逃がすので、作業は止まらない
-- 決めた人と日付: AI が提案し、Shinogasa が了承、2026-12-11、Claude Code のセッション
+  - 2-2. 正規表現として読めなくなると、rtk は警告を出して前方一致へ戻り、この行は何にも当たらなくなる（計測と出典の8）。設計判断5のフックが `git -C /tmp log --oneline` で確かめて警告する
+  - 2-2. `git -C log status` のように、ディレクトリ名がちょうど `log` か `branch` のときも外れる。そのコマンドが縮まなくなるだけなので、受け入れる
+- 決めた人と日付:
+  - 2-1: AI が提案し、Shinogasa が了承、2026-12-11、Claude Code のセッション
+  - 2-2: AI が提案し、Shinogasa が了承、2026-12-11、実装の後の最終レビューを受けた確認
 
 ### 3. dotfiles のリンク先を Mac の場所へ直し、効いていなかった `[tee]` 節を消す
 
@@ -84,8 +91,10 @@ rtk 1.0.1 と、2026-12-11 時点で最新の安定版の 1.3.0 で、黙って�
 
 ### 5. 除外が効き続けているかを、Claude Code の SessionStart フックで見張る
 
-- 決定: `hooks/check-rtk-exclusions.py` を足し、セッションの開始時（`source` が `startup`）に `rtk hook check "git log --oneline"` と `rtk hook check "git branch -a"` を打つ。
-  どちらかが書き換えを返したとき、または確かめられなかったとき（終了コードが0でない、出力の形が想定と違う、時間切れ）は、警告を出す。セッションは止めない。
+- 決定: `hooks/check-rtk-exclusions.py` を足し、セッションの開始時（`source` が `startup`）に、`git log --oneline`・`git branch -a`・`git -C /tmp log --oneline` を `rtk hook check` へ渡す。3つ目は、設計判断2-2の正規表現の行でしか外れない形である。
+  どれかが書き換えを返したとき、または確かめられなかったとき（出力の形が想定と違う、時間切れ、起動の失敗）は、警告を出す。セッションは止めない。
+  見分けは終了コードではなく出力の中身で行う。rtk は、除外したコマンドにも終了コード1を返すため。
+  全体の期限は4秒にし、登録の `timeout`（10秒）より前に必ず結果を出す。rtk が固まっても、打ち切られて何も出ないことはない。
   `rtk` が PATH に無いときは、書き換えそのものが起きないので何も出さない。このフックは除外を見張るだけで、rtk の動きは変えない
 - 比べた案:
   - 成功の条件の1〜4を一度だけ手で確かめて終える案。除外が効かなくなっても知らせが出ず、今回直す「黙って消す」がそのまま戻る。そのため退けた
@@ -111,3 +120,5 @@ rtk 1.0.1 と、2026-12-11 時点で最新の安定版の 1.3.0 で、黙って�
 5. rtk の公式ドキュメント（設定）https://www.rtk-ai.app/docs/getting-started/configuration/ 。設定ファイルの場所は Linux が `~/.config/rtk/config.toml`、macOS が `~/Library/Application Support/rtk/config.toml`。`exclude_commands` は「自動で書き換えないコマンド」で、`"git push"` は `git push origin main` を外し `git status` は外さない、と例がある。`[tee]` は旧式の節で、復元の方式を設定すると `[retriever]` へ移す、とある
 6. 上流の issue https://github.com/rtk-ai/rtk/issues/1853 （`--no-merges` を黙って足す件、2026-12-11 時点で open）。重複の #3459・#3661 は閉じられ、#3792 は not planned で閉じられた。修正の PR #3460・#3662 はマージされずに閉じられた
 7. `codex/RTK.md` の「Always prefix shell commands with `rtk`.」。Codex の `codex/hooks.json` に rtk の書き換えは無い
+8. rtk のソース https://github.com/rtk-ai/rtk/blob/develop/src/discover/registry.rs の `compile_exclude_patterns`。素の値は `^{エスケープした値}($|\s)` の正規表現に変換し、`^` で始まる値はそのまま正規表現として使う。正規表現として読めなければ、標準エラーに警告を出して前方一致に戻す。2026-12-11 に Context7 経由で読んだ（開発中のブランチの版で、1.3.0 と同じかは実測の9で裏を取った）
+9. 2026-12-11、rtk 1.3.0 で `rtk hook check` を比べた。素の2つの値だけを書いた時点では、`git -C /tmp log --oneline` と `git --no-pager log -5` が書き換わった。正規表現の行を足した後は、`git -C <dir> log`・`git --no-pager log`・`git -c core.pager=cat log`・`git --git-dir=.git log`・`git -C /tmp branch -a` がすべて `No rewrite for:` になり、`git status`・`git diff`・`git -C /tmp status`・`ls -la` は書き換わったままだった
