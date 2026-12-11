@@ -59,7 +59,7 @@ skillsを発火させる仕組みは、ホストごとに異なる。
 | ホスト | 発火方式 |
 |---|---|
 | Claude Code | プラグインの SessionStart hook が `using-superpowers` を自動注入する。追加操作は不要 |
-| Codex CLI | 配布物が hook を同梱しない。応答を始める前に `superpowers:using-superpowers` を自分で読むこと |
+| Codex CLI | 配布物が hook を同梱しないので、`codex/hooks.json` の SessionStart（`inject-superpowers.sh`）が読むよう促す一文を差し込む。`/hooks` が未承認だと通知なくスキップされるため、促されなくても応答を始める前に `superpowers:using-superpowers` を自分で読むこと |
 
 ## 言語
 
