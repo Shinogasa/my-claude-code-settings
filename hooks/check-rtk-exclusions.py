@@ -15,16 +15,23 @@ import json
 import shutil
 import subprocess
 import sys
+import time
 
-CHECKED_COMMANDS = ("git log --oneline", "git branch -a")
+# 3つ目は、正規表現の行でしか外れない形。壊れた正規表現は rtk が前方一致へ戻すので、効かなくなっても知らせが出ない
+CHECKED_COMMANDS = ("git log --oneline", "git branch -a", "git -C /tmp log --oneline")
 NO_REWRITE = "No rewrite for:"
+# 全体の期限。settings.json.template の timeout（10秒）より十分短くし、rtk が固まっても打ち切られる前に警告する
+DEADLINE_SECONDS = 4
 
 
-def check(rtk: str, command: str) -> str:
+def check(rtk: str, command: str, deadline: float) -> str:
     """除外されていれば ""、書き換わるなら "rewritten"、見分けられなければ "unknown" を返す。"""
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        return "unknown"
     try:
         result = subprocess.run([rtk, "hook", "check", command],
-                                capture_output=True, text=True, timeout=5)
+                                capture_output=True, text=True, timeout=remaining)
     except (OSError, subprocess.SubprocessError):
         return "unknown"
     # 本物の rtk は、除外したコマンドには終了コード1で標準エラーへ No rewrite for: を出す
@@ -57,9 +64,10 @@ def main() -> int:
     rtk = shutil.which("rtk")
     if rtk is None:
         return 0
+    deadline = time.monotonic() + DEADLINE_SECONDS
     problems = {}
     for command in CHECKED_COMMANDS:
-        state = check(rtk, command)
+        state = check(rtk, command, deadline)
         if state:
             problems[command] = state
     if problems:
