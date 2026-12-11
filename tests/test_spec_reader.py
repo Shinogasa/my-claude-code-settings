@@ -290,9 +290,20 @@ class ReaderCompletedTests(_TempDirCase):
         link = self.tmp / "link"
         link.symlink_to(spec.parent.parent.parent)  # app/ を指す
         via_link = link / "docs" / "specs" / "a.md"
-        for prompt in (f"{via_link}を読んで", f"{via_link}、次に", f"{via_link}。", f"`{via_link}` を読んで"):
+        for prompt in (f"{via_link}を読んで", f"{via_link}、次に", f"{via_link}。", f"{via_link}.", f"`{via_link}` を読んで"):
             transcript = self._transcript(*_completed_call("Agent", "outside-reader", prompt))
             self.assertTrue(spec_reader.reader_completed(transcript, str(spec)), prompt)
+
+    def test_longer_path_containing_spec_path_does_not_count(self):
+        # 別のファイルのパスの一部に、この設計書のパスがそのまま含まれていても、この設計書の起動として数えない
+        spec = self._spec()
+        backup = self._spec("a.md.backup.md")
+        link = self.tmp / "link"
+        link.symlink_to(spec.parent.parent.parent)  # app/ を指す
+        for prompt in (f"{backup} を読んで", f"{link / 'docs' / 'specs' / 'a.md.backup.md'} を読んで", f"/x{spec} を読んで"):
+            with self.subTest(prompt=prompt):
+                transcript = self._transcript(*_completed_call("Agent", "outside-reader", prompt))
+                self.assertFalse(spec_reader.reader_completed(transcript, str(spec)))
 
     def test_only_entries_after_offset_count(self):
         spec = self._spec()
