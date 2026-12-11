@@ -307,6 +307,30 @@ GRILLING_UPSTREAM_BLOBS = {
     "skills/productivity/grilling/SKILL.md": "d2f09a18e6a6c65c55f1271ba08dfeaf06f0bed3",
     "skills/productivity/grilling/agents/openai.yaml": "ddbdb96139c0c1dfe6bca698f39d0465674b8a39",
 }
+HANDOFF_UPSTREAM_BLOBS = {
+    "skills/productivity/handoff/SKILL.md": "a224edc643a20ddb989f9bca1547440169159810",
+    "skills/productivity/handoff/agents/openai.yaml": "6e1d8da121beceddc2f9ec7fa8714c1d914dd11a",
+}
+
+
+def assert_upstream_unchanged_since_fork(case, blobs, skill, adr):
+    """フォークには上流の更新が自動で入らない。submoduleを進めて上流が変わったら落とす。
+
+    差分を読んで skills/<skill> に取り込んだら、blobs のハッシュを新しい上流の値に更新する。
+    """
+    for upstream_path, expected in blobs.items():
+        with case.subTest(path=upstream_path):
+            result = subprocess.run(
+                ["git", "-C", MATT_SUBMODULE, "rev-parse", f"HEAD:{upstream_path}"],
+                cwd=REPO_ROOT, capture_output=True, text=True,
+            )
+            # 確かめられないときも、通さずに落とす
+            case.assertEqual(result.returncode, 0, f"上流を読めなかった: {result.stderr.strip()}")
+            case.assertEqual(
+                result.stdout.strip(), expected,
+                f"上流の {upstream_path} がフォークの元（4ae2317）から変わった。"
+                f"差分を読んで skills/{skill} に取り込み、ハッシュを更新する（{adr}）",
+            )
 
 
 class TestGrillingFork(unittest.TestCase):
@@ -371,21 +395,7 @@ class TestGrillingFork(unittest.TestCase):
         self.assertIn("do not fire separate `★ Predict`", text)
 
     def test_upstream_unchanged_since_fork(self):
-        # フォークには上流の更新が自動で入らない。submoduleを進めて上流が変わったら、ここで落とす。
-        # 差分を読んで取り込んだら、下のハッシュを新しい上流の値に更新する
-        for upstream_path, expected in GRILLING_UPSTREAM_BLOBS.items():
-            with self.subTest(path=upstream_path):
-                result = subprocess.run(
-                    ["git", "-C", MATT_SUBMODULE, "rev-parse", f"HEAD:{upstream_path}"],
-                    cwd=REPO_ROOT, capture_output=True, text=True,
-                )
-                # 確かめられないときも、通さずに落とす
-                self.assertEqual(result.returncode, 0, f"上流を読めなかった: {result.stderr.strip()}")
-                self.assertEqual(
-                    result.stdout.strip(), expected,
-                    f"上流の {upstream_path} がフォークの元（4ae2317）から変わった。"
-                    "差分を読んで skills/grilling に取り込み、ハッシュを更新する（ADR 0057）",
-                )
+        assert_upstream_unchanged_since_fork(self, GRILLING_UPSTREAM_BLOBS, "grilling", "ADR 0057")
 
 
 class TestHandoffFork(unittest.TestCase):
@@ -408,6 +418,9 @@ class TestHandoffFork(unittest.TestCase):
         self.assertIn("disable-model-invocation: true", text)
         openai = (self.skill_dir / "agents" / "openai.yaml").read_text(encoding="utf-8")
         self.assertIn("allow_implicit_invocation: false", openai)
+
+    def test_upstream_unchanged_since_fork(self):
+        assert_upstream_unchanged_since_fork(self, HANDOFF_UPSTREAM_BLOBS, "handoff", "ADR 0054")
 
     def test_saves_into_ignored_tasks_handoff_of_working_repo(self):
         text = self.skill_md.read_text(encoding="utf-8")

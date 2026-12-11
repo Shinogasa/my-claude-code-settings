@@ -44,6 +44,8 @@ class WorktreeLocationContract(unittest.TestCase):
         # 末尾の / が無いと、まだ無いディレクトリはパターン（末尾 / 付き）に一致せず、常に「無視されていない」になる
         self.assertIn("git check-ignore -q .claude/worktrees/", self.text)
         self.assertIn("git check-ignore -q .codex/worktrees/", self.text)
+        # worktree の中では .git がファイルなので、足す先は --git-path で求める
+        self.assertIn("git rev-parse --git-path info/exclude", self.text)
         self.assertIn(".git/info/exclude", self.text)
 
     def test_no_unspecified_path(self):
@@ -53,6 +55,7 @@ class WorktreeLocationContract(unittest.TestCase):
         # 置き場所は共通の節だけで宣言する。設定repoの節に別の記述が戻ると食い違う
         section = self.text.split("## エージェント設定リポジトリ", 1)[1]
         self.assertNotIn(".claude/worktrees/", section)
+        self.assertNotIn(".codex/worktrees/", section)
 
 
 if __name__ == "__main__":

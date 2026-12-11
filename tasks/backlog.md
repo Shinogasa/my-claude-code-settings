@@ -77,16 +77,6 @@ ADR 0070 の作業（引き継ぎメモと、その後のセッション）で�
 
 **着手条件**: いつでも。
 
-### 学習外の観測を、一行書くだけで保存し漏らす
-
-`rules/off-learning-observations.md` が会話の途中で変わったとき、エージェントは応答に `学習外の観測:` の一行を書くだけで、store への保存を漏らしていた。
-後からまとめて4件を保存した。
-
-**決めること**: 一行を書いたのに保存していない回を、仕組みで見つけるか（Stop フックで、一行の有無と保存の有無を照らし合わせるなど）。
-それとも、rule が途中で変わったときだけの事故として扱うか。
-
-**着手条件**: 同じ漏れがもう一度起きたとき、または学習外の観測の記録を棚卸しするとき。
-
 ## ペルソナ（ADR 0066、旧0047）の残り
 
 ### ペルソナに原作の例文を入れるか決める
@@ -102,29 +92,7 @@ ADR 0070 の作業（引き継ぎメモと、その後のセッション）で�
 
 ---
 
-## コード学習のRead（ADR 0052）の残り
-
-### Readの回数枠を見直す
-
-ADR 0052 は、Read を pilot の間は1タスク1回までにした。効き目を測ってから回数を決め直す。
-record 本文の「支援と再試行」に書いたヒントの数が、同じ能力で減っているかを見る。
-発火したのに出題しなかった回（`cap_reached`）の数も分母として数える。
-
-**決めること**: 1タスクの上限を増やすか、据え置くか、Readをやめるか。
-
-**着手条件**: 言語ごとに、mode=read の record が5件たまったとき（ADR 0060。重点学習中かどうかで上限が違うので混ぜない）。
-2026-12-05 時点でも、mode=read の record はどの言語も0件（`learning-store.py forms`）。
-
-### Kotlin でコード学習が判定されているか
-
-ADR 0060 で、カタログ参照と生成時の判定を Kotlin にも広げたが、判定の一行とフックは Go のままにした。
-Kotlin で判定が飛ばされていないかを会話記録で数える。数えるのは、Kotlin のコードを生成・読解したターンのうち、判定（出題・見送り・候補なし）の跡があるもの。
-Kotlin では判定の一行を求めていないので、正しく「候補なし」と判定しても跡が残らないことがある。跡として観測できるのは、出題（対話ツールの呼び出し）と、上限による見送りの operation（`cap_reached`）だけである。
-そのため0件は「判定が飛ばされた」とは断定できず、「検査できなかった」として扱う。検査できない状態を続けないために、0件ならフックを広げる。
-
-**決めること**: 判定の跡が0件なら、判定の一行とフックを「カタログがある言語」に広げるか。
-
-**着手条件**: Kotlin を扱ったセッションが3つたまったとき。2026-12-24 の時点で3つに届いていなければ「検査できなかった」として期日を延ばし、「問題なし」とは扱わない。
+## コード学習のカタログ（ADR 0060）の残り
 
 ### Arrow 2.x の書き方をカタログに足す
 
@@ -149,18 +117,6 @@ ADR 0048 は成功の判定を2つ決めた。「未確認（読んだだけ）�
 2026-12-05 の棚卸しで、満たしたと判断した（`tasks/todo/` へ Write したセッションが64件。サブエージェントの分を含むので多めに出ている）。残るのは「いつ数えるか」を決めることだけ。
 
 ---
-
-## handoff のフォーク（ADR 0054）の残り
-
-### P3: 上流の更新を取り込み忘れていないかを検査する
-
-handoff skill は上流 `4ae2317` からフォークした。上流が変わっても、その変更は自動では入らない。
-grilling のフォーク（ADR 0057）には、submodule を進めて上流が変わったらテストが落ちる検査がある
-（`tests/test_skill_manifest.py` の `test_upstream_unchanged_since_fork`）。handoff には無い。
-
-**決めること**: grilling と同じハッシュ検査を handoff にも足すか。足すなら、`GRILLING_UPSTREAM_BLOBS` と同じ形で
-上流の `SKILL.md` と `agents/openai.yaml` のハッシュを固定する。
-**着手条件**: なし（いつでも着手できる。上流の SKILL.md は940バイトなので、取り込みの手間は小さい）
 
 ## テスト実行環境と再実行の削減
 
@@ -221,17 +177,6 @@ grilling のフォーク（ADR 0057）には、submodule を進めて上流が�
 
 **決めること**: 1〜3のどれをやるか。
 **着手条件**: テストにまた時間がかかるようになったと観測したとき（2026-10-23 にユーザーが決めた。この時点の実測は、既定の組が約35秒、`--all` が約1分）。
-
----
-
-## Codex の security-reviewer などを GPT-6.2 世代へ上げる（ADR 0064 の残り）
-
-Claude Code 側は、別系列のモデルを使える環境で `gpt-6.2-sol` に上書きできるようになった（ADR 0064）。
-Codex 側の `CODEX_AGENT_PROFILES`（`bin/generate-codex-agents.py`）は `gpt-6-sol` / `gpt-6-luna` のまま。
-
-**決めること**: 全roleを6.2世代へ上げるか、`security-reviewer` だけか。handoff validator に許可するペアをどうするか（ADR 0018 の旧ペアの扱いに倣うか）。
-
-**着手条件**: Codex で `gpt-6.2-sol` が使えることを `codex exec -m gpt-6.2-sol` で確かめたとき。
 
 ---
 
@@ -501,15 +446,6 @@ SessionStartの検査（`hooks/check-codex-base-provider.py`）にもplugin監�
 
 **着手条件**: Codexの作業を再開したとき。
 
-### P3: CLAUDE.md の superpowers の表で、Codex の行が実態と食い違う
-
-`CLAUDE.md` の「superpowers」の表は、Codex CLI の行を「配布物が hook を同梱しない。応答を始める前に `superpowers:using-superpowers` を自分で読むこと」としている。
-実際は、`codex/hooks.json` の SessionStart が `inject-superpowers.sh` を呼んでいる（852a986、2026-08-26）。
-2026-12-04 の Codex のセッション2件（`codex exec`）では、フックが注入した文が会話に入っていた（2026-12-05 の棚卸しで確認）。対話画面（TUI）では確かめていない。
-
-**決めること**: 表の Codex の行を「SessionStart のフックで注入する」に直すか。直すなら、TUI ではまだ確かめていない（注入されない根拠があるわけではない）ので、確かめるまでの間に備えて「自分で読む」の一文も残すか。
-`CLAUDE.md` は動いている設定なので、本体の作業ツリーで直す（`rules/parallel-worktree.md`）。
-
 ### P3: `setup.sh` が `.env` の値を環境変数で子プロセスへ渡す
 
 2026-10-14の `--dry-run` のセキュリティレビュー（Low、以前からある挙動）。`validate_claude_generation_inputs` が、
@@ -565,9 +501,13 @@ Codexのモデルには別名が無い（`codex debug models` の `alias` が全
 ### P2: `codex/agents/*.toml`のモデル・推論ペアを公式基準で再評価する
 
 **2026-12-05 の棚卸しの時点**: toml は今も `gpt-6-sol` / `gpt-6-luna` で、会社用 config の既定は `gpt-6.1-sol`。
-未マージのブランチ `feat/security-reviewer-cross-model`（d7f625b）が、GPT-6.2 世代を前提にした項目
-「Codex の security-reviewer などを GPT-6.2 世代へ上げる」を足している。マージするときは、この項目と下の「P2 TODO」に統合する。
-下の本文は GPT-6.1 を前提に書いているので、着手するときは最新の世代に読み替える。
+
+**GPT-6.2 世代へ上げる（ADR 0064 の残り）**: PR #175 で別の項目として足し、マージ後にここへ統合した。
+Claude Code 側は別系列のモデルを使える環境で `gpt-6.2-sol` に上書きできるようになった（ADR 0064）。
+Codex 側の `CODEX_AGENT_PROFILES`（`bin/generate-codex-agents.py`）は、2026-12-11 の時点でも `gpt-6-sol` / `gpt-6-luna` のまま。
+全roleを6.2世代へ上げるか `security-reviewer` だけか、handoff validator に許可するペアをどうするか（ADR 0018 の旧ペアの扱いに倣うか）を、下の「決めること」と一緒に決める。
+6.2 世代については、Codex で `gpt-6.2-sol` が使えることを `codex exec -m gpt-6.2-sol` で確かめてから着手する。
+下の本文は GPT-6.1 を前提に書いているので、着手するときは最新の世代に読み替える。下の「P2 TODO」も合わせて扱う。
 
 **追加要望（2026-09-30）**: GPT-6.1の登場に追従し、既存のGPT-6基準ペアを
 性能・推論ベンチマークから再評価する。旧形式skills親symlinkの移行とは別タスクで扱う。
@@ -803,34 +743,16 @@ external callを毎回のtestへ入れない。
 
 ## 学習モード
 
-### コンテナのセッションで見つかった付随の3件（2026-11-30）
+### コンテナのセッションで見つかった guard-secret-read の誤検知（2026-11-30）
 
 出典: CW ワークスペースのコンテナ内セッションの引き継ぎ資料（`tasks/handoff/learning-mode-predict-without-context.md`）。
-本題（問いを文脈なしに出す件）は `fix/learning-predict-context` で直した。次の3件は未着手。
+本題（問いを文脈なしに出す件）は `fix/learning-predict-context` で直した。付随の3件のうち、残るのはこの1件だけ。ほかの2件は、ADR 0068 で operation の保存と Stop フックが無くなり、前提が消えた。
 
-- **learning-store の operation 保存が `INVALID_OPERATION: operationのキー集合が不正です` で失敗した。**
-  `{"kind": "operation", "capability_id", "end_reason": "started", "wait_count": 0}` を渡した。
-  正しいキー集合は `learning/code/README.md` にあるはずだが、`guard-secret-read.py` に読み込みを止められ、確かめられなかった。
-  `record --help` にも schema が出ない。
-  2026-12-05 の棚卸しで、必須キーは `bin/learning_store/schema.py:56-59` にあり、`schema_version` を含むと分かった。
-  渡したキー集合には `schema_version` が無かった。CLI がこれを補わないなら、それが失敗の原因の候補になる（補うかは確かめていない）。`learning/code/README.md:100-109` にも必須キーは書かれていない。
-  **決めること**: エラーメッセージに期待するキー集合を出すか、`record --help` に schema を載せるか
 - **`guard-secret-read.py` の誤検知。** `python3 -c` 内の `int(u, 16)` やシェルの `16#$u` を「`/` を読む」と判定した。
   運用文書 `~/.claude/learning/code/README.md` も secret を含みうる場所として止めた。
   2026-12-05 の棚卸しでも、`cut -d/`・`awk -F'/'`・`~/.claude/projects` を glob するスクリプトを heredoc で渡す形が止められた。
   再現入力に使える。`int(u, 16)` は再現できなかった。`cat ~/.claude/learning/code/README.md` は今も exit 2 で止まる。
   **決めること**: 判定式を直すか、運用文書を許可リストに入れるか（再現入力を先に作る）
-- **`code-learning-check.py` の差し戻しが続いた。** DB 名を確かめたり YAML・HCL を読んだりしただけのターンでも、
-  Go の repo にいるだけで判定の一行を求められ、3回差し戻された。
-  拡張子と Go のツールでの絞り込み（`hooks/code-learning-check.py:36-49`）は、報告の時点ですでに入っていた（2026-12-05 の棚卸しで確認）。
-  **決めること**: 絞り込みが入っているのに差し戻された理由を、再現入力で確かめてから直し方を決める
-
-### 設計Predictの軸の運用を見直す（ADR 0058） → 着手条件待ち
-
-**決めること**: (1) `partial` のときも追加で問うよう広げるか。(2) `not_applicable` をAIの判断に任せ続けるか。
-**着手条件**: (1) は `learning-store.py axes` の `recent` で、`partial` が続いて `met` に上がらない軸が出たとき。
-(2) は失敗モードの `not_applicable_count` が目立って増えたとき。年1回の棚卸し（ADR 0055）で件数と理由を読む。
-**材料**: `axes` の出力と、`not_applicable` にした回の本文の理由1行。
 
 ### コード学習の形式と言語の一覧を見直す（ADR 0062） → 着手条件待ち
 
@@ -849,22 +771,6 @@ AI の案に理由なしで乗る（defer）場面は、観測で約10件あっ�
 **決めること**: 学習イベントの外の確認でも、一言だけ理由を促すか。
 **着手条件**: grilling の推奨回答を外した後（2026-11-25、ADR 0057）の会話記録で、defer がまだ残るかを見る。数週間分のセッションがたまってから測る。
 測り始める前に、ADR 0057 の見直す条件の「変わらない」とみなす幅と、目指す値をユーザーと決める（2026-12-02 に後回しにした）。
-
-### Codex CLIでも、コード学習の判定の一行を確かめる → 判断待ち
-
-ADR 0050のフックはClaude Codeの会話記録の形式に依存していて、Codexでは使えない。Codexにも `Stop` フックはある。
-
-**決めること**: Codexの `Stop` の入力で会話の本文とツール呼び出しを読めるかを調べ、移植するか。読めなければ文面だけで続ける。
-
-### 学習storeの end_reason の語彙と、未来の時刻で保存された記録 → 判断待ち
-
-`end_reason` は自由な文字列で、同じ「発火」を `fired` と書いた記録と `started` と書いた記録がある。
-2026-12-05 の時点で、値は12種類ある（fired 62、started 16 など）。
-また、ADR 0050の導入前に、`observed_at` を手書きして実際より先の時刻で保存した operation が2件ある
-（`17158767`、`2db3f188`。どちらも2026-11-12）。同じ日の decision `57fabd92` は、版2への移行で `9c90b022` に置き換わった。
-
-**決めること**: `end_reason` を列挙型にするか（既存の記録の扱いを含む）。先の時刻の operation 2件を訂正するか。
-operationには訂正の仕組みが無い。
 
 ### 書籍の提示を検証付きで解禁する → 着手条件待ち
 
@@ -993,11 +899,12 @@ AI が正解を作ると差分フィードバックの信頼性が落ちるた�
 
 ### P3: heredoc の本文を除く処理を、フック間で共通化する
 
-heredoc の本文を除く処理の写しが、4つのフックにある（`guard-agent-profile.py`、`guard-dangerous-bash.py`、
-`guard-secret-read.py`、`code-learning-check.py`）。どれも似ているが、戻り値と、終端が見つからないときの扱いが少しずつ違う。
-2026-11-24 の T1（ADR 0050 の追記）で4つ目が増えた。`hook_support.py` は会話記録の読み取りに役割を絞っているので、そこへは入れなかった。
+heredoc の本文を除く処理の写しが、3つのフックにある（`guard-agent-profile.py`、`guard-dangerous-bash.py`、
+`guard-secret-read.py`）。どれも似ているが、戻り値と、終端が見つからないときの扱いが少しずつ違う。
+`jp-doc-review.py`・`principle-review.py`・`report-evidence-check.py` は、`guard-dangerous-bash.py` の `strip_heredocs` を読み込んで使っている。
+4つ目の写しだった `code-learning-check.py` は、2026-12-09 にフックごと撤去した（ADR 0068）。`hook_support.py` は会話記録の読み取りに役割を絞っているので、heredoc の本文を除く処理をそこへは入れなかった。
 
-**決めること**: シェルの解析用に共有モジュールを新しく作るか。作るなら、4つの違い（本文を返すか、引用した区切り語を区別するか）をどれに揃えるか。
+**決めること**: シェルの解析用に共有モジュールを新しく作るか。作るなら、3つの写しの違い（本文を返すか、引用した区切り語を区別するか）をどれに揃えるか。
 
 ### P3: Orca がグローバル設定へフックを差し込む
 
@@ -1782,23 +1689,6 @@ Codex の公式ドキュメント（https://developers.openai.com/codex/hooks �
 
 ---
 
-## worktreeの置き場所（ADR 0051）の残り
-
-### P3: 最終レビューで見送った Minor 3件
-
-PR #140 の最終レビュー（Opus）で Minor とされ、直さなかったもの。
-
-- ADR 0051 の決定節は「`.git/info/exclude` に足す」とだけ書いている。rule は足す先を `git rev-parse --git-path info/exclude` が指すファイルとしていて、ADR のほうが粗い
-- 契約テスト（`tests/test_worktree_location_contract.py`）は、rule の「エージェント設定リポジトリ」節に `.codex/worktrees/` が書き足された場合も、`--git-path` が消えた場合も検出しない
-- dotfiles の `config/git/ignore` のコメントは「ネストした子repoにも効かせるため `**/` を付ける」としている。パターン自体は正しいが、理由が少し不正確。グローバルignoreは子repoでもその子repoのルートから当てはまるので、子repoだけなら `**/` が無くても効く。`**/` が要るのは、repo の中のサブディレクトリでも当てはめたい場合
-
-**決めること**: 3件をまとめて直すか、捨てるか。どれも今の動作には影響しない。
-
-**着手条件**: rule か ADR 0051 を次に触るとき。
-この条件は、f6a93e7（2026-12-03）で `rules/parallel-worktree.md` を変えたときに満たしていたが、そのときは直さなかった（2026-12-05 の棚卸しで確認）。
-
----
-
 ## 応答の言語の効果測定
 
 ### 圧縮の前後で言語を保つフック（compact-language）が効いたかを測る
@@ -1872,14 +1762,6 @@ PR #140 の最終レビュー（Opus）で Minor とされ、直さなかった�
 Codex のフックの stdin で渡る session ID を使う経路などが考えられる。
 
 **決めること**: Codex で `session_id` を取る手段を作るか、`null` のまま受け入れるか。着手条件: Codex で observation を記録し始めたとき。
-
-### `learning/README.md` の使用例が CLI に実行権限が無いと動かない
-
-2026-12-05、PR #176 の CodeRabbit のレビューで出た。`bin/learning-store.py` の git 上の権限は `100644` で、`setup.sh` も実行権限を付けない。
-README の使用例（`init`・`status`・`list`・`axes`・`forms`・`record`・`observations`・`bind`）は、どれも `"$LEARNING_STORE" ...` と直接呼んでいるので、
-そのまま打つと `Permission denied` になる。rule や skill は `python3 ~/.claude/bin/learning-store.py` と書いているので、AI の保存は影響を受けない。
-
-**決めること**: 使用例を `python3 "$LEARNING_STORE" ...` に書き直すか、CLI に実行権限（`chmod +x`）を付けるか。
 
 ## pstack プラグインの導入（2026-12-09）の残り
 
