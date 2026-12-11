@@ -38,6 +38,8 @@ EXPECTED_PROFILES = {
     "security-reviewer": ("gpt-6-sol", "high"),
     "silent-failure-hunter": ("gpt-6-luna", "high"),
 }
+# 受信ガードを付けない agent。outside-reader は設計書の絶対パスだけを受け取る（rules/design-docs.md、ADR 0071）
+AGENTS_WITHOUT_HANDOFF_GUARD = {"outside-reader"}
 EXPECTED_SECURITY_BOUNDARIES = {
     "authentication",
     "authorization",
@@ -113,6 +115,8 @@ class TestSchema(unittest.TestCase):
 
     def test_every_agent_fails_closed_on_invalid_cross_model_handoff(self):
         for name, data in self.agents.items():
+            if name in AGENTS_WITHOUT_HANDOFF_GUARD:
+                continue
             with self.subTest(agent=name):
                 instructions = data["developer_instructions"]
                 self.assertIn("validate-codex-handoff.py validate", instructions)
@@ -125,6 +129,14 @@ class TestSchema(unittest.TestCase):
                 self.assertIn("NEEDS_CONTEXT", instructions)
                 self.assertIn(data["model"], instructions)
                 self.assertIn(data["model_reasoning_effort"], instructions)
+
+    def test_outside_reader_starts_from_spec_path_without_handoff(self):
+        # 会話を知らない読み手として設計書だけを読む。handoff を求めると、別モデルの親が絶対パスだけを渡したときに止まる
+        for name in AGENTS_WITHOUT_HANDOFF_GUARD:
+            with self.subTest(agent=name):
+                instructions = self.agents[name]["developer_instructions"]
+                self.assertNotIn("validate-codex-handoff.py", instructions)
+                self.assertNotIn("NEEDS_CONTEXT", instructions)
 
 
 class TestPermissionMapping(unittest.TestCase):
