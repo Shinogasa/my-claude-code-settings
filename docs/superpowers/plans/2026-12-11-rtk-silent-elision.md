@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Claude Code の rtk の書き換えから `git log` と `git branch` を外し、Codex 向けの指示にも同じ例外を書く。
+**Goal:** Claude Code の rtk の書き換えから `git log` と `git branch` を外し、Codex 向けの指示にも同じ例外を書く。除外が効かなくなったら、セッションの開始時に警告する。
 
-**Architecture:** 除外は dotfiles が管理する rtk の設定ファイルに書き、そのリンク先を Mac の rtk が読む場所へ直す。Codex は書き換えのフックを持たないので、このリポジトリの `codex/RTK.md` に例外を書き、契約テストで消えないようにする。
+**Architecture:** 除外は dotfiles が管理する rtk の設定ファイルに書き、そのリンク先を Mac の rtk が読む場所へ直す。Codex は書き換えのフックを持たないので、このリポジトリの `codex/RTK.md` に例外を書き、契約テストで消えないようにする。除外が効き続けているかは、このリポジトリの SessionStart フックが `rtk hook check` で見張る。
 
 **Tech Stack:** rtk 1.3.0（TOML の設定）、bash（dotfiles の `setup.sh`）、Python の unittest（契約テスト）
 
@@ -16,6 +16,8 @@
 - リンク先は `$HOME/Library/Application Support/rtk/config.toml`。古いリンク `~/.config/rtk/config.toml` は手で消す（設計判断3-1）
 - 設定ファイルの `[tee]` 節は消す。`[retriever]` は書かず、rtk の既定（`sqlite`）のままにする（設計判断3-2）
 - 案内付きで縮むほかのコマンドは外さない。`rtk hook check "git status"` は `rtk git status` を返し続ける（成功の条件3）
+- 見張りのフックは `source` が `startup` のときだけ確かめ、警告しても終了コードは0（セッションを止めない）。`rtk` が PATH に無いときは何も出さない（設計判断5）
+- `settings.json.template` を変えるので、マージした後に本体で `bash setup.sh` を流す（了承を得てから）
 - dotfiles の変更は、dotfiles の新しいブランチ `fix/rtk-exclude-silent-commands`（main から切る）で行う。既存のブランチ `docs/fix-tasks-todo-rule-ref` には混ぜない
 
 ## Review Focus
@@ -117,8 +119,56 @@ Expected: PASS
 
 - [ ] **Step 6: backlog の項目を消し、GREEN をコミットする**
 
-`tasks/backlog.md` の「### rtk の出力の加工で、確かめた結果を取り違える」から次の `## ` の手前までを消す。`codex/RTK.md`・テスト・backlog を1つのコミットにし、Step 5 の結果を書く
+`tasks/backlog.md` の「### rtk の出力の加工で、確かめた結果を取り違える」から次の `## ` の手前までを消す。`codex/RTK.md`・テスト・backlog を1つのコミットにし、Step 5 の結果を書く。項目を丸ごと消してよいと決めたのは Shinogasa（2026-12-11、実装計画の原則レビューの問いへの回答。設計書が項目の「決めること」に答え、残る案内付きの縮めは設計判断1で受け入れたため）
 
-### Task 3: 全件テストを流す
+### Task 3: 除外が効いていなければ、セッションの開始時に警告するフック
+
+**Files:**
+- Create: `hooks/check-rtk-exclusions.py`
+- Create: `tests/test_check_rtk_exclusions.py`
+- Modify: `settings.json.template`（`hooks.SessionStart` に1グループ足す）
+
+**Interfaces:**
+- Consumes: なし（Task 1 の設定が効いているかを、実行時に `rtk hook check` で見る）
+- Produces: `main() -> int`。標準入力の SessionStart の JSON を読み、警告するときだけ標準出力へ JSON を1つ出す
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+`tests/test_compact_language.py` と同じく、フックを子プロセスで起動する。偽の `rtk`（`hook check` に渡されたコマンドを見て、決めた出力を返すシェルスクリプト）を一時ディレクトリに置き、`PATH` の先頭に足す。クラス `CheckRtkExclusions` に次を書く。
+
+| テスト名 | 条件 | 期待 |
+|---|---|---|
+| `test_silent_when_both_excluded` | 2つとも `No rewrite for: <cmd>` を返す | 標準出力が空、終了コード0 |
+| `test_warns_when_git_log_rewritten` | `git log --oneline` に `rtk git log --oneline` を返す | 出力の JSON の `systemMessage` に `git log --oneline` と `除外が効いていない` を含む。終了コード0 |
+| `test_warns_when_check_fails` | 偽の `rtk` が終了コード1で終わる | `systemMessage` に `確かめられなかった` を含む |
+| `test_warns_on_unexpected_output` | `No rewrite for:` でも `rtk ` でもない1行を返す | `systemMessage` に `確かめられなかった` を含む |
+| `test_silent_without_rtk` | `PATH` に `rtk` が無い | 標準出力が空 |
+| `test_silent_on_resume` | `source` が `resume`、書き換えを返す | 標準出力が空 |
+| `test_registered_on_startup` | `settings.json.template` を読む | `hooks.SessionStart` に `matcher` が `startup` のグループがあり、そのコマンドに `check-rtk-exclusions.py` を含む |
+
+- [ ] **Step 2: 失敗を確かめ、RED をコミットする**
+
+Run: `python3 -m unittest tests.test_check_rtk_exclusions -v`
+Expected: FAIL（フックのファイルが無い）
+
+- [ ] **Step 3: `hooks/check-rtk-exclusions.py` の `main() -> int` を書き、登録する**
+
+- 確かめるコマンドは `("git log --oneline", "git branch -a")`。`rtk` は `shutil.which("rtk")` で探し、`subprocess.run([rtk, "hook", "check", cmd], capture_output=True, text=True, timeout=5)` で打つ
+- 標準入力の JSON が読めないときも確かめる（確かめる中身は入力に依らない）。`source` があって `startup` でないときだけ黙る
+- 警告の出力は `{"systemMessage": msg, "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": msg}}`。msg には、問題のコマンドと、`git log` と `git branch` で確かめるときは `/usr/bin/git` で打ち直すことを書く
+- docstring に、設計書のパスと、見張るだけで rtk の動きは変えないことを書く
+- `settings.json.template` の登録は、`compact-language.py` と同じ `if [ -f ... ]` の形で、`matcher` は `startup`、`timeout` は10
+
+- [ ] **Step 4: テストが通ることを確かめ、GREEN をコミットする**
+
+Run: `python3 -m unittest tests.test_check_rtk_exclusions -v`
+Expected: PASS（7件）
+
+- [ ] **Step 5: 本物の rtk で確かめる**
+
+Run: `echo '{"hook_event_name":"SessionStart","source":"startup"}' | python3 hooks/check-rtk-exclusions.py`
+Expected: Task 1 の後なので、何も出ない
+
+### Task 4: 全件テストを流す
 
 - [ ] **Step 1:** Run: `bash tests/run.sh --all` / Expected: すべて passed（前回の基準は 1696 passed。今回は新しいテストの分だけ増える）
