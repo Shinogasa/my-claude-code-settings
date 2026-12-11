@@ -1689,23 +1689,6 @@ Codex の公式ドキュメント（https://developers.openai.com/codex/hooks �
 
 ---
 
-## worktreeの置き場所（ADR 0051）の残り
-
-### P3: 最終レビューで見送った Minor 3件
-
-PR #140 の最終レビュー（Opus）で Minor とされ、直さなかったもの。
-
-- ADR 0051 の決定節は「`.git/info/exclude` に足す」とだけ書いている。rule は足す先を `git rev-parse --git-path info/exclude` が指すファイルとしていて、ADR のほうが粗い
-- 契約テスト（`tests/test_worktree_location_contract.py`）は、rule の「エージェント設定リポジトリ」節に `.codex/worktrees/` が書き足された場合も、`--git-path` が消えた場合も検出しない
-- dotfiles の `config/git/ignore` のコメントは「ネストした子repoにも効かせるため `**/` を付ける」としている。パターン自体は正しいが、理由が少し不正確。グローバルignoreは子repoでもその子repoのルートから当てはまるので、子repoだけなら `**/` が無くても効く。`**/` が要るのは、repo の中のサブディレクトリでも当てはめたい場合
-
-**決めること**: 3件をまとめて直すか、捨てるか。どれも今の動作には影響しない。
-
-**着手条件**: rule か ADR 0051 を次に触るとき。
-この条件は、f6a93e7（2026-12-03）で `rules/parallel-worktree.md` を変えたときに満たしていたが、そのときは直さなかった（2026-12-05 の棚卸しで確認）。
-
----
-
 ## 応答の言語の効果測定
 
 ### 圧縮の前後で言語を保つフック（compact-language）が効いたかを測る
