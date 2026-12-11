@@ -726,8 +726,9 @@ class PrReaderStageTests(GitRepoCase):
 
     def remove_blob(self, text):
         """中身が text の blob を消す。名前だけの差分は読めるが、中身の差分を読む git は失敗する。"""
-        data = text.encode("utf-8")
-        sha = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+        # blob の ID はリポジトリのオブジェクト形式（SHA-1 か SHA-256）で変わるので、git に計算させる
+        sha = subprocess.run(["git", "-C", str(self.git_repo), "hash-object", "--stdin"], input=text.encode("utf-8"),
+                             check=True, capture_output=True, env={**os.environ, **GIT_ISOLATION}).stdout.decode().strip()
         (self.git_repo / ".git" / "objects" / sha[:2] / sha[2:]).unlink()
 
     def test_reader_stage_messages_survive_git_error_in_jp_stage(self):
