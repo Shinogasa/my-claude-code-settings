@@ -57,8 +57,8 @@ def warning_for(problems: dict) -> str:
 def main() -> int:
     try:
         payload = json.loads(sys.stdin.read())
-    except (json.JSONDecodeError, ValueError):
-        payload = {}  # 確かめる中身は入力に依らないので、読めなくても確かめる
+    except (OSError, ValueError):
+        payload = {}  # 確かめる中身は入力に依らないので、読めなくても（読み取りが OSError でも）確かめる
     if isinstance(payload, dict) and payload.get("source", "startup") != "startup":
         return 0
     rtk = shutil.which("rtk")

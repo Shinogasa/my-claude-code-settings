@@ -129,7 +129,8 @@ def warning_for(new_parts: List[Tuple[str, str, str]], reasons: List[str]) -> st
         for plugin, version_dir, kind in new_parts:
             lines.append(f"- {plugin} {Path(version_dir).name} の {kind}（{version_dir}）")
         lines.append(f"中身を確かめ、受け入れるなら `{ACCEPT_COMMAND}` で印を付ける（付けるまで毎回出る）。"
-                     "受け入れないなら、自動更新を止めるかプラグインを外す。")
+                     "受け入れないなら、プラグインを外す。自動更新を止めるだけでは、今入っている版に部品が残るので、この警告は続く。"
+                     "外した後に「確かめられなかった」が出続けるなら、このフックも外す。")
     if reasons:
         lines.append(f"プラグインの見張り: {MARKETPLACE} のプラグインの部品を確かめられなかった。問題なしとは扱わない。")
         lines.extend(f"- 確かめられなかった: {reason}" for reason in reasons)
@@ -170,8 +171,8 @@ def main() -> int:
         return accept()
     try:
         payload = json.loads(sys.stdin.read())
-    except (json.JSONDecodeError, ValueError):
-        payload = {}  # 確かめる中身は入力に依らないので、読めなくても確かめる
+    except (OSError, ValueError):
+        payload = {}  # 確かめる中身は入力に依らないので、読めなくても（読み取りが OSError でも）確かめる
     if isinstance(payload, dict) and payload.get("source", "startup") != "startup":
         return 0
     found, reasons = scan(PLUGINS_DIR)
