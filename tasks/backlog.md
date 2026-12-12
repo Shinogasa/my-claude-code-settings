@@ -1736,15 +1736,6 @@ Codex のフックの stdin で渡る session ID を使う経路などが考え�
 
 ## pstack プラグインの導入（2026-12-09）の残り
 
-### P3: autoUpdate で上流の変更が審査なしに入る
-
-`settings.json.template` の `extraKnownMarketplaces.cursor-plugins` は `autoUpdate: true` で、ref も固定していない。
-導入時点の pstack（`harness/pstack/claude-code`）は skills と agents だけでフックは無いが、更新後もそうだとは限らない。
-`cursor/plugins` は複数のプラグインが同居するリポジトリで、skills と agents の中身もエージェントへの指示そのものになる。
-autoUpdate は、本人がこのリスクを承知のうえで選んだ（2026-12-09 の security-reviewer で Medium）。
-
-**決めること**: `source` に ref（タグかコミット）を固定できるかを一次ドキュメントで確かめ、固定し、ref を新しいバージョンへ進めるときはPRで出すか。固定できないなら、autoUpdate を外して手動で更新し、更新のたびにフック・`.mcp.json`・スクリプトが増えていないかを差分で確かめるか。
-
 ### P3: `rules/pstack-models.md` がレビューの対象外のまま毎セッション読み込まれる
 
 `/pstack:setup-pstack` は `~/.claude/rules/pstack-models.md`（本体の `rules/` へのリンク）に書き込み、`.gitignore` で追跡から外している。
