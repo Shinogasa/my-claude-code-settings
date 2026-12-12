@@ -13,6 +13,7 @@ cursor-plugins が入っていないと見分けられたときだけ、何も�
 
 使い方:
   check-plugin-exec-parts.py            見張る（入力は SessionStart の JSON）
+  check-plugin-exec-parts.py --accept   今の部品で確かめ済みの記録を置き換える（中身を確かめてから打つ）
 
 設計: docs/superpowers/specs/2026-12-11-pstack-update-watch-design.md
 """
@@ -140,7 +141,31 @@ def emit(message: str) -> None:
     }, ensure_ascii=False))
 
 
+def accept() -> int:
+    """今入っている版の部品で、確かめ済みの記録を置き換える。確かめられなければ記録を書かずに1を返す。"""
+    found, reasons = scan(PLUGINS_DIR)
+    if reasons:
+        for reason in reasons:
+            print(f"確かめられなかった: {reason}", file=sys.stderr)
+        print("記録は書いていない。", file=sys.stderr)
+        return 1
+    accepted: Dict[str, Set[str]] = {}
+    for plugin, versions in found.items():
+        for kinds in versions.values():
+            accepted.setdefault(plugin, set()).update(kinds)
+    record = {plugin: sorted(kinds) for plugin, kinds in sorted(accepted.items()) if kinds}
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    STATE_FILE.write_text(json.dumps({"accepted": record}, ensure_ascii=False, indent=2) + "\n",
+                          encoding="utf-8")
+    for plugin, kinds in record.items():
+        print(f"{plugin}: {', '.join(kinds)}")
+    print(f"確かめ済みの記録を {STATE_FILE} に書いた。")
+    return 0
+
+
 def main() -> int:
+    if sys.argv[1:] == ["--accept"]:
+        return accept()
     try:
         payload = json.loads(sys.stdin.read())
     except (json.JSONDecodeError, ValueError):
