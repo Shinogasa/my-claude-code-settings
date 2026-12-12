@@ -57,26 +57,6 @@ headless で呼べない環境での渡し方を、手順として残すか。
 
 **着手条件**: 次に `rules/skill-routing.md` か `hooks/suggest-skill-routing.py` を触るとき。
 
-## 2026-12-09 の作業で気づいた摩擦
-
-ADR 0070 の作業（引き継ぎメモと、その後のセッション）で気づいた、手順の使い分けとは別の問題。
-
-### rtk の出力の加工で、確かめた結果を取り違える
-
-`rtk hook claude` は、シェルのコマンドを書き換えて出力を縮める。次のことが起きた。
-
-- 長いツールの出力が切れて、結果のファイルを読み直す必要があった
-- `ls -td` の出力が加工されて、パスを取り違えた
-- `ls` や `find` の結果の一部が `... (N filtered)` や `[+N hidden: rtk recall <id>]` に置き換わった。
-  ファイルを動かせたかを確かめ直すのに、別のコマンド（`test -e` や `wc -l`）が2回要った
-
-確かめるための出力が伏せられると、「無い」と「伏せられた」を見分けられない（`rules/proving-absence.md` の「検査できなかった」）。
-
-**決めること**: 確かめるためのコマンドで、加工をどう外すか。コマンドごとに除外する、rtk 側で設定する、エージェント側の書き方を決める、のどれにするか。
-まず rtk の一次ドキュメントで、除外の設定があるかを確かめる。
-
-**着手条件**: いつでも。
-
 ## ペルソナ（ADR 0066、旧0047）の残り
 
 ### ペルソナに原作の例文を入れるか決める
@@ -148,6 +128,16 @@ ADR 0048 は成功の判定を2つ決めた。「未確認（読んだだけ）�
 2026-12-05 の棚卸しで、会話記録に「1 failed」がほかに2回見つかった。開発途中の正当な失敗か、たまに起きる失敗かは見分けていない。
 `test_jp_doc_review_wiring` の `test_stop_runs_read_check_and_code_learning_check` と、
 `test_guard_dangerous_bash` の `test_omitted_refspec_with_simple_push_default_is_allowed` が候補になる。
+
+2026-12-12、ブランチ `chore/backlog-medium-items`（`21e35f0`）の `--all` で、`test_jp_doc_review_hook.py` の
+`ReviewerDiffTests::test_glob_characters_in_real_path_are_literal` が1回落ちた。直前（`e054ada`）と直後（同じ `21e35f0`）の `--all` は通った。
+`self.diff_paths(...)` が空のリストを返し、`[diff] = ...` の展開が `ValueError: not enough values to unpack (expected 1, got 0)` になった。
+このブランチは、そのテストもテスト対象のフックも変えていない。単独で3回流すと、3回とも通った。
+並列のときだけ落ちるのかは、まだ `-p no:xdist` で確かめていない。
+同じ日、`0cd2fdf` の `--all` で、同じクラスの `test_unchanged_file_adds_nothing` が1回落ちた。何も足さないはずの依頼に
+`hookSpecificOutput` が返った。単独で3回流すと3回とも通り、直後の `--all` も通った。
+`ReviewerDiffTests` で、差分が出るはずなのに空のことと、出ないはずなのに出ることの両方が起きた。
+並列のワーカーどうしで状態（差分を書き出す場所など）を共有している疑いがある。読んだだけの見立てで、確かめていない。
 
 **決めること**: 落ちたテストが分かったあと、直すか、並列から外すか、再実行で吸収するか。
 
@@ -759,6 +749,7 @@ external callを毎回のtestへ入れない。
 **決めること**: (1) 言語の一覧に足すか（`other` の record が出たとき）。(2) 形式が数える単位として合っているか。(3) 前提知識か答えかの線引きを直すか。
 **着手条件**: (1) は `learning-store.py forms` に `other` の言語が現れたとき。(2) は運用して、形式が単位として変だとユーザーが感じたとき。(3) は年1回の棚卸し（ADR 0055）で、数えなかった支援の理由1行の中に答えを含むものが見つかったとき。
 **材料**: `forms` の出力と、record 本文の「支援と再試行」。
+(3) の着手条件が見る「数えなかった支援の理由」は、保存前に示す手順ごと ADR 0068 で廃止した（2026-12-09）。今の記録に残るのは、数えたヒントと「答えを含む前提知識としてヒントに数えた」の1行だけである。(3) を残すなら、何を材料に見るかを決め直す。
 
 ### defer の場面で理由を促すか → 着手条件待ち
 
@@ -771,6 +762,7 @@ AI の案に理由なしで乗る（defer）場面は、観測で約10件あっ�
 **決めること**: 学習イベントの外の確認でも、一言だけ理由を促すか。
 **着手条件**: grilling の推奨回答を外した後（2026-11-25、ADR 0057）の会話記録で、defer がまだ残るかを見る。数週間分のセッションがたまってから測る。
 測り始める前に、ADR 0057 の見直す条件の「変わらない」とみなす幅と、目指す値をユーザーと決める（2026-12-02 に後回しにした）。
+2026-12-09 に ADR 0069 が ADR 0057 を置き換え、推奨を伏せるのは `[Core]` の問いだけになった。`[Recommended]` の問いは推奨付きで、理由なしの一括承認を設計として認めている。そのため、全問で推奨を伏せていたのは 2026-11-25〜12-09 だけである。12-09 以降は `[Core]` への返答だけを数える。決める幅と目指す値も、ADR 0069 の見直す条件と照らして決め直す。
 
 ### 書籍の提示を検証付きで解禁する → 着手条件待ち
 
@@ -1535,21 +1527,20 @@ LiteLLMのバージョンは分からない（gatewayの `/health/readiness` と
 **着手条件**: 指示が守られない事例が実際に出たとき、または CLAUDE.md と rules の
 合計がさらに増えたとき。
 
-### コンテナ環境で PreToolUse フックが fail-open している → `cw-workspace-local` へ移管する（先方への追記待ち）
+### Context7 と一次資料の使い分けを `rules/ecc-development-workflow.md` に書くか → 決めること
 
-2026-08-16 に、Linux コンテナで `rtk: Permission denied` などの `hook_non_blocking_error` が
-多発し、PreToolUse の hook が静かに素通りしていた。2026-10-01 の確認では次のとおり。
+`rules/ecc-development-workflow.md` の Research & Reuse は「Context7 or primary vendor docs」を同じ価値で並べている。
+2026-12-11 に Context7 で rtk の設定ファイルの場所を引いたところ、Linux の場所（`~/.config/rtk/`）を macOS の答えのように返した。
+開発中のブランチの文書が混ざっていたためで、使っている版（1.3.0）の macOS での場所は `~/Library/Application Support/rtk/` だった。
+Context7 は Claude Code の公式ドキュメントのように網羅的な文書には向くが、版や OS で答えが変わる事実では取り違える。
 
-- `cw-workspace-local` はコンテナ起動時に `cw_doctor.py --check-pre-tool-use-hooks-only` を実行し、
-  PreToolUse の hook が起動できない・他ユーザーが書き込めるときは起動を止める（fail-closed）
-- 直近のコンテナセッション（2026-09-08 の3件）に hook のエラーは無い
-- コンテナ内で `guard-dangerous-bash` が登録され効いているかは未確認。記録に残る PreToolUse:Bash は
-  `rtk hook claude` だけだが、無出力で成功した hook が記録に残るかが分からない
+**決めること**: 「版や OS で変わる事実と不在の主張は、使っている版の一次資料（リリースのタグのソース、手元の `--help`、実測）で裏を取る」を1行足すか。
+足すなら、Context7 の答えに版が書かれていないときの扱い（版を指定して引き直すか、一次資料へ行くか）も決める。
 
-残りの確認は、コンテナの設定を管理する `cw-workspace-local/tasks/backlog.md` で追跡する（二重管理を避ける）。
-2026-10-01 時点で先方の作業ツリーに未コミットの変更があったため、追記は保留している。
-追記したらこの項目を参照だけに縮める。
-2026-12-05 の棚卸しの時点で、先方の作業ツリーは main でクリーンなので、保留した理由はもう無い。先方の backlog にはまだ追記されていない。
+### コンテナ環境で PreToolUse フックが fail-open している → `cw-workspace-local` へ移管した
+
+2026-12-11 に、`cw-workspace-local/tasks/backlog.md` の「コンテナ内で PreToolUse の守りのフックが効いているかを確かめていない」へ移した。
+経緯と残りの確認（コンテナ内で `guard-dangerous-bash` が効いているか）は、そちらで追跡する。
 
 ### P2: sandboxを有効にするか検証する
 
@@ -1763,16 +1754,52 @@ Codex のフックの stdin で渡る session ID を使う経路などが考え�
 
 **決めること**: Codex で `session_id` を取る手段を作るか、`null` のまま受け入れるか。着手条件: Codex で observation を記録し始めたとき。
 
+## rtk の除外（2026-12-11）の残り
+
+### P3: rtk の除外の見張りの最終レビューで見送った軽微な指摘
+
+`hooks/check-rtk-exclusions.py` と `codex/RTK.md` の契約テストについて、2026-12-11 の最終レビューで出た Minor の5件。どれも、警告が出なくなる不具合ではない。
+
+- 時間切れや起動の失敗でも、警告文が「rtk hook check の出力が想定と違う」と書く。原因を書き分けていない
+- 警告の回避策が `/usr/bin/git` で打ち直すことだけで、rtk のドキュメントにある `RTK_DISABLED=1` を併記していない
+- テストに、`git branch -a` だけが書き換わる場合と、読めない標準入力の場合が無い。`excluded` モードのテストが、どのコマンドを確かめたかを固定していない
+- 正規表現の行が `git -C log status` のようにディレクトリ名がちょうど `log` か `branch` のときも外す（設計書 2026-12-11-rtk-silent-elision-design.md の設計判断2-2で受け入れ済み。縮まなくなるだけ）
+- `tests/test_codex_rtk_contract.py` は `git log` と `git branch` の語があるかだけを見て、「付けない（never prefix）」という向きを確かめていない
+
+**決めること**: どれを直すか。直さないものは、受け入れた理由を設計書の失敗するケースに書くか。
+
 ## pstack プラグインの導入（2026-12-09）の残り
 
-### P3: autoUpdate で上流の変更が審査なしに入る
+### P3: プラグインの部品の見張りの最終レビューで見送った軽微な指摘
 
-`settings.json.template` の `extraKnownMarketplaces.cursor-plugins` は `autoUpdate: true` で、ref も固定していない。
-導入時点の pstack（`harness/pstack/claude-code`）は skills と agents だけでフックは無いが、更新後もそうだとは限らない。
-`cursor/plugins` は複数のプラグインが同居するリポジトリで、skills と agents の中身もエージェントへの指示そのものになる。
-autoUpdate は、本人がこのリスクを承知のうえで選んだ（2026-12-09 の security-reviewer で Medium）。
+`hooks/check-plugin-exec-parts.py` について、2026-12-12 の最終レビューで出た Minor の7件。1つ目と4つ目は、警告が出るべきときに出ない。ほかの5件では、警告は出る。
 
-**決めること**: `source` に ref（タグかコミット）を固定できるかを一次ドキュメントで確かめ、固定し、ref を新しいバージョンへ進めるときはPRで出すか。固定できないなら、autoUpdate を外して手動で更新し、更新のたびにフック・`.mcp.json`・スクリプトが増えていないかを差分で確かめるか。
+- Python 3.14 以降の `Path.exists()` と `is_dir()` は権限のエラーを False にして飲み込むので、辿れない版のディレクトリでは何も出さない（成功の条件4の「読めないとき」に反する）。`os.scandir` で `OSError` を拾えば直る
+- `plugin.json` が壊れていると、同じ版の配置で見つけた部品が警告から消え、「確かめられなかった」の1行だけになる
+- 知らない引数を渡すと、見張りとして動く。`--acept` の打ち間違いは入力待ちで止まったように見え、`--accept --yes` は記録を書かずに終了コード0で終わる
+- `--accept` の出力で、新しく受け入れた部品を見分けられない。警告を見てから打つまでに別のプラグインに足された種類も、気づかないうちに受け入れる
+- 記録の書き込みが原子的でなく（一時ファイルと `os.replace` を使っていない）、`OSError` でトレースバックを出す
+- 記録がプラグインごとであること、記録にあって今は無い種類が警告を出さないこと、壊れた `plugin.json` での `--accept` を確かめるテストが無い。`test_detects_each_kind` の後片付けが `try/finally` でない
+- 入っていない環境の `--accept` が空の記録を書き、「記録を書いた」と出す
+
+**決めること**: どれを直すか。最も安く効くのは引数の検査（知らない引数は使い方を出して終了コード2）。
+
+### P3: プラグインの部品の見張りの範囲を広げるか（マーケットプレイスの項目、skill の差し込み）
+
+`hooks/check-plugin-exec-parts.py` は、キャッシュの版のディレクトリ（標準の置き場所と `plugin.json`）だけを見る。次の2つの経路で、このマシンでコードが動いても気づかない。
+
+- マーケットプレイスの項目に直接書いた部品: 公式ドキュメント（plugins/marketplace-reference の「How an entry combines with plugin.json」）によれば、
+  マーケットプレイスの clone にある `.claude-plugin/marketplace.json` の各プラグインの項目にも `hooks` を直接書け、`plugin.json` があっても足される（`strict` が既定の `true` のとき）。
+  `plugin.json` が無いプラグインでは、項目の `mcpServers`・`lspServers` も効く。2026-12-12 の時点の `cursor-plugins` の項目は `name`・`description`・`source` だけだった。
+  2026-12-12 のコミットごとの自動セキュリティレビュー（Medium）で見つかり、セキュリティ方針の2条件（設計で決めた見張る範囲の外）に当たらないので見送った
+- skill・command の本文の差し込み: 公式ドキュメント（skills の「Inject dynamic context」「Permission checks on injected commands」）によれば、
+  本文の `` !`コマンド` `` は skill を読み込んだ時点で、許可を求めずにシェルで動く。deny のルールに当たるものだけ止まり、`PreToolUse` フックは動かない
+  （このリポジトリの `guard-dangerous-bash` なども効かない）。記録や阻止には `PreSkillShellCommand` フック、全体を止めるには `disableSkillShellExecution: true` がある
+  （自分の skill の差し込みも止まる）。2026-12-12 の最終レビューで見つかり、Shinogasa が backlog に積むと決めた
+
+**決めること**: 見張りに `marketplace.json` の項目（`hooks`・`mcpServers`・`lspServers`・`monitors`）と、skill・command の本文の差し込みを足すか（設計書 2026-12-11-pstack-update-watch-design.md の設計判断3も直す）。
+差し込みは、見張りで数えるか、`PreSkillShellCommand` フックで記録するか、`disableSkillShellExecution` で止めるか。
+足すなら、clone の `marketplace.json` が読めないときは「確かめられなかった」と扱うか。差し込みを数えるなら、pstack の今の skill で誤検知が出ないかを先に測る。
 
 ### P3: `rules/pstack-models.md` がレビューの対象外のまま毎セッション読み込まれる
 

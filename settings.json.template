@@ -258,6 +258,21 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -f ~/.claude/hooks/check-rtk-exclusions.py ]; then python3 ~/.claude/hooks/check-rtk-exclusions.py; else echo '{\"systemMessage\":\"フック（~/.claude/hooks/check-rtk-exclusions.py）が見つからないので検査しなかった。設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "if [ -f ~/.claude/hooks/check-plugin-exec-parts.py ]; then python3 ~/.claude/hooks/check-plugin-exec-parts.py; else echo '{\"systemMessage\":\"フック（~/.claude/hooks/check-plugin-exec-parts.py）が見つからないので検査しなかった。設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PreCompact": [
