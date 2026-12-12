@@ -3,14 +3,14 @@
 ## 背景
 
 pstack などのプラグインを常に最新のまま使いたいが、自動更新では、このマシンでコードを動かす部品が足されても気づけない。
-この設計は、最新を入れ続けたまま、その部品が増えたときだけ気づけるようにする。
+この設計は最新を入れ続けたまま、その部品が増えたときだけ気づけるようにする。
 
 `settings.json.template` の `extraKnownMarketplaces.cursor-plugins` は `autoUpdate: true` で、ref を固定していない。
 このマーケットプレイス（GitHub の `cursor/plugins`）から入れている pstack は、上流の変更が審査なしに入る。
 `cursor/plugins` には複数のプラグインが同居し、多くの人が変更を入れている（計測と出典の4）。
 
 プラグインは skills と agents のほかに、コードを動かす部品（用語の節）を持てる。
-自動更新で部品が足されたときに、確認を挟むという記載は、公式ドキュメントに見当たらなかった（計測と出典の1。見つからなかっただけで、無いとは確かめていない）。
+自動更新で部品が足されたときに確認を挟むという記載は、公式ドキュメントに見当たらなかった（計測と出典の1。見つからなかっただけで、無いとは確かめていない）。
 導入（2026-12-09）の時点の pstack は skills と agents だけで、2026-12-11 の版（0.15.51）も同じである（計測と出典の3）。
 
 制約: 更新はできるだけ早く入れたい。更新の大半は良くなる方向だと見ているためである（設計判断1）。
@@ -23,7 +23,7 @@ pstack などのプラグインを常に最新のまま使いたいが、自動�
 
 ## 成功の条件
 
-1. `cursor-plugins` のプラグインの今入っている版（設計判断2）に、確かめ済みの記録に無い部品が1つでもあれば、セッションの開始時（`source` が `startup`）に警告が出る。警告には、プラグインと版と部品の名前、版のディレクトリのパス、確かめた印を付けるコマンドが入る
+1. `cursor-plugins` のプラグインの今入っている版（設計判断2）に、確かめ済みの記録に無い部品が1つでもあれば、セッションの開始時（`source` が `startup`）に警告が出る。警告にはプラグインと版と部品の名前、版のディレクトリのパス、確かめた印を付けるコマンドが入る
 2. 確かめた印を付けた後は、記録した部品では警告が出ない。別の種類の部品が足されたら、また警告が出る
 3. どのプラグインも部品を持っていなければ、記録が無くても何も出ない。今の pstack 0.15.51 で何も出ない
 4. 見張る場所が見つからないとき（設計判断2-3）、読めないとき、見る版（設計判断2-2）が1つも無いとき、確かめ済みの記録が読めないときは、問題なしに含めず、「確かめられなかった」と警告する。`cursor-plugins` が入っていないと見分けられたとき（設計判断2-3）は、何も出さない
@@ -32,7 +32,7 @@ pstack などのプラグインを常に最新のまま使いたいが、自動�
 
 ## やらないこと
 
-- skills と agents の文面の変化は見張らない。指示の変化は黙って入ることを受け入れる（設計判断1）
+- skills と agents の文面の変化は見張らない。指示の変化が知らないうちに入ることを受け入れる（設計判断1）
 - 確かめた部品の中身の変化は見張らない（設計判断4）
 - ref の固定はしない
 - 失敗とみなすこと: 部品を持たないプラグインや、確かめ済みの部品で警告が出ること
@@ -66,14 +66,14 @@ pstack などのプラグインを常に最新のまま使いたいが、自動�
   - 2-1. pstack だけを見る案。同じマーケットプレイスの別のプラグインを後で有効にすると、見張りから漏れるので退けた
   - 2-1. rtk の見張り（`hooks/check-rtk-exclusions.py`）に混ぜる案。見張る対象が違うので、1つのフックに1つの責務にする
   - 2-2. 全版を見る案。新しい版で部品が消えても、古い版が消えるまで最長14日、警告が出続けるので退けた
-  - 2-2. `installed_plugins.json` が記録する入れ先の版だけを見る案。このファイルの欄の形に頼ることになり、ドキュメントに書かれた印だけで決まる案より壊れやすいので退けた
+  - 2-2. `installed_plugins.json` が記録する入れ先の版だけを見る案。このファイルの欄の形に頼ることになり、ドキュメントに書かれた印だけで決まる案より使えなくなりやすいので退けた
   - 2-3. `cursor-plugins` が入っていない環境でも、そのキャッシュが無ければ毎回「確かめられなかった」と警告する案。`--accept` でも止められず、`cursor-plugins` を入れていない環境で警告が出続けるので退けた
   - 2-3. `known_marketplaces.json` に `cursor-plugins` があるかで見分ける案。2-2 の `installed_plugins.json` と同じく、ファイルの欄の形に頼るので退けた
 - 失敗するケース:
   - Claude Code の更新でキャッシュの置き場所が変わると、見張る場所が見つからない。成功の条件4のとおり「確かめられなかった」と警告するので、黙らない
-  - 2-2. Claude Code が印の名前や付け方を変えると、古い版も見るようになり、余計な警告が出る。黙る方向には倒れない
+  - 2-2. Claude Code が印の名前や付け方を変えると、古い版も見るようになり、余計な警告が出る。何も出さなくなることはない
   - 2-2. すべての版に印が付いたプラグインは、外されたものとして飛ばす。マーケットプレイス全体で見る版が1つも無ければ、「確かめられなかった」と警告する（成功の条件4）。pstack を外したときは毎回警告が出るので、そのときはこのフックも外す
-  - 2-3. Claude Code が `cache/` を残したまま、マーケットプレイスの置き場所を2か所とも変えると、入っていないとみなして黙る。黙る方向に倒れるのはこの経路だけで、受け入れる。`cache/` そのものが動いたときは警告する
+  - 2-3. Claude Code が `cache/` を残したまま、マーケットプレイスの置き場所を2か所とも変えると、入っていないとみなして黙る。誤って黙るのはこの経路だけで、受け入れる。`cache/` そのものが動いたときは警告する
   - 2-3. `~/.claude/plugins/cache/` が無いマシン（プラグインを1つも入れていない）では、毎回「確かめられなかった」と出て、`--accept` でも止められない。このリポジトリの `settings.json.template` は `claude-plugins-official` のプラグインを有効にするので、`cache/` が無いのは最初のプラグインが入るまでの間だけである。受け入れる
 - 決めた人と日付:
   - 2-1: AI が提案し、Shinogasa が了承、2026-12-11、設計書の承認の問い
@@ -96,17 +96,17 @@ pstack などのプラグインを常に最新のまま使いたいが、自動�
 ### 4. 「増えた」は確かめ済みの記録と比べて決め、確かめた印を付けるまで毎回警告する
 
 - 決定:
-  - 4-1. 見張りは、今入っている版の部品を、確かめ済みの記録 `~/.claude/state/plugin-exec-parts/accepted.json` と比べる。記録の単位は「プラグインの名前と部品の種類（用語の節の6つ）」（例: pstack の `hooks`）で、版は含めない。記録に有って今は無い部品は警告しない
+  - 4-1. 見張りは今入っている版の部品を、確かめ済みの記録 `~/.claude/state/plugin-exec-parts/accepted.json` と比べる。記録の単位は「プラグインの名前と部品の種類（用語の節の6つ）」（例: pstack の `hooks`）で、版は含めない。記録に有って今は無い部品については警告しない
   - 4-2. 記録に無い部品があれば、確かめた印を付けるまで、セッションを始めるたびに警告する。印は `python3 ~/.claude/hooks/check-plugin-exec-parts.py --accept` で付け、そのときの部品をすべて記録に書く
 - 比べた案:
   - 4-2. 記録に無い部品を見つけたセッションで1回だけ警告し、すぐ記録を更新する案。その1回を見逃すと二度と出ないので退けた
   - 4-2. 古い版のキャッシュ（`.orphaned_at` の付いた版）と今の版を比べる案。古い版は14日で消えて比べられなくなり、設計判断2-2とぶつかるので退けた
   - 4-2. 記録を持たず、部品があれば毎回警告する案。受け入れた部品でも毎回警告が出続けるので退けた
-  - 4-1. 記録の単位に版を含める案。pstack は数日おきに版が上がるので、同じ部品でも版が上がるたびに警告が出て、受け入れの手間が増えるので退けた
+  - 4-1. 記録の単位に版を含める案。pstack は数日おきに版が上がるので、同じ部品でも版が上がるたびに警告が出て、受け入れの手間が増える。そのため退けた
 - 失敗するケース:
   - 4-1. 受け入れた部品の中身が後で変わっても、気づけない（例: 受け入れた pstack のフックの中身が変わる）。設計判断1で文面の変化を受け入れたのと同じ扱いにする
   - 4-1. `hooks` を受け入れ済みのプラグインに mod が足されても、mod は `hooks` として数えるので警告しない。受け入れた種類の中身の変化と同じ扱いにする
-  - 記録が消えたときや、別のマシンで使うときは、受け入れ済みの部品でもまた警告が出る。もう一度印を付ける。黙る方向には倒れない
+  - 記録が消えたときや、別のマシンで使うときは、受け入れ済みの部品でもまた警告が出る。もう一度印を付ける。何も出さなくなることはない
   - 記録が壊れて読めないときは、「確かめられなかった」と警告する（成功の条件4）
   - 4-2. 中身を見ずに印を付けると、見張りの意味が無くなる。警告の文面に、確かめる先（版のディレクトリのパス）を入れる
 - 決めた人と日付:
@@ -116,15 +116,15 @@ pstack などのプラグインを常に最新のまま使いたいが、自動�
 
 ## 未決のこと
 
-- 警告の文面の細部は、作る人に任せる
+- 警告の文面の細部は作る人に任せる
 
 ## 計測と出典
 
 1. Claude Code の公式ドキュメント https://code.claude.com/docs/en/plugins/security の「Understand what a plugin can do」。フック・モニタ・MCP サーバー・LSP サーバー・`bin/` がシェルのコマンドやプロセスを動かすこと、mod が Claude Code の中で利用者の権限のまま JavaScript を動かすこと、自動更新で確かめたファイルがディスク上で変わりうることが書いてある。自動更新で部品が増えたときに確認を挟む記載は無かった。2026-12-11 に Context7 経由で読んだ。探した範囲はこのページと「When auto-update runs」の節だけで、確認を挟む仕組みが本当に無いかは未確認
-2. 同じく https://code.claude.com/docs/en/plugins/marketplace-reference 。`github` か `git` のマーケットプレイスは、`ref` に40桁のコミット SHA を書くと更新でも動かなくなる（Claude Code v2.1.324 以降）。手元は 2.1.345
+2. 同じく https://code.claude.com/docs/en/plugins/marketplace-reference 。`github` か `git` のマーケットプレイスは、`ref` に40桁のコミット SHA を書くと、更新してもそのコミットに固定される（Claude Code v2.1.324 以降）。手元は 2.1.345
 3. 2026-12-11 の手元: `~/.claude/plugins/cache/cursor-plugins/pstack/0.15.51/` に `.claude-plugin/`・`agents/`・`docs/`・`skills/`・`plugin.json`・`README.md`・`LICENSE` がある。2つの `plugin.json` の欄は `$schema`・`name`・`version`・`description`・`author`・`homepage`・`repository`・`license`・`keywords` だけだった。マーケットプレイスの clone は 2026-12-10 のコミット 8b41f68 まで自動で進んでいた
 4. `cursor/plugins` の 2026-12-10 のコミットは、別のプラグインを足す PR #1500 のマージだった
 5. 同じく https://code.claude.com/docs/en/plugins/manifest-reference の「Standard layout」と `plugin.json` の例。部品ごとの標準の置き場所（`hooks/hooks.json`、`.mcp.json`、`.lsp.json`、`monitors/monitors.json`、`bin/`、`workflows/`）と、`plugin.json` の `hooks`・`mcpServers`・`lspServers`・`experimental.monitors`・`workflows` の欄。`workflows` の欄は「Path-only fields」の節にあり、既定の `workflows/` を読む代わりに指した置き場所を読む
-6. 同じく https://code.claude.com/docs/en/workflows と https://code.claude.com/docs/en/plugins/components の `workflows/` の節。workflow は、Claude Code が実行する JavaScript のスクリプトで、サブエージェントを起動してまとめる。プラグインの workflow は `/<プラグイン>:<名前>` のコマンドとして動く。mod は https://code.claude.com/docs/en/plugins/mods/reference のとおり、`hooks/hooks.json` の `modules` が JavaScript の入口を指す。2026-12-11 に Context7 経由で読んだ
-7. 同じく https://code.claude.com/docs/en/plugins/loading の「Cleanup of previous versions」。更新すると、前の版のディレクトリに `.orphaned_at` の印を書き、14日後に消す。古い版を読み込んだセッションが動き続けられるようにするため。手元のキャッシュでも、別のマーケットプレイスのプラグインに11版が残っていた
+6. 同じく https://code.claude.com/docs/en/workflows と https://code.claude.com/docs/en/plugins/components の `workflows/` の節。workflow は Claude Code が実行する JavaScript のスクリプトで、サブエージェントを起動してまとめる。プラグインの workflow は `/<プラグイン>:<名前>` のコマンドとして動く。mod は https://code.claude.com/docs/en/plugins/mods/reference のとおり、`hooks/hooks.json` の `modules` が JavaScript の入口を指す。2026-12-11 に Context7 経由で読んだ
+7. 同じく https://code.claude.com/docs/en/plugins/loading の「Cleanup of previous versions」。更新すると、前の版のディレクトリに `.orphaned_at` の印を書き、14日後に消す。古い版を読み込んだセッションが動き続けられるようにするため。手元のキャッシュでも、別のマーケットプレイスのプラグインに版が11個残っていた
 8. 同じく https://code.claude.com/docs/en/plugins/loading の「Find plugins on disk」。`cache/<マーケットプレイス>/<プラグイン>/<版>/` が入れた版の写しで、`marketplaces/<名前>/` が GitHub などから足したマーケットプレイスの clone である。手元には `~/.claude/plugins/marketplaces/cursor-plugins/` と `~/.claude/plugins/cache/cursor-plugins/` の両方があった

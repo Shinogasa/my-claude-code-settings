@@ -62,9 +62,9 @@ rtk 1.0.1 と、2026-12-11 時点で最新の安定版の 1.3.0 で、黙って�
   - rtk を上げて直るのを待つ案。1.3.0 に上げて測り直しても、2つとも黙って消すままだった（計測と出典の1・2）。マージを落とす件は上流で未解決なので、退けた
   - 2-2. 正規表現の行を足さず、オプションが入る形の漏れを受け入れる案。エージェントは `git -C <dir> log` をよく打つので、黙って消すことが残る。そのため退けた
 - 失敗するケース:
-  - rtk を上げたときに、設定ファイルの場所や `exclude_commands` の意味が変わり、黙って加工が戻る。設計判断5のフックが、次のセッションの開始時に警告する
+  - rtk を上げたときに、設定ファイルの場所や `exclude_commands` の意味が変わり、知らないうちに加工が戻る。設計判断5のフックが次のセッションの開始時に警告する
   - rtk の更新で、ほかのコマンドが黙って消すようになる。この設計の範囲では気づけない
-  - `git log` は縮まなくなる。件数を付けずに打つと全件（このリポジトリでは1626件）が出る。Claude Code は長い出力をファイルへ逃がすので、作業は止まらない
+  - `git log` は縮まなくなる。件数を付けずに打つと全件（このリポジトリでは1626件）が出る。Claude Code は長い出力をファイルに書き出すので、作業は止まらない
   - 2-2. 正規表現として読めなくなると、rtk は警告を出して前方一致へ戻り、この行は何にも当たらなくなる（計測と出典の8）。設計判断5のフックが `git -C /tmp log --oneline` で確かめて警告する
   - 2-2. `git -C log status` のように、ディレクトリ名がちょうど `log` か `branch` のときも外れる。そのコマンドが縮まなくなるだけなので、受け入れる
 - 決めた人と日付:
@@ -91,16 +91,16 @@ rtk 1.0.1 と、2026-12-11 時点で最新の安定版の 1.3.0 で、黙って�
 
 ### 5. 除外が効き続けているかを、Claude Code の SessionStart フックで見張る
 
-- 決定: `hooks/check-rtk-exclusions.py` を足し、セッションの開始時（`source` が `startup`）に、`git log --oneline`・`git branch -a`・`git -C /tmp log --oneline` を `rtk hook check` へ渡す。3つ目は、設計判断2-2の正規表現の行でしか外れない形である。
+- 決定: `hooks/check-rtk-exclusions.py` を足し、セッションの開始時（`source` が `startup`）に、`git log --oneline`・`git branch -a`・`git -C /tmp log --oneline` を `rtk hook check` へ渡す。3つ目は設計判断2-2の正規表現の行でしか外れない形である。
   どれかが書き換えを返したとき、または確かめられなかったとき（出力の形が想定と違う、時間切れ、起動の失敗）は、警告を出す。セッションは止めない。
-  見分けは終了コードではなく出力の中身で行う。rtk は、除外したコマンドにも終了コード1を返すため。
+  終了コードではなく出力の中身で見分ける。rtk は除外したコマンドにも終了コード1を返すため。
   全体の期限は4秒にし、登録の `timeout`（10秒）より前に必ず結果を出す。rtk が固まっても、打ち切られて何も出ないことはない。
   `rtk` が PATH に無いときは、書き換えそのものが起きないので何も出さない。このフックは除外を見張るだけで、rtk の動きは変えない
 - 比べた案:
   - 成功の条件の1〜4を一度だけ手で確かめて終える案。除外が効かなくなっても知らせが出ず、今回直す「黙って消す」がそのまま戻る。そのため退けた
   - dotfiles の `setup.sh` の最後で確かめる案。`setup.sh` を流したときしか確かめないので、`brew upgrade` での変化を拾えない。そのため退けた
 - 失敗するケース:
-  - rtk の更新で `rtk hook check` の出力の形が変わると、効いていても毎回警告する。警告の文面に「確かめられなかった」と出るので気づける。黙る方向には倒れない
+  - rtk の更新で `rtk hook check` の出力の形が変わると、効いていても毎回警告する。警告の文面に「確かめられなかった」と出るので気づける。何も出さなくなることはない
   - 上流が直り、除外を外すときに、このフックを消し忘れると毎回警告する。除外を外す変更で一緒に消す
 - 決めた人と日付: AI が提案し、Shinogasa が了承、2026-12-11、実装計画のコミットの前のレビュー（`hooks/principle-review.py` が起動する、仕事の原則と照らすレビュー）の問い
 
@@ -115,7 +115,7 @@ rtk 1.0.1 と、2026-12-11 時点で最新の安定版の 1.3.0 で、黙って�
    - rtk 1.3.0: `git log --oneline` は rtk が50件と `[rtk] capped at 50 commits; pass -n <count> for more` の1行。50件にマージコミットは1つも無かった。`git log --since=2026-12-05 --first-parent --oneline main` は、素が20行、rtk が空行1つで、伏せた案内は無かった
    - どちらの版でも、`git log -40 --oneline` は rtk と素で同じコミットの集合だった
 2. 同じ日に、一時リポジトリで `git branch -a` を比べた。rtk 1.0.1 と 1.3.0 で同じ結果だった。素は `remotes/origin/HEAD`・`remotes/origin/both`・`remotes/origin/main`・`remotes/origin/only-remote` を出す。rtk はローカルにも同名がある `both` と `main` のリモート側を出さず、`remote-only (1): only-remote` だけを出した。伏せた案内は無かった
-3. 同じ日に、rtk 1.0.1 と 1.3.0 の両方で、案内付きで縮まることを確かめた: `ls -la docs/adr`、`find docs -type f`、`grep -rn`、`gh pr list -L 30`、`git log -3`。`cat`（`rtk read` に書き換わる）、`git status`、`git diff`、`wc -l` は欠けなかった
+3. 同じ日に、rtk 1.0.1 と 1.3.0 の両方で、`ls -la docs/adr`、`find docs -type f`、`grep -rn`、`gh pr list -L 30`、`git log -3` が案内付きで縮まることを確かめた。`cat`（`rtk read` に書き換わる）、`git status`、`git diff`、`wc -l` は欠けなかった
 4. `rtk config` の出力（1.0.1 と 1.3.0 で同じ）: `Config: /Users/<user>/Library/Application Support/rtk/config.toml (default config, file not created)`。dotfiles の `setup.sh` はリンク先を `$HOME/.config/rtk/config.toml` にしている
 5. rtk の公式ドキュメント（設定）https://www.rtk-ai.app/docs/getting-started/configuration/ 。設定ファイルの場所は Linux が `~/.config/rtk/config.toml`、macOS が `~/Library/Application Support/rtk/config.toml`。`exclude_commands` は「自動で書き換えないコマンド」で、`"git push"` は `git push origin main` を外し `git status` は外さない、と例がある。`[tee]` は旧式の節で、復元の方式を設定すると `[retriever]` へ移す、とある
 6. 上流の issue https://github.com/rtk-ai/rtk/issues/1853 （`--no-merges` を黙って足す件、2026-12-11 時点で open）。重複の #3459・#3661 は閉じられ、#3792 は not planned で閉じられた。修正の PR #3460・#3662 はマージされずに閉じられた

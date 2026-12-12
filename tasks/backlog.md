@@ -1519,7 +1519,7 @@ LiteLLMのバージョンは分からない（gatewayの `/health/readiness` と
 
 ### Context7 と一次資料の使い分けを `rules/ecc-development-workflow.md` に書くか → 決めること
 
-`rules/ecc-development-workflow.md` の Research & Reuse は、「Context7 or primary vendor docs」を同じ価値で並べている。
+`rules/ecc-development-workflow.md` の Research & Reuse は「Context7 or primary vendor docs」を同じ価値で並べている。
 2026-12-11 に Context7 で rtk の設定ファイルの場所を引いたところ、Linux の場所（`~/.config/rtk/`）を macOS の答えのように返した。
 開発中のブランチの文書が混ざっていたためで、使っている版（1.3.0）の macOS での場所は `~/Library/Application Support/rtk/` だった。
 Context7 は Claude Code の公式ドキュメントのように網羅的な文書には向くが、版や OS で答えが変わる事実では取り違える。
@@ -1748,12 +1748,12 @@ Codex のフックの stdin で渡る session ID を使う経路などが考え�
 
 ### P3: rtk の除外の見張りの最終レビューで見送った軽微な指摘
 
-`hooks/check-rtk-exclusions.py` と `codex/RTK.md` の契約テストについて、2026-12-11 の最終レビューで出た Minor の5件。どれも警告を止める側には倒れない。
+`hooks/check-rtk-exclusions.py` と `codex/RTK.md` の契約テストについて、2026-12-11 の最終レビューで出た Minor の5件。どれも、警告が出なくなる不具合ではない。
 
 - 時間切れや起動の失敗でも、警告文が「rtk hook check の出力が想定と違う」と書く。原因を書き分けていない
 - 警告の回避策が `/usr/bin/git` で打ち直すことだけで、rtk のドキュメントにある `RTK_DISABLED=1` を併記していない
 - テストに、`git branch -a` だけが書き換わる場合と、読めない標準入力の場合が無い。`excluded` モードのテストが、どのコマンドを確かめたかを固定していない
-- 正規表現の行が、`git -C log status` のようにディレクトリ名がちょうど `log` か `branch` のときも外す（設計書 2026-12-11-rtk-silent-elision-design.md の設計判断2-2で受け入れ済み。縮まなくなるだけ）
+- 正規表現の行が `git -C log status` のようにディレクトリ名がちょうど `log` か `branch` のときも外す（設計書 2026-12-11-rtk-silent-elision-design.md の設計判断2-2で受け入れ済み。縮まなくなるだけ）
 - `tests/test_codex_rtk_contract.py` は `git log` と `git branch` の語があるかだけを見て、「付けない（never prefix）」という向きを確かめていない
 
 **決めること**: どれを直すか。直さないものは、受け入れた理由を設計書の失敗するケースに書くか。
@@ -1762,14 +1762,14 @@ Codex のフックの stdin で渡る session ID を使う経路などが考え�
 
 ### P3: プラグインの部品の見張りの最終レビューで見送った軽微な指摘
 
-`hooks/check-plugin-exec-parts.py` について、2026-12-12 の最終レビューで出た Minor の7件。どれも警告を止める側には倒れない。
+`hooks/check-plugin-exec-parts.py` について、2026-12-12 の最終レビューで出た Minor の7件。1つ目と4つ目は、警告が出るべきときに出ない。ほかの5件では、警告は出る。
 
 - Python 3.14 以降の `Path.exists()` と `is_dir()` は権限のエラーを False にして飲み込むので、辿れない版のディレクトリでは何も出さない（成功の条件4の「読めないとき」に反する）。`os.scandir` で `OSError` を拾えば直る
 - `plugin.json` が壊れていると、同じ版の配置で見つけた部品が警告から消え、「確かめられなかった」の1行だけになる
-- 知らない引数で見張りとして動く。`--acept` の打ち間違いは入力待ちで止まったように見え、`--accept --yes` は記録を書かずに終了コード0で終わる
-- `--accept` の出力で、新しく受け入れた部品を見分けられない。警告を見てから打つまでに別のプラグインに足された種類も、黙って受け入れる
+- 知らない引数を渡すと、見張りとして動く。`--acept` の打ち間違いは入力待ちで止まったように見え、`--accept --yes` は記録を書かずに終了コード0で終わる
+- `--accept` の出力で、新しく受け入れた部品を見分けられない。警告を見てから打つまでに別のプラグインに足された種類も、気づかないうちに受け入れる
 - 記録の書き込みが原子的でなく（一時ファイルと `os.replace` を使っていない）、`OSError` でトレースバックを出す
-- テストの穴: 記録がプラグインごとであること、記録にあって今は無い種類が警告を出さないこと、壊れた `plugin.json` での `--accept`。`test_detects_each_kind` の後片付けが `try/finally` でない
+- 記録がプラグインごとであること、記録にあって今は無い種類が警告を出さないこと、壊れた `plugin.json` での `--accept` を確かめるテストが無い。`test_detects_each_kind` の後片付けが `try/finally` でない
 - 入っていない環境の `--accept` が空の記録を書き、「記録を書いた」と出す
 
 **決めること**: どれを直すか。最も安く効くのは引数の検査（知らない引数は使い方を出して終了コード2）。
@@ -1779,7 +1779,7 @@ Codex のフックの stdin で渡る session ID を使う経路などが考え�
 `hooks/check-plugin-exec-parts.py` は、キャッシュの版のディレクトリ（標準の置き場所と `plugin.json`）だけを見る。次の2つの経路で、このマシンでコードが動いても気づかない。
 
 - マーケットプレイスの項目に直接書いた部品: 公式ドキュメント（plugins/marketplace-reference の「How an entry combines with plugin.json」）によれば、
-  マーケットプレイスの clone の `.claude-plugin/marketplace.json` の各プラグインの項目にも `hooks` を直接書け、`plugin.json` があっても足される（`strict` が既定の `true` のとき）。
+  マーケットプレイスの clone にある `.claude-plugin/marketplace.json` の各プラグインの項目にも `hooks` を直接書け、`plugin.json` があっても足される（`strict` が既定の `true` のとき）。
   `plugin.json` が無いプラグインでは、項目の `mcpServers`・`lspServers` も効く。2026-12-12 の時点の `cursor-plugins` の項目は `name`・`description`・`source` だけだった。
   2026-12-12 のコミットごとの自動セキュリティレビュー（Medium）で見つかり、セキュリティ方針の2条件（設計で決めた見張る範囲の外）に当たらないので見送った
 - skill・command の本文の差し込み: 公式ドキュメント（skills の「Inject dynamic context」「Permission checks on injected commands」）によれば、

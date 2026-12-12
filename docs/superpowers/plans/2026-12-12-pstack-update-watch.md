@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** `cursor-plugins` のプラグインに、確かめ済みの記録に無いコードを動かす部品が増えたら、`--accept` で印を付けるまでセッションの開始時に毎回警告する。
+**Goal:** `cursor-plugins` のプラグインに、コードを動かす部品のうち確かめ済みの記録に無いものが増えたら、`--accept` で印を付けるまでセッションの開始時に毎回警告する。
 
-**Architecture:** SessionStart（`startup`）のフック `hooks/check-plugin-exec-parts.py` が、キャッシュの今入っている版（`.orphaned_at` の無い版）から部品の種類を集め、`~/.claude/state/plugin-exec-parts/accepted.json` と比べる。同じスクリプトの `--accept` が、今の部品で記録を置き換える。見張るだけで、プラグインの動きは変えない。
+**Architecture:** SessionStart（`startup`）のフック `hooks/check-plugin-exec-parts.py` が、キャッシュの今入っている版（`.orphaned_at` の無い版）から部品の種類を集め、`~/.claude/state/plugin-exec-parts/accepted.json` と比べる。同じスクリプトの `--accept` が今の部品で記録を置き換える。見張るだけで、プラグインの動きは変えない。
 
 **Tech Stack:** Python 3 の標準ライブラリだけ。テストは unittest（`bash tests/run.sh`）。
 
@@ -14,11 +14,11 @@
 
 - 見る場所: `~/.claude/plugins/cache/cursor-plugins/<プラグイン>/<版>/`。`.orphaned_at`（ファイル）がある版は飛ばす
 - 記録: `~/.claude/state/plugin-exec-parts/accepted.json`。形は `{"accepted": {"<プラグイン>": ["<種類>", ...]}}`。単位はプラグインと部品の種類で、版は含めない
-- 部品の種類の名前は6つに固定する: `hooks`・`mcpServers`・`lspServers`・`monitors`・`bin`・`workflows`
+- 部品の種類の名前は `hooks`・`mcpServers`・`lspServers`・`monitors`・`bin`・`workflows` の6つに固定する
 - 見張りの実行（引数なし）は、警告してもしなくても終了コード0。`source` が `startup` 以外なら何も出さない。標準入力が読めなくても確かめる
 - `~/.claude/plugins/cache/` はあるのに、`cache/cursor-plugins/` と `~/.claude/plugins/marketplaces/cursor-plugins/` がどちらも無ければ、入っていないとみなして何も出さない（設計判断2-3）
 - 確かめられなかったとき（`~/.claude/plugins/cache/` が無い、clone はあるのに `cache/cursor-plugins/` が無い、見る版が1つも無い、`plugin.json` や記録が読めない）は、問題なしに含めず「確かめられなかった」と警告する
-- backlog の項目を消すことと、`--accept` が実行した時点の全部品で記録を置き換えることは、Shinogasa が計画の原則レビュー（2026-12-12）で了承した
+- backlog の項目を消すことと、`--accept` を実行した時点の全部品で記録を置き換えることは、Shinogasa が計画の原則レビュー（2026-12-12）で了承した
 - 警告の出力は rtk の見張りと同じ形: `{"systemMessage": msg, "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": msg}}`
 - テストは `HOME` を一時ディレクトリへ向けて動かす。本物の `~/.claude` を読まない・書かない
 - `settings.json.template` の登録は既存の形（`if [ -f ~/.claude/hooks/<名前> ]; then python3 ...; else echo '{"systemMessage":...}'; fi`、`timeout` は10）
@@ -77,7 +77,7 @@ Expected: すべて FAIL か ERROR（フックのファイルが無い）
 
 - `scan(plugins_dir)`: 入っているかの見分けは Global Constraints の2つの行どおり。プラグインごとに、ディレクトリである版のうち `.orphaned_at` の無いものを見る。すべての版に印があるプラグインは飛ばす。マーケットプレイス全体で見た版が0なら理由を返す。部品の見分けは設計書の設計判断3の表どおりで、`plugin.json` が読めなければそのプラグインの理由を返す
 - `load_accepted(state: Path) -> tuple[dict[str, set[str]], str]`: ファイルが無ければ空の記録。読めない・形が違えば理由を返す
-- `main()`: rtk の見張りの `main()` と同じ入口の扱い（`source` と標準入力）。記録に無い `(プラグイン, 種類)` と理由を1つの警告にまとめる。警告には版のディレクトリのパスと `python3 ~/.claude/hooks/check-plugin-exec-parts.py --accept` を入れる
+- `main()`: rtk の見張りの `main()` と同じく、`source` と標準入力を扱う。記録に無い `(プラグイン, 種類)` と理由を1つの警告にまとめる。警告には版のディレクトリのパスと `python3 ~/.claude/hooks/check-plugin-exec-parts.py --accept` を入れる
 - モジュールの docstring に、目的・止めないこと・設計書のパスを日本語で書く（rtk の見張りにそろえる）
 
 - [ ] **Step 4: GREEN を確かめる**
