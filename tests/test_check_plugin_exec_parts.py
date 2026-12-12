@@ -113,6 +113,8 @@ class CheckPluginExecParts(unittest.TestCase):
             ('{"lspServers": "./.lsp.json"}', "lspServers"),
             ('{"monitors": []}', "monitors"),
             ('{"experimental": {"monitors": "./monitors.json"}}', "monitors"),
+            # workflows の欄は既定の workflows/ の代わりに別の置き場所を指す
+            ('{"workflows": "./wf/"}', "workflows"),
         ]
         for text, kind in manifest_keys:
             cases.append(({"plugin_json": text}, kind))
