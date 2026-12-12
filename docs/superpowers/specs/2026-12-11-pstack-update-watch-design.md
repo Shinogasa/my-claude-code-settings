@@ -83,7 +83,7 @@ pstack などのプラグインを常に最新のまま使いたいが、自動�
 
 - 決定: 版のディレクトリに次のどれかがあれば、その種類の部品があるとみなす（計測と出典の1・5・6）
   - ファイルやディレクトリ: `hooks/`、`.mcp.json`、`.lsp.json`、`monitors/`、`bin/`、`workflows/`。mod は `hooks/hooks.json` の `modules` で置き場所を示すので、`hooks/` で拾える
-  - `plugin.json`（版の直下と `.claude-plugin/` の下の両方）の欄: `hooks`、`mcpServers`、`lspServers`、`monitors`、`experimental` の下の `monitors`
+  - `plugin.json`（版の直下と `.claude-plugin/` の下の両方）の欄: `hooks`、`mcpServers`、`lspServers`、`monitors`、`experimental` の下の `monitors`、`workflows`（既定の `workflows/` の代わりに別の置き場所を指す欄）
 - 比べた案: 版ごとのファイルの一覧を前の版と比べ、増えたファイルで警告する案。skills の文面の更新でもファイルは増えるので、部品の増加と見分けられず退けた
 - 失敗するケース: Claude Code が新しい種類の部品を足すと、この一覧から漏れる。ドキュメントを読み直すまで気づけない
 - 決めた人と日付:
@@ -119,7 +119,7 @@ pstack などのプラグインを常に最新のまま使いたいが、自動�
 2. 同じく https://code.claude.com/docs/en/plugins/marketplace-reference 。`github` か `git` のマーケットプレイスは、`ref` に40桁のコミット SHA を書くと更新でも動かなくなる（Claude Code v2.1.324 以降）。手元は 2.1.345
 3. 2026-12-11 の手元: `~/.claude/plugins/cache/cursor-plugins/pstack/0.15.51/` に `.claude-plugin/`・`agents/`・`docs/`・`skills/`・`plugin.json`・`README.md`・`LICENSE` がある。2つの `plugin.json` の欄は `$schema`・`name`・`version`・`description`・`author`・`homepage`・`repository`・`license`・`keywords` だけだった。マーケットプレイスの clone は 2026-12-10 のコミット 8b41f68 まで自動で進んでいた
 4. `cursor/plugins` の 2026-12-10 のコミットは、別のプラグインを足す PR #1500 のマージだった
-5. 同じく https://code.claude.com/docs/en/plugins/manifest-reference の「Standard layout」と `plugin.json` の例。部品ごとの標準の置き場所（`hooks/hooks.json`、`.mcp.json`、`.lsp.json`、`monitors/monitors.json`、`bin/`、`workflows/`）と、`plugin.json` の `hooks`・`mcpServers`・`lspServers`・`experimental.monitors` の欄
+5. 同じく https://code.claude.com/docs/en/plugins/manifest-reference の「Standard layout」と `plugin.json` の例。部品ごとの標準の置き場所（`hooks/hooks.json`、`.mcp.json`、`.lsp.json`、`monitors/monitors.json`、`bin/`、`workflows/`）と、`plugin.json` の `hooks`・`mcpServers`・`lspServers`・`experimental.monitors`・`workflows` の欄。`workflows` の欄は「Path-only fields」の節にあり、既定の `workflows/` を読む代わりに指した置き場所を読む
 6. 同じく https://code.claude.com/docs/en/workflows と https://code.claude.com/docs/en/plugins/components の `workflows/` の節。workflow は、Claude Code が実行する JavaScript のスクリプトで、サブエージェントを起動してまとめる。プラグインの workflow は `/<プラグイン>:<名前>` のコマンドとして動く。mod は https://code.claude.com/docs/en/plugins/mods/reference のとおり、`hooks/hooks.json` の `modules` が JavaScript の入口を指す。2026-12-11 に Context7 経由で読んだ
 7. 同じく https://code.claude.com/docs/en/plugins/loading の「Cleanup of previous versions」。更新すると、前の版のディレクトリに `.orphaned_at` の印を書き、14日後に消す。古い版を読み込んだセッションが動き続けられるようにするため。手元のキャッシュでも、別のマーケットプレイスのプラグインに11版が残っていた
 8. 同じく https://code.claude.com/docs/en/plugins/loading の「Find plugins on disk」。`cache/<マーケットプレイス>/<プラグイン>/<版>/` が入れた版の写しで、`marketplaces/<名前>/` が GitHub などから足したマーケットプレイスの clone である。手元には `~/.claude/plugins/marketplaces/cursor-plugins/` と `~/.claude/plugins/cache/cursor-plugins/` の両方があった

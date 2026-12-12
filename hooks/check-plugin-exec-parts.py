@@ -38,12 +38,14 @@ PATH_KINDS = (
     ("bin", "bin"),
     ("workflows", "workflows"),
 )
-# plugin.json の欄と、部品の種類。experimental の下の monitors は別に見る
+# plugin.json の欄と、部品の種類。experimental の下の monitors は別に見る。
+# workflows の欄は既定の workflows/ の代わりに別の置き場所を指す
 MANIFEST_KINDS = (
     ("hooks", "hooks"),
     ("mcpServers", "mcpServers"),
     ("lspServers", "lspServers"),
     ("monitors", "monitors"),
+    ("workflows", "workflows"),
 )
 MANIFESTS = ("plugin.json", ".claude-plugin/plugin.json")
 
