@@ -233,6 +233,13 @@ class CheckPluginExecParts(unittest.TestCase):
         self.assertIn(UNKNOWN, result.stderr)
         self.assertFalse(self.state.exists())
 
+    def test_registered_on_startup(self):
+        settings = json.loads((REPO_ROOT / "settings.json.template").read_text(encoding="utf-8"))
+        groups = [group for group in settings["hooks"].get("SessionStart", [])
+                  if any("check-plugin-exec-parts.py" in hook.get("command", "")
+                         for hook in group["hooks"])]
+        self.assertEqual([group.get("matcher") for group in groups], ["startup"])
+
 
 if __name__ == "__main__":
     unittest.main()

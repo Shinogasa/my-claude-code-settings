@@ -191,7 +191,9 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(commands("SessionStart"), ["~/.claude/hooks/detect-parallel-sessions.sh",
                                                     guarded("compact-language.py"),
                                                     # rtk の除外が効き続けているかの見張り（設計書 2026-12-11-rtk-silent-elision）
-                                                    guarded("check-rtk-exclusions.py")])
+                                                    guarded("check-rtk-exclusions.py"),
+                                                    # cursor-plugins の部品の見張り（設計書 2026-12-11-pstack-update-watch）
+                                                    guarded("check-plugin-exec-parts.py")])
 
     def test_every_hook_has_a_timeout(self):
         for event, groups in SETTINGS["hooks"].items():
