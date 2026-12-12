@@ -64,7 +64,13 @@ class CheckRtkExclusions(unittest.TestCase):
 
     def run_hook(self, mode, raw_input=STARTUP, with_rtk=True, stdin=None):
         env = dict(os.environ, FAKE_RTK_MODE=mode)
-        env["PATH"] = (self.tmp.name + os.pathsep if with_rtk else "") + "/usr/bin:/bin"
+        if with_rtk:
+            env["PATH"] = self.tmp.name + os.pathsep + "/usr/bin:/bin"  # 偽の rtk は sleep などを使う
+        else:
+            # システムのディレクトリを残すと、そこに本物の rtk があれば見つかってしまう（CodeRabbit、PR #197）
+            empty = tempfile.TemporaryDirectory()
+            self.addCleanup(empty.cleanup)
+            env["PATH"] = empty.name
         source = {"stdin": stdin} if stdin is not None else {"input": raw_input}
         return subprocess.run([sys.executable, str(HOOK)], env=env,
                               text=True, capture_output=True, check=False,
