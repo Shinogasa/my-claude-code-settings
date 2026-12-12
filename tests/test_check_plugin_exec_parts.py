@@ -200,6 +200,39 @@ class CheckPluginExecParts(unittest.TestCase):
         message = self.warning(self.run_hook(raw_input="not json"))
         self.assertEqual(len(self.part_lines(message, "hooks")), 1, message)
 
+    def accept(self):
+        return self.run_hook(args=("--accept",), raw_input="")
+
+    def read_state(self):
+        return json.loads(self.state.read_text(encoding="utf-8"))
+
+    def test_accept_records_current_parts(self):
+        self.make_version("pstack", "0.15.51", entries=("hooks/",))
+        result = self.accept()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.read_state(), {"accepted": {"pstack": ["hooks"]}})
+        self.assert_silent(self.run_hook())
+
+    def test_new_kind_after_accept_warns(self):
+        root = self.make_version("pstack", "0.15.51", entries=("hooks/",))
+        self.assertEqual(self.accept().returncode, 0)
+        (root / "bin").mkdir()
+        message = self.warning(self.run_hook())
+        self.assertEqual(len(self.part_lines(message, "bin")), 1, message)
+        self.assertEqual(self.part_lines(message, "hooks"), [], message)
+
+    def test_accept_replaces_record(self):
+        self.write_state('{"accepted": {"other": ["bin"]}}')
+        self.make_version("pstack", "0.15.51", entries=("hooks/",))
+        self.assertEqual(self.accept().returncode, 0)
+        self.assertEqual(self.read_state(), {"accepted": {"pstack": ["hooks"]}})
+
+    def test_accept_refuses_when_unverifiable(self):
+        result = self.accept()
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn(UNKNOWN, result.stderr)
+        self.assertFalse(self.state.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
