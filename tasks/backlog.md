@@ -1736,6 +1736,17 @@ Codex のフックの stdin で渡る session ID を使う経路などが考え�
 
 ## pstack プラグインの導入（2026-12-09）の残り
 
+### P3: プラグインの部品の見張りが、マーケットプレイスの項目に直接書いた部品を見ていない
+
+`hooks/check-plugin-exec-parts.py` は、キャッシュの版のディレクトリ（標準の置き場所と `plugin.json`）だけを見る。
+公式ドキュメント（plugins/marketplace-reference の「How an entry combines with plugin.json」）によれば、マーケットプレイスの clone の
+`.claude-plugin/marketplace.json` の各プラグインの項目にも `hooks` を直接書け、`plugin.json` があっても足される（`strict` が既定の `true` のとき）。
+`plugin.json` が無いプラグインでは、項目の `mcpServers`・`lspServers` も効く。上流がこの形で部品を足すと、見張りは気づかない。
+2026-12-12 の時点の `cursor-plugins` の項目は `name`・`description`・`source` だけだった。2026-12-12 のコミットごとの自動セキュリティレビュー（Medium）で見つかり、
+セキュリティ方針の2条件（設計で決めた見張る範囲の外）に当たらないので見送った。
+
+**決めること**: 見張りに `marketplace.json` の項目の `hooks`・`mcpServers`・`lspServers`・`monitors` を足すか（設計書 2026-12-11-pstack-update-watch-design.md の設計判断3も直す）。足すなら、clone の `marketplace.json` が読めないときは「確かめられなかった」と扱うか。
+
 ### P3: `rules/pstack-models.md` がレビューの対象外のまま毎セッション読み込まれる
 
 `/pstack:setup-pstack` は `~/.claude/rules/pstack-models.md`（本体の `rules/` へのリンク）に書き込み、`.gitignore` で追跡から外している。
