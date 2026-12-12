@@ -62,12 +62,19 @@ class CheckRtkExclusions(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_hook(self, mode, raw_input=STARTUP, with_rtk=True):
+    def run_hook(self, mode, raw_input=STARTUP, with_rtk=True, stdin=None):
         env = dict(os.environ, FAKE_RTK_MODE=mode)
         env["PATH"] = (self.tmp.name + os.pathsep if with_rtk else "") + "/usr/bin:/bin"
-        return subprocess.run([sys.executable, str(HOOK)], input=raw_input, env=env,
+        source = {"stdin": stdin} if stdin is not None else {"input": raw_input}
+        return subprocess.run([sys.executable, str(HOOK)], env=env,
                               text=True, capture_output=True, check=False,
-                              timeout=HOOK_TIMEOUT_SECONDS)
+                              timeout=HOOK_TIMEOUT_SECONDS, **source)
+
+    def unreadable_stdin(self):
+        """読むと OSError（EBADF）になる標準入力。書き込み専用で開いたファイル。"""
+        fd = os.open(Path(self.tmp.name) / "write-only", os.O_WRONLY | os.O_CREAT)
+        self.addCleanup(os.close, fd)
+        return fd
 
     def warning(self, result):
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -106,6 +113,11 @@ class CheckRtkExclusions(unittest.TestCase):
         # rtk が無ければ書き換えそのものが起きない
         result = self.run_hook("rewrite_log", with_rtk=False)
         self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
+
+    def test_checks_even_when_stdin_read_fails(self):
+        # 標準入力の読み取りそのものが OSError になっても、落ちずに確かめる（CodeRabbit、PR #197）
+        message = self.warning(self.run_hook("rewrite_log", stdin=self.unreadable_stdin()))
+        self.assertIn("除外が効いていない", message)
 
     def test_silent_on_resume(self):
         raw = json.dumps({"hook_event_name": "SessionStart", "source": "resume"})

@@ -61,11 +61,18 @@ class CheckPluginExecParts(unittest.TestCase):
         self.state.parent.mkdir(parents=True, exist_ok=True)
         self.state.write_text(text, encoding="utf-8")
 
-    def run_hook(self, args=(), raw_input=STARTUP):
+    def run_hook(self, args=(), raw_input=STARTUP, stdin=None):
         env = dict(os.environ, HOME=str(self.home))
-        return subprocess.run([sys.executable, str(HOOK), *args], input=raw_input, env=env,
+        source = {"stdin": stdin} if stdin is not None else {"input": raw_input}
+        return subprocess.run([sys.executable, str(HOOK), *args], env=env,
                               text=True, capture_output=True, check=False,
-                              timeout=HOOK_TIMEOUT_SECONDS)
+                              timeout=HOOK_TIMEOUT_SECONDS, **source)
+
+    def unreadable_stdin(self):
+        """読むと OSError（EBADF）になる標準入力。書き込み専用で開いたファイル。"""
+        fd = os.open(self.home / "write-only", os.O_WRONLY | os.O_CREAT)
+        self.addCleanup(os.close, fd)
+        return fd
 
     def assert_silent(self, result):
         self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
@@ -201,6 +208,19 @@ class CheckPluginExecParts(unittest.TestCase):
         self.make_version("pstack", "0.15.51", entries=("hooks/",))
         message = self.warning(self.run_hook(raw_input="not json"))
         self.assertEqual(len(self.part_lines(message, "hooks")), 1, message)
+
+    def test_checks_even_when_stdin_read_fails(self):
+        # 標準入力の読み取りそのものが OSError になっても、落ちずに確かめる（CodeRabbit、PR #197）
+        self.make_version("pstack", "0.15.51", entries=("hooks/",))
+        message = self.warning(self.run_hook(stdin=self.unreadable_stdin()))
+        self.assertEqual(len(self.part_lines(message, "hooks")), 1, message)
+
+    def test_warning_tells_removal_when_not_accepting(self):
+        # 自動更新を止めても今入っている版の部品は残り、警告は続く。受け入れないときの手当ては外すこと（CodeRabbit、PR #197）
+        self.make_version("pstack", "0.15.51", entries=("hooks/",))
+        message = self.warning(self.run_hook())
+        self.assertIn("受け入れないなら、プラグインを外す", message)
+        self.assertIn("自動更新を止めるだけでは", message)
 
     def accept(self):
         return self.run_hook(args=("--accept",), raw_input="")
