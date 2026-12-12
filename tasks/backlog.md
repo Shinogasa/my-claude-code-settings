@@ -129,6 +129,12 @@ ADR 0048 は成功の判定を2つ決めた。「未確認（読んだだけ）�
 `test_jp_doc_review_wiring` の `test_stop_runs_read_check_and_code_learning_check` と、
 `test_guard_dangerous_bash` の `test_omitted_refspec_with_simple_push_default_is_allowed` が候補になる。
 
+2026-12-12、ブランチ `chore/backlog-medium-items`（`21e35f0`）の `--all` で、`test_jp_doc_review_hook.py` の
+`ReviewerDiffTests::test_glob_characters_in_real_path_are_literal` が1回落ちた。直前（`e054ada`）と直後（同じ `21e35f0`）の `--all` は通った。
+`self.diff_paths(...)` が空のリストを返し、`[diff] = ...` の展開が `ValueError: not enough values to unpack (expected 1, got 0)` になった。
+このブランチは、そのテストもテスト対象のフックも変えていない。単独で3回流すと、3回とも通った。
+並列のときだけ落ちるのかは、まだ `-p no:xdist` で確かめていない。
+
 **決めること**: 落ちたテストが分かったあと、直すか、並列から外すか、再実行で吸収するか。
 
 ### CIで全件テストを流す
