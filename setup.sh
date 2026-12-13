@@ -353,7 +353,7 @@ if token == "your-token-here":
 print(json.dumps(values))
 PY
 )" || return 1
-    export SETUP_ENV_JSON
+    # トークンを含むので export しない。使う Python にだけ、起動行で渡す（prepare_claude_files）
     export SETUP_MERGE_ENV=true
   else
     export SETUP_MERGE_ENV=false
@@ -729,7 +729,7 @@ prepare_claude_files() {
     CLAUDE_PERSONAL_STAGED="$(mktemp "$CLAUDE_DIR/.settings.personal.json.setup.XXXXXX")" || return 1
     chmod 600 "$CLAUDE_PERSONAL_STAGED" || return 1
   fi
-  python3 - "$SCRIPT_DIR/settings.json.template" "$CLAUDE_DIR/settings.json" \
+  SETUP_ENV_JSON="$SETUP_ENV_JSON" python3 - "$SCRIPT_DIR/settings.json.template" "$CLAUDE_DIR/settings.json" \
     "$SCRIPT_DIR/env.json.template" "$CLAUDE_SETTINGS_STAGED" \
     "$CLAUDE_PERSONAL_STAGED" "$SETUP_MERGE_ENV" "$CODEX_DIR" "$CODEX_PERSONAL_DIR" \
     "$STATE_TOOL" "$(state_path claude)" "$mode" <<'PY'

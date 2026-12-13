@@ -18,6 +18,11 @@ from repository_copy import copy_repository  # noqa: E402
 
 # setup.sh の refuse_worktree が git -C <repository> の後ろに渡す引数列
 GUARD_REV_PARSE = "rev-parse --path-format=absolute --git-dir --git-common-dir"
+# SETUP_CHILD_ENV_LOG があれば、スタブは起動されたコマンドと、受け取った環境を書き残す
+RECORD_CHILD_ENV = (
+    "if [ -n \"${SETUP_CHILD_ENV_LOG:-}\" ]; then "
+    "printf -- '--- %s %s\\n' \"${0##*/}\" \"$*\" >> \"$SETUP_CHILD_ENV_LOG\"; env >> \"$SETUP_CHILD_ENV_LOG\"; fi\n"
+)
 
 
 def make_stub_commands(base: Path) -> Path:
@@ -25,7 +30,7 @@ def make_stub_commands(base: Path) -> Path:
     bindir.mkdir(exist_ok=True)
     claude = bindir / "claude"
     claude.write_text(
-        "#!/bin/sh\nprintf 'claude %s\\n' \"$*\" >> \"$SETUP_COMMAND_LOG\"\n"
+        "#!/bin/sh\n" + RECORD_CHILD_ENV + "printf 'claude %s\\n' \"$*\" >> \"$SETUP_COMMAND_LOG\"\n"
         "if [ \"$1 $2\" = 'plugin list' ]; then printf '%s' \"${CLAUDE_PLUGIN_LIST:-[]}\"; exit 0; fi\n"
         "if [ \"$1 $2\" = 'plugin install' ] && [ \"${CLAUDE_FAIL_PLUGIN:-}\" = \"$3\" ]; then exit 9; fi\n"
         # 再適用の記録（state の保存）だけを失敗させるため、install のついでに state のディレクトリを書き込み禁止にする
@@ -59,7 +64,7 @@ def make_stub_commands(base: Path) -> Path:
     claude.chmod(0o755)
     codex = bindir / "codex"
     codex.write_text(
-        "#!/bin/sh\nprintf 'codex %s\\n' \"$*\" >> \"$SETUP_COMMAND_LOG\"\n"
+        "#!/bin/sh\n" + RECORD_CHILD_ENV + "printf 'codex %s\\n' \"$*\" >> \"$SETUP_COMMAND_LOG\"\n"
         "if [ -n \"${CODEX_PLUGIN_LIST:-}\" ]; then printf '%s' \"$CODEX_PLUGIN_LIST\"; "
         "else printf '%s' '{\"installed\":[]}'; fi\n",
         encoding="utf-8",
@@ -70,7 +75,7 @@ def make_stub_commands(base: Path) -> Path:
     ssh_add.chmod(0o755)
     git = bindir / "git"
     git.write_text(
-        "#!/bin/sh\n"
+        "#!/bin/sh\n" + RECORD_CHILD_ENV +
         # worktreeの判定（読み取りだけ）は、ガードが渡す引数列と完全に一致するときだけ別のログに分ける。
         # SETUP_REAL_GITがあれば本物のgitに渡し、無ければGitの作業ツリーでないときと同じ128を返す。
         # 一致しないrev-parseは、ほかのgit操作と同じくコマンドログに残る
@@ -403,6 +408,38 @@ class SetupCliTests(unittest.TestCase):
         self.assertEqual(personal["env"]["CODEX_HOME"], str(self.home / ".codex-personal"))
         # 既定のプロファイルにも置き、紛れ込んだ個人用の値を会社用へ戻す
         self.assertEqual(settings["env"]["CODEX_HOME"], str(self.home / ".codex"))
+
+    def test_env_file_values_reach_settings_but_not_child_commands(self):
+        # .env のトークンは settings.json の生成にだけ使う。setup が起動する claude・git・codex には渡さない
+        (self.home / ".claude").mkdir()
+        (self.home / ".codex").mkdir()
+        token = "token-must-not-reach-child-commands"
+        (self.repository / ".env").write_text(
+            f"ANTHROPIC_AUTH_TOKEN={token}\n"
+            "ANTHROPIC_BASE_URL=https://example.invalid\n"
+            "ANTHROPIC_MODEL=test\n"
+            "CLAUDE_CODE_SUBAGENT_MODEL=sub\n"
+            "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1\n",
+            encoding="utf-8",
+        )
+        child_env_log = self.base / "child-env.log"
+
+        result = run_setup(
+            self.repository, self.home, "--all", extra_env={"SETUP_CHILD_ENV_LOG": str(child_env_log)}
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # plugin の導入の後に settings.json を当て直すので、最後に残る settings.json は2回目の生成の結果
+        self.assertIn("claude plugin install ", (self.home.parent / "commands.log").read_text(encoding="utf-8"))
+        settings = json.loads((self.home / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(settings["env"]["ANTHROPIC_AUTH_TOKEN"], token)
+        # 記録が空なら何も見ていないことになるので、3つのスタブが起動されたことを先に確かめる。
+        # 記録には親の環境（実行した人の秘密情報を含みうる）も入るので、失敗しても全文を出さない
+        child_env = child_env_log.read_text(encoding="utf-8")
+        for command in ("--- claude plugin install ", "--- git ", "--- codex "):
+            with self.subTest(command=command):
+                self.assertTrue(command in child_env, f"{command.strip()} が起動されていない")
+        self.assertFalse(token in child_env, "子プロセスの環境に .env の値が入っている")
 
     def run_claude_setup_with_personal_home(self, prepare):
         (self.home / ".claude").mkdir()

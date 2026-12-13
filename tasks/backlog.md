@@ -436,15 +436,18 @@ SessionStartの検査（`hooks/check-codex-base-provider.py`）にもplugin監�
 
 **着手条件**: Codexの作業を再開したとき。
 
-### P3: `setup.sh` が `.env` の値を環境変数で子プロセスへ渡す
+### P3: 2026-12-13 のセキュリティレビューが `setup.sh` の `.env` の値の渡し方に残した指摘
 
-2026-10-14の `--dry-run` のセキュリティレビュー（Low、以前からある挙動）。`validate_claude_generation_inputs` が、
-`ANTHROPIC_AUTH_TOKEN` を含む `.env` の全値を `SETUP_ENV_JSON` としてexportする。そのため、`claude plugin list` を含む
-以降のすべての子プロセスがトークンを受け取る。画面には出ない。
+`SETUP_ENV_JSON` の export をやめ、`prepare_claude_files` の Python にだけ渡す形へ直したとき（fix/setup-env-json-scope）の
+`security-reviewer` の Low 2件。どちらも普段の使い方では起きないので、直さずに積んだ（`rules/security-review-policy.md` の仕分け）。
 
-**決めること**: exportを `prepare_claude_files` の直前まで遅らせるか、引数かファイルで渡す形に替えるか。
-**着手条件**: `setup.sh` の生成処理に手を入れる別の作業が来たとき。
-この条件は、98188fb（10-27）・fa63067（10-28）・5f19bdf（11-19）ですでに満たしていたが、そのときは直さなかった（2026-12-05 の棚卸しで確認。`setup.sh:303`・`:343` は `export SETUP_ENV_JSON` のまま）。
+- 呼び出し元のシェルが `SETUP_ENV_JSON` という名前をすでに export していると、bash は代入の後も export 属性を保つ。
+  そのため、`.env` から作った値がふたたびすべての子プロセスへ渡る。`setup.sh` の `SETUP_ENV_JSON='{}'` の直後に
+  `export -n SETUP_ENV_JSON` を入れれば、引き継いだ export 属性が外れる
+- `tests/test_setup_cli.py` の `test_env_file_values_reach_settings_but_not_child_commands` は、
+  スタブの `claude`・`git`・`codex` の環境だけを見る。export が戻る形のデグレは検出できるが、`python3` のヘルパー1つにだけ渡す形の漏れは検出できない
+
+**決めること**: 1件目をほかの `setup.sh` の作業のついでに入れるか、対応せずにこの項目を消すか。2件目は検出範囲を広げる必要が出るまで扱わない。
 
 ### P3: `setup.sh` が毎回出す Codex の注意を片付ける
 
