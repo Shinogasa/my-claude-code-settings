@@ -436,6 +436,19 @@ SessionStartの検査（`hooks/check-codex-base-provider.py`）にもplugin監�
 
 **着手条件**: Codexの作業を再開したとき。
 
+### P3: `setup.sh` の `.env` の値の渡し方で、2026-12-13 のセキュリティレビューが残した指摘
+
+`SETUP_ENV_JSON` の export をやめ、`prepare_claude_files` の Python にだけ渡す形へ直したとき（fix/setup-env-json-scope）の
+`security-reviewer` の Low 2件。どちらも普段の使い方では起きないので、直さずに積んだ（`rules/security-review-policy.md` の仕分け）。
+
+- 呼び出し元のシェルが `SETUP_ENV_JSON` という名前をすでに export していると、bash は代入の後も export 属性を保つ。
+  そのため、`.env` から作った値がふたたびすべての子プロセスへ渡る。`setup.sh` の `SETUP_ENV_JSON='{}'` の直後に
+  `export -n SETUP_ENV_JSON` を入れれば閉じる
+- `tests/test_setup_cli.py` の `test_env_file_values_reach_settings_but_not_child_commands` が環境を見るのは、
+  スタブの `claude`・`git`・`codex` だけ。export が戻る形の回帰は検出できるが、`python3` のヘルパー1つにだけ渡す形の漏れは検出できない
+
+**決めること**: 1件目を、ほかの `setup.sh` の作業のついでに入れるか、このまま閉じるか。2件目は、検出範囲を広げる必要が出るまで扱わない。
+
 ### P3: `setup.sh` が毎回出す Codex の注意を片付ける
 
 2026-10-29に `setup.sh --all` を実行したとき、次の注意が出た。どれも今回の変更とは関係がなく、実行のたびに出る。
