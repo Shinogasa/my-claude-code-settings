@@ -433,12 +433,13 @@ class SetupCliTests(unittest.TestCase):
         self.assertIn("claude plugin install ", (self.home.parent / "commands.log").read_text(encoding="utf-8"))
         settings = json.loads((self.home / ".claude" / "settings.json").read_text(encoding="utf-8"))
         self.assertEqual(settings["env"]["ANTHROPIC_AUTH_TOKEN"], token)
-        # 記録が空なら何も見ていないことになるので、3つのスタブが起動されたことを先に確かめる
+        # 記録が空なら何も見ていないことになるので、3つのスタブが起動されたことを先に確かめる。
+        # 記録には親の環境（実行した人の秘密情報を含みうる）も入るので、失敗しても全文を出さない
         child_env = child_env_log.read_text(encoding="utf-8")
         for command in ("--- claude plugin install ", "--- git ", "--- codex "):
             with self.subTest(command=command):
-                self.assertIn(command, child_env)
-        self.assertNotIn(token, child_env)
+                self.assertTrue(command in child_env, f"{command.strip()} が起動されていない")
+        self.assertFalse(token in child_env, "子プロセスの環境に .env の値が入っている")
 
     def run_claude_setup_with_personal_home(self, prepare):
         (self.home / ".claude").mkdir()
