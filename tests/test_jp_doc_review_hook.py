@@ -1080,6 +1080,10 @@ class ReviewerDiffTests(HookCase):
     def setUp(self):
         super().setUp()
         self.env_overrides.update(GIT_ISOLATION)
+        # 既定の5秒は、並列の全件実行の負荷で使い切ることがある。使い切ると差分の代わりに知らせが入り、
+        # 差分の中身を見るテストがたまに落ちた。予算切れは専用のテストが "0" で確かめるので、
+        # ここでは run_hook の timeout（30秒）より短い範囲で広げる
+        self.env_overrides["JP_DOC_REVIEW_TIME_BUDGET"] = "25"
         self.git_repo = self.base / "git-repo"
         self.git_repo.mkdir()
         self.git("init", "-q", "-b", "main")
