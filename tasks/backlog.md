@@ -427,6 +427,17 @@ SessionStartの検査（`hooks/check-codex-base-provider.py`）にもplugin監�
 
 **着手条件**: Codexの作業を再開したとき。
 
+### P3: allexport が有効だと、`setup.sh` の `.env` の値が子プロセスへ渡る
+
+`setup.sh` は `SETUP_ENV_JSON` を `export -n` してから代入する（fix/backlog-small-items）。ただし allexport が有効だと、
+`.env` を読んだ後の代入（`SETUP_ENV_JSON="$(python3 ...)"`）が値をもう一度 export する。そのため、`.env` の値が後の子プロセス
+（claude・git・codex）へ渡る。allexport が有効になるのは、呼び出し元が `SHELLOPTS=allexport` を export したときか、
+`BASH_ENV` のファイルが `set -a` を実行するときである。2026-12-15 の security-reviewer の Low。
+ふだんの `bash setup.sh --all` では起きないので見送った（`rules/security-review-policy.md` の条件1）。
+回帰テストが確かめるのは、呼び出し元が `SETUP_ENV_JSON` を export した形だけである。
+
+**決めること**: 代入の直後にも `export -n` を置くか、`setup.sh` の先頭で `set +a` にするか。直すなら、allexport の形のテストも足す。
+
 ### P3: `setup.sh` が毎回出す Codex の注意を片付ける
 
 2026-10-29に `setup.sh --all` を実行したとき、次の注意が出た。どれも今回の変更とは関係がなく、実行のたびに出る。
