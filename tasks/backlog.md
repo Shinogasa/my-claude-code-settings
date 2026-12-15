@@ -129,15 +129,9 @@ ADR 0048 は成功の判定を2つ決めた。「未確認（読んだだけ）�
 `test_jp_doc_review_wiring` の `test_stop_runs_read_check_and_code_learning_check` と、
 `test_guard_dangerous_bash` の `test_omitted_refspec_with_simple_push_default_is_allowed` が候補になる。
 
-2026-12-12、ブランチ `chore/backlog-medium-items`（`21e35f0`）の `--all` で、`test_jp_doc_review_hook.py` の
-`ReviewerDiffTests::test_glob_characters_in_real_path_are_literal` が1回落ちた。直前（`e054ada`）と直後（同じ `21e35f0`）の `--all` は通った。
-`self.diff_paths(...)` が空のリストを返し、`[diff] = ...` の展開が `ValueError: not enough values to unpack (expected 1, got 0)` になった。
-このブランチは、そのテストもテスト対象のフックも変えていない。単独で3回流すと、3回とも通った。
-並列のときだけ落ちるのかは、まだ `-p no:xdist` で確かめていない。
-同じ日、`0cd2fdf` の `--all` で、同じクラスの `test_unchanged_file_adds_nothing` が1回落ちた。何も足さないはずの依頼に
-`hookSpecificOutput` が返った。単独で3回流すと3回とも通り、直後の `--all` も通った。
-`ReviewerDiffTests` で、差分が出るはずなのに空のことと、出ないはずなのに出ることの両方が起きた。
-並列のワーカーどうしで状態（差分を書き出す場所など）を共有している疑いがある。読んだだけの見立てで、確かめていない。
+2026-12-12 に `test_jp_doc_review_hook.py` の `ReviewerDiffTests` で落ちた2件は、原因がフックの時間予算（既定5秒）だった。
+負荷で使い切ると、差分の代わりに「差分を書き出せなかった」が入る。テストの setUp で予算を固定して直した（fix/backlog-small-items）。
+同じファイルの PR 作成のテスト群も予算に頼っているが、既定が20秒で、落ちた記録は無い。
 
 **決めること**: 落ちたテストが分かったあと、直すか、並列から外すか、再実行で吸収するか。
 
@@ -210,9 +204,6 @@ PR作成時の日本語レビュー、マージ済みPRの照会、`claude-headl
   公式の仕様では文字列なので、ふだんは起きない。直すなら `buildRepoRow` で `typeof === 'string'` を確かめる
 - M-2: 「各名前は8文字までは残す」をコードポイントで数えている。そのため、NFD の日本語（macOS のパスから取った worktree 名で起こりうる）や
   ZWJ で組み合わせた絵文字は、見た目の文字の途中で切れ、幅もずれる。直すなら `Intl.Segmenter` で書記素単位に分ける
-- M-3: 不正な `COLUMNS`（`abc`、`0`）では縮めないことを確かめるテストは、3段目が47桁しかなく、実装が既定の幅で縮めても通ってしまう。
-  100桁を超える行で確かめれば見分けられる
-- M-4: `tests/test_statusline.py` 冒頭の docstring が古い。3段・幅への追従・キャッシュ/PR/spend limit の検証が書かれていない
 
 **決めること**: 狭いペイン（幅60前後）で1段目が折り返すのが気になったら、名前の最小8文字を減らすか、PR表示も縮める対象に入れるか。
 
@@ -435,19 +426,6 @@ SessionStartの検査（`hooks/check-codex-base-provider.py`）にもplugin監�
 `~/.codex/config.toml` の `desktop.external-agent-import-sync-enabled` が true なら、取り込みが自動で繰り返されうる。値はまだ確かめていない。
 
 **着手条件**: Codexの作業を再開したとき。
-
-### P3: 2026-12-13 のセキュリティレビューが `setup.sh` の `.env` の値の渡し方に残した指摘
-
-`SETUP_ENV_JSON` の export をやめ、`prepare_claude_files` の Python にだけ渡す形へ直したとき（fix/setup-env-json-scope）の
-`security-reviewer` の Low 2件。どちらも普段の使い方では起きないので、直さずに積んだ（`rules/security-review-policy.md` の仕分け）。
-
-- 呼び出し元のシェルが `SETUP_ENV_JSON` という名前をすでに export していると、bash は代入の後も export 属性を保つ。
-  そのため、`.env` から作った値がふたたびすべての子プロセスへ渡る。`setup.sh` の `SETUP_ENV_JSON='{}'` の直後に
-  `export -n SETUP_ENV_JSON` を入れれば、引き継いだ export 属性が外れる
-- `tests/test_setup_cli.py` の `test_env_file_values_reach_settings_but_not_child_commands` は、
-  スタブの `claude`・`git`・`codex` の環境だけを見る。export が戻る形のデグレは検出できるが、`python3` のヘルパー1つにだけ渡す形の漏れは検出できない
-
-**決めること**: 1件目をほかの `setup.sh` の作業のついでに入れるか、対応せずにこの項目を消すか。2件目は検出範囲を広げる必要が出るまで扱わない。
 
 ### P3: `setup.sh` が毎回出す Codex の注意を片付ける
 
@@ -1882,10 +1860,9 @@ ADR は対象外にした。直近30件の PR のうち12件に ADR が入り、
 ### P3: 読み手確認の既存コード側の問題（このブランチの外）
 
 6. `hooks/jp-doc-review.py` の Agent 経路 `_branch_diff_lines`（作業ツリーとの diff）が、リポジトリ設定の `filter.<x>.clean` を承認前に起動する（プローブで確認）
-7. `tests/test_jp_doc_review_hook.py` の ReviewerDiffTests が全件テストの負荷で落ちる（5秒の時間予算）。setUp で `JP_DOC_REVIEW_TIME_BUDGET` を固定すれば決定的になる見込み
 
-**決めること**: 6は、diff に作業ツリーを使う経路を、設定のコマンドを起動しない git 呼び出し（`SAFE_GIT_CONFIG`）に揃えるか。7は時間予算を環境変数で固定するか。
-**着手条件**: 6は jp-doc-review を次に触るとき。7は全件テストが再び負荷で落ちたとき。
+**決めること**: 6は、diff に作業ツリーを使う経路を、設定のコマンドを起動しない git 呼び出し（`SAFE_GIT_CONFIG`）に揃えるか。
+**着手条件**: 6は jp-doc-review を次に触るとき。
 
 ### P3: 読み手確認の仕様を広げる案（ユーザーが決める）
 
