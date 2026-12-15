@@ -410,15 +410,12 @@ class SetupCliTests(unittest.TestCase):
         self.assertEqual(settings["env"]["CODEX_HOME"], str(self.home / ".codex"))
 
     def test_env_file_values_reach_settings_but_not_child_commands(self):
-        self.assert_env_file_values_stay_out_of_child_commands({})
+        self.assert_env_file_values_stay_out_of_stubbed_commands({})
 
     def test_env_file_values_stay_out_even_if_caller_exports_setup_env_json(self):
-        # 呼び出し元が同じ名前を export していると、bash は代入の後も export 属性を保つ
-        self.assert_env_file_values_stay_out_of_child_commands({"SETUP_ENV_JSON": "{}"})
+        self.assert_env_file_values_stay_out_of_stubbed_commands({"SETUP_ENV_JSON": "{}"})
 
-    def assert_env_file_values_stay_out_of_child_commands(self, caller_env):
-        # .env のトークンは settings.json の生成にだけ使う。setup が起動する claude・git・codex には渡さない。
-        # 見るのはスタブにしたこの3つの環境だけ。python3 のヘルパーの1つにだけ漏れる形は検出できない
+    def assert_env_file_values_stay_out_of_stubbed_commands(self, caller_env):
         (self.home / ".claude").mkdir()
         (self.home / ".codex").mkdir()
         token = "token-must-not-reach-child-commands"
