@@ -129,9 +129,9 @@ ADR 0048 は成功の判定を2つ決めた。「未確認（読んだだけ）�
 `test_jp_doc_review_wiring` の `test_stop_runs_read_check_and_code_learning_check` と、
 `test_guard_dangerous_bash` の `test_omitted_refspec_with_simple_push_default_is_allowed` が候補になる。
 
-2026-12-12 に `test_jp_doc_review_hook.py` の `ReviewerDiffTests` で落ちた2件は、原因がフックの時間予算（既定5秒）だった。
+2026-12-12 に `test_jp_doc_review_hook.py` の `ReviewerDiffTests` で落ちた2件の原因は、フックの時間予算（既定5秒）だった。
 負荷で使い切ると、差分の代わりに「差分を書き出せなかった」が入る。テストの setUp で予算を固定して直した（fix/backlog-small-items）。
-同じファイルの PR 作成のテスト群も予算に頼っているが、既定が20秒で、落ちた記録は無い。
+同じファイルにある PR 作成のテスト群も予算に頼っているが、こちらの既定は20秒で、落ちた記録は無い。
 
 **決めること**: 落ちたテストが分かったあと、直すか、並列から外すか、再実行で吸収するか。
 
@@ -427,13 +427,13 @@ SessionStartの検査（`hooks/check-codex-base-provider.py`）にもplugin監�
 
 **着手条件**: Codexの作業を再開したとき。
 
-### P3: allexport が有効だと、`setup.sh` の `.env` の値が子プロセスへ渡る
+### P3: allexport が有効だと `setup.sh` の `.env` の値が子プロセスへ渡る
 
 `setup.sh` は `SETUP_ENV_JSON` を `export -n` してから代入する（fix/backlog-small-items）。ただし allexport が有効だと、
-`.env` を読んだ後の代入（`SETUP_ENV_JSON="$(python3 ...)"`）が値をもう一度 export する。そのため、`.env` の値が後の子プロセス
+`.env` を読んだ後の代入（`SETUP_ENV_JSON="$(python3 ...)"`）で値がもう一度 export される。そのため、`.env` の値が後の子プロセス
 （claude・git・codex）へ渡る。allexport が有効になるのは、呼び出し元が `SHELLOPTS=allexport` を export したときか、
-`BASH_ENV` のファイルが `set -a` を実行するときである。2026-12-15 の security-reviewer の Low。
-ふだんの `bash setup.sh --all` では起きないので見送った（`rules/security-review-policy.md` の条件1）。
+`BASH_ENV` のファイルが `set -a` を実行するときである。2026-12-15 に security-reviewer が出した Low の指摘である。
+ふだんの `bash setup.sh --all` では起きないので、直さずに見送った（`rules/security-review-policy.md` の条件1）。
 回帰テストが確かめるのは、呼び出し元が `SETUP_ENV_JSON` を export した形だけである。
 
 **決めること**: 代入の直後にも `export -n` を置くか、`setup.sh` の先頭で `set +a` にするか。直すなら、allexport の形のテストも足す。
