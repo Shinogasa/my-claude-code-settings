@@ -159,5 +159,6 @@ Expected: PASS
 
 - [ ] **Step 1: 全件テスト** — Run: `bash tests/run.sh --all`、Expected: failures 0
 - [ ] **Step 2: 実機** — このセッションで jp-doc-reviewer を起動してリンターを呼ばせ、`~/.claude/state/jp-doc-review/<セッション>.lint-runs.jsonl` に行が増えたことを `cat` で確かめる
+- [ ] **Step 2b: 実機で知らせ** — 日本語の文書を足したブランチで `gh pr create` を止めさせ、レビュワーを起動してもリンターを呼ばせずに（リンターの記録を消すか、別の文書だけ検査させて）2回目を実行する。端末に走らなかった文書の名前が出ること、AI の文脈に投稿し直しの指示が入ること（会話記録の `additionalContext`）を確かめる。PR は作らずに済むよう、`gh pr create --dry-run` 相当が無ければ、フックを `python3 hooks/jp-doc-review.py pre-tool-use-bash` に実物の会話記録と状態で直接渡して確かめる
 - [ ] **Step 3: backlog を更新してコミット**
 - [ ] **Step 4: security-reviewer** — レビュワーの Bash の許可範囲と状態ファイルに触るので、完了前に通す。指摘は ADR 0044 の2条件で仕分ける
