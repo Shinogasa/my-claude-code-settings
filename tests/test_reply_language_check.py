@@ -75,6 +75,28 @@ class StopTests(unittest.TestCase):
         ])
         self.assert_passes(self.stop({"last_assistant_message": text}))
 
+    def test_unfenced_english_log_in_japanese_report_passes(self):
+        # 最終レビューの指摘2: フェンスなしの英語のエラーが数行あっても、日本語の報告は差し戻さない
+        text = "\n".join([
+            "テストを流したら、次のエラーで落ちたよ。",
+            "Error: the file is not found in the repo",
+            "Then it tried to read the config from the home dir",
+            "and it failed with a permission error on the path",
+            "原因は、パスの組み立て方だった。",
+        ])
+        self.assert_passes(self.stop({"last_assistant_message": text}))
+
+    def test_kanji_bullets_with_english_log_passes(self):
+        # ひらがなが3つ未満の箇条書きは日本語の行に数えられないが、日本語の文字はある
+        text = "\n".join(["## 結果", "- テスト: 全件 PASS", "- 残課題: 無し",
+                          "Error: the file is not found in the repo"])
+        self.assert_passes(self.stop({"last_assistant_message": text}))
+
+    def test_english_report_with_japanese_only_in_code_is_blocked(self):
+        text = "I updated `設計書.md` and it is ready for the review now. Let me know what you think of it."
+        completed = self.stop({"last_assistant_message": text})
+        self.assertEqual(json.loads(completed.stdout)["decision"], "block")
+
     def test_missing_message_passes(self):
         self.assert_passes(self.stop({"stop_hook_active": False}))
         self.assert_passes(self.stop({"last_assistant_message": ""}))
@@ -149,10 +171,26 @@ class AskTests(unittest.TestCase):
             "この設計書で承認していい？", [("承認", "計画を書き始める"), ("直したい", "直す点を伝える")]))))
 
     def test_english_option_labels_with_japanese_question_pass(self):
+        # 最終レビューの指摘1: 機能語を含む実際の形のラベルと、漢字だけの説明
         self.assert_passes(self.ask(ask_payload(question(
-            "コミットメッセージはどれにする？どれを選んでも、本文は同じにするよ。",
-            [("fix(hooks): add reply language check", "変更の中身をそのまま書いた案"),
-             ("feat(hooks): check reply language", "機能の追加として書いた案")]))))
+            "PR のタイトルを選んでね",
+            [("fix(hooks): stop the hook from blocking on the first run", "案A"),
+             ("Add a check for the reply language to the hooks", "案B")]))))
+
+    def test_english_question_with_japanese_options_is_denied(self):
+        # 最終レビューの指摘3: 問いが英語なら、選択肢が日本語でも拒否する
+        self.assert_denied(self.ask(ask_payload(question(
+            "Which option do you want to go with for the hook?",
+            [("このまま", "このまま進める"), ("やめる", "今回は入れない")]))))
+
+    def test_short_english_question_is_denied(self):
+        # 最終レビューの指摘4: 機能語の少ない短い英語の問いも拒否する
+        self.assert_denied(self.ask(ask_payload(question("Proceed?", [("Yes", ""), ("No", "")]))))
+
+    def test_any_english_question_among_several_is_denied(self):
+        self.assert_denied(self.ask(ask_payload(
+            question("この設計書で承認していい？", [("承認", "計画を書き始める")]),
+            question("Should I push the branch now?", [("はい", "push する")]))))
 
     def test_quoted_english_review_passes(self):
         self.assert_passes(self.ask(ask_payload(question(
