@@ -122,6 +122,25 @@ class TestSkillRoutingRule(unittest.TestCase):
     def test_rule_keeps_codex_on_read_only_investigation(self):
         self.assertIn("Codex では使わない", self.plan_mode_section())
 
+    def test_rule_treats_missing_plan_mode_notice_as_not_blocking(self):
+        # 最終レビュー I-1: v2.1.346 以降、fullscreen では /plan がサイドバーを開き、編集は止まらない（公式 permission-modes）
+        section = self.plan_mode_section()
+        self.assertIn("Plan mode is active", section)
+        self.assertIn("サイドバー", section)
+        self.assertIn("編集は止まっていない", section)
+
+    def test_rule_exits_before_writing_repro_or_records(self):
+        # 最終レビュー I-2: plan mode 中の本体の指示は、書き込みを伴うツールの実行を他の指示より優先して止める
+        section = self.plan_mode_section()
+        self.assertIn("書き込みを伴う再現", section)
+        self.assertIn("抜けた直後に保存する", section)
+
+    def test_rule_counts_exit_approval_as_criteria_confirmation(self):
+        # 最終レビュー I-3: 完了条件のファイルは plan mode の中では書けず、確認が二重になりうる
+        section = self.plan_mode_section()
+        self.assertIn("完了条件の確認とみなす", section)
+        self.assertIn("抜けた直後に書き写す", section)
+
 
 if __name__ == "__main__":
     unittest.main()
