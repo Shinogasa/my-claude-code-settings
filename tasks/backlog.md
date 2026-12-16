@@ -256,6 +256,15 @@ yomiyasu v2対応（`docs/superpowers/specs/2026-10-22-yomiyasu-v2-design.md`）
 
 **決めること**: 上限の数と、超えた分の見せ方（件数だけ出す、など）。
 
+### P3: リンターの記録のディレクトリが既にあると、権限を締め直さない
+
+2026-12-16、security-reviewer の指摘（Low）。`hooks/jp-doc-lint.py` の `record_run` は `mkdir(mode=0o700, exist_ok=True)` だけで、
+既にあるディレクトリの権限を直さない。`jp_doc_sources.py` の `_ensure_private_dir` は `chmod` まで行う。
+状態ディレクトリはふだんフックが先に 0700 で作るので、実害は小さい。記録のファイル自体は 0600 で、文書の実パスが入る。
+ADR 0044 の条件1・2のどちらにも当たらないので見送った。
+
+**決めること**: `record_run` も `_ensure_private_dir` を使うようにするか。
+
 ### P3: PR作成の前に日本語レビューが要ることをAIへ事前に知らせる
 
 PR作成時にフックで止められ、「日本語の文書を含むので、先に日本語レビューが要る」と言われることが多い（2026-10-29、利用者の体感）。
