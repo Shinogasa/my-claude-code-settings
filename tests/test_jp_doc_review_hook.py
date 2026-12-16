@@ -391,6 +391,31 @@ class PrReviewTests(GitRepoCase):
         message, _ = self.lint_notice(self.pr(transcript=transcript))
         self.assertIn("a.md", message)
 
+    def test_unlinted_doc_from_other_commits_is_marked_optional(self):
+        # Claude 以外のコミットの文書は、利用者がレビューから外せる。外したなら対応は要らないと添える
+        mine = self.commit_file("docs/a.md", JP_LONG)
+        theirs = self.commit_file("docs/b.md", JP_LONG, claude=False)
+        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
+        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
+        self.transcript(agent_call("jp-doc-reviewer"))
+        _, context = self.lint_notice(self.pr(transcript=transcript))
+        required, _, optional = context.partition("レビューから外した")
+        self.assertIn(str(mine), required)
+        self.assertNotIn(str(theirs), required)
+        self.assertIn(str(theirs), optional)
+
+    def test_only_other_commits_unlinted_does_not_ask_to_repost(self):
+        mine = self.commit_file("docs/a.md", JP_LONG)
+        self.commit_file("docs/b.md", JP_LONG, claude=False)
+        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
+        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
+        self.transcript(agent_call("jp-doc-reviewer"))
+        self.record_lint(mine)
+        message, context = self.lint_notice(self.pr(transcript=transcript))
+        self.assertIn("b.md", message)
+        self.assertIn("レビューから外した", context)
+        self.assertNotIn("push", context)
+
     def test_unlinted_notice_is_reported_once(self):
         self.commit_file("docs/a.md", JP_LONG)
         transcript = self.transcript({"type": "user", "message": {"content": "x"}})
@@ -1567,10 +1592,14 @@ class ConfluenceTests(HookCase):
         return state[f"{self.TOOL}:pageId:{page_id}"]["draft"]
 
     def test_second_post_reports_when_lint_did_not_run(self):
+        # 下書きは投稿が成功すると消えるので、知らせには下書きではなく投稿先を出し、更新を送り直すよう伝える
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
-        message, context = self.lint_notice(self.pre(self.REVIEWED, pageId="9", transcript=transcript))
-        self.assertIn(Path(self.draft_of()).name, message)
-        self.assertIn("jp-doc-reviewer", context)
+        draft = self.draft_of()
+        message, context = self.lint_notice(self.pre(self.REVIEWED, title="設計メモ", pageId="9", transcript=transcript))
+        self.assertIn("設計メモ", message)
+        self.assertNotIn(draft, context)
+        self.assertNotIn(Path(draft).name, message)
+        self.assertIn("新しい下書き", context)
 
     def test_second_post_passes_silently_when_draft_was_linted(self):
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
