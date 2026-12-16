@@ -106,5 +106,68 @@ class StopTests(unittest.TestCase):
         self.assertEqual(run(HOOK, "foo", {}).returncode, 1)
 
 
+def question(text, options, header="確認"):
+    return {"question": text, "header": header, "multiSelect": False,
+            "options": [{"label": label, "description": description} for label, description in options]}
+
+
+def ask_payload(*questions):
+    return {"tool_name": "AskUserQuestion", "tool_input": {"questions": list(questions)}}
+
+
+ENGLISH_QUESTION = question(
+    "Decision 3 is my proposal: each linter run appends one line to the log. Is that OK with you?",
+    [("Yes, keep it", "Keep the log as it is in the design."),
+     ("No, drop it", "We do not need the log at all.")],
+    header="Decision 3")
+
+
+class AskTests(unittest.TestCase):
+    def ask(self, payload, **kwargs):
+        return run(HOOK, "ask", payload, **kwargs)
+
+    def assert_passes(self, completed):
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(completed.stdout.strip(), "")
+
+    def assert_denied(self, completed):
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        output = json.loads(completed.stdout)["hookSpecificOutput"]
+        self.assertEqual(output["hookEventName"], "PreToolUse")
+        self.assertEqual(output["permissionDecision"], "deny")
+        self.assertEqual(output["permissionDecisionReason"], load_hook().ASK_REASON)
+
+    def test_english_question_is_denied(self):
+        self.assert_denied(self.ask(ask_payload(ENGLISH_QUESTION)))
+
+    def test_denied_every_time(self):
+        self.assert_denied(self.ask(ask_payload(ENGLISH_QUESTION)))
+        self.assert_denied(self.ask(ask_payload(ENGLISH_QUESTION)))
+
+    def test_japanese_question_passes(self):
+        self.assert_passes(self.ask(ask_payload(question(
+            "この設計書で承認していい？", [("承認", "計画を書き始める"), ("直したい", "直す点を伝える")]))))
+
+    def test_english_option_labels_with_japanese_question_pass(self):
+        self.assert_passes(self.ask(ask_payload(question(
+            "コミットメッセージはどれにする？どれを選んでも、本文は同じにするよ。",
+            [("fix(hooks): add reply language check", "変更の中身をそのまま書いた案"),
+             ("feat(hooks): check reply language", "機能の追加として書いた案")]))))
+
+    def test_quoted_english_review_passes(self):
+        self.assert_passes(self.ask(ask_payload(question(
+            "レビューに「This is the reviewer's comment, and it says the hook is too strict for us.」と"
+            "書かれていたけど、直す？",
+            [("直す", "判定を緩める"), ("直さない", "今のままにする")]))))
+
+    def test_malformed_input_passes(self):
+        self.assert_passes(self.ask({"tool_name": "AskUserQuestion"}))
+        self.assert_passes(self.ask({"tool_name": "AskUserQuestion", "tool_input": {"questions": "x"}}))
+        self.assert_passes(self.ask(ask_payload({"question": "これでいい？", "header": "確認"})))
+
+    def test_sdk_entrypoint_is_not_checked_for_ask(self):
+        self.assert_passes(self.ask(ask_payload(ENGLISH_QUESTION), entrypoint="sdk-cli"))
+
+
 if __name__ == "__main__":
     unittest.main()
