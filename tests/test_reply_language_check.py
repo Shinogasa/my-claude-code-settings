@@ -169,5 +169,32 @@ class AskTests(unittest.TestCase):
         self.assert_passes(self.ask(ask_payload(ENGLISH_QUESTION), entrypoint="sdk-cli"))
 
 
+def commands(entries):
+    return [hook["command"] for entry in entries for hook in entry.get("hooks", [])]
+
+
+class WiringTests(unittest.TestCase):
+    def setUp(self):
+        self.settings = json.loads((REPO_ROOT / "settings.json.template").read_text(encoding="utf-8"))
+
+    def test_stop_runs_reply_language_check(self):
+        stop = commands(self.settings["hooks"]["Stop"])
+        self.assertTrue(any("reply-language-check.py stop" in command for command in stop))
+        for existing in ("skill-read-check.py", "principle-relay-check.py", "report-evidence-check.py"):
+            self.assertTrue(any(existing in command for command in stop), existing)
+
+    def test_ask_user_question_is_checked(self):
+        entries = [entry for entry in self.settings["hooks"]["PreToolUse"]
+                   if entry.get("matcher") == "AskUserQuestion"]
+        self.assertEqual(len(entries), 1)
+        self.assertTrue(any("reply-language-check.py ask" in command for command in commands(entries)))
+
+    def test_codex_hooks_do_not_register_it(self):
+        codex = json.loads((REPO_ROOT / "codex" / "hooks.json").read_text(encoding="utf-8"))
+        for entries in codex.get("hooks", codex).values():
+            for command in commands(entries):
+                self.assertNotIn("reply-language-check", command)
+
+
 if __name__ == "__main__":
     unittest.main()
