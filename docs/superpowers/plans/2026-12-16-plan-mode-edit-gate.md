@@ -12,9 +12,13 @@
 
 ## Global Constraints
 
-- plan mode は必須にしない。使ってよい場面は「原因が未特定の不具合を、読み取りと再現で調べる間」とする（2026-12-16 ユーザー決定）
-- 採用した手順（brainstorming・writing-plans・pstack）は、plan mode を抜けてから始める。plan mode の中では、設計書・計画・コードを書けないため
-- この用途で plan mode に入るときは、superpowers 7.0.2 の `using-superpowers` にある「Before entering plan mode: if you haven't already brainstormed, invoke the brainstorming skill first.」より rule を優先する
+- plan mode は必須にしない。使ってよいのは「編集を止めておきたい段階」で、手順の種類では決めない（2026-12-16 ユーザー決定。原則レビュー Q1 で、1つの場面に限らず基準で広げると決めた）
+- 「編集を止めておきたい段階」は、依頼が編集を含まない段階（調査・説明だけ、変更しないレビュー、知らないコードの探索）と、編集を含む依頼の編集の前の段階（原因が未特定の不具合の調査、手順の採否待ち）（2026-12-16 ユーザー決定）
+- plan mode にはユーザーが切り替えても、エージェントが入ってもよい（2026-12-16 ユーザー決定）
+- 原因が分かったり手順を提案したりしても、採否が決まるまで plan mode を抜けない（2026-12-16 ユーザー決定）
+- ファイルを書く段階に入るときは、plan mode を抜けてから始める。採用した手順（brainstorming・writing-plans・pstack）、完了条件のファイル（`tasks/todo/`）、手順を使わない修正のどれも、plan mode の中では書けないため。抜けるときは、次にやることを計画として承認に出す（2026-12-16 ユーザー決定）
+- この用途で plan mode に入るときは、superpowers 7.0.2 の `using-superpowers` にある「Before entering plan mode: if you haven't already brainstormed, invoke the brainstorming skill first.」より rule を優先する（2026-12-16 ユーザー決定）
+- Codex では plan mode を使わず、基準表の行のとおり読み取りだけで調べる。Codex に plan mode に当たる機能があるかは確かめていない（2026-12-16 ユーザー決定）
 - `CLAUDE.md:114` の `/rename` の例外（plan 承認時の自動タイトル）は変えない。plan mode は任意の道具として残るため
 - ADR 0070 と `docs/superpowers/specs/2026-12-09-skill-routing-suggest-design.md` は書き換えない。ADR 0072 から参照するだけ
 - 見直す条件: plan mode の表示や設計が合わなければ、排除を検討する（2026-12-16 ユーザー決定）
@@ -26,7 +30,7 @@
 
 1. 原因が未特定の不具合で plan mode に入ろうとすると、`using-superpowers` が brainstorming に寄せる。rule の優先の一文が無いと、調査が設計の手順に化ける → Task 1 `test_rule_overrides_brainstorm_before_plan_mode`
 2. Codex も同じ rule を読む。plan mode は Claude Code の機能なので、Codex で何をするかが無いと、無い機能を探す → Task 1 `test_rule_keeps_codex_on_read_only_investigation`
-3. 手順を採用した後も plan mode に居続けると、設計書や計画が書けずに止まる → Task 1 `test_rule_exits_plan_mode_before_adopted_procedure`
+3. ファイルを書く段階（採用した手順、完了条件のファイル）に入っても plan mode に居続けると、書けずに止まる → Task 1 `test_rule_exits_plan_mode_before_writing`
 4. `CLAUDE.md` の古い行が残ると、基準表と「最初にやること」がまたぶつかる → Task 2 `test_planning_defers_to_skill_routing`
 5. 並列セッションが先に ADR 0072 を使うと、番号が重なる → Task 3 Step 1 で origin/main の最新の番号を確かめる
 
@@ -45,16 +49,21 @@
 
 ```python
     def test_rule_scopes_plan_mode_to_edit_gate(self):
-        # ADR 0072: plan mode は手順ではなく、編集を止める権限モード。必須にしない
+        # ADR 0072: plan mode は手順ではなく、編集を止める権限モード。必須にせず、編集を止めておきたい段階で使う
         self.assertIn("## plan mode の使いどころ（Claude Code）", self.rule)
-        self.assertIn("編集を止めておきたい段階", self.rule)
+        self.assertIn("編集を止めておきたい段階で使ってよい", self.rule)
         self.assertIn("必須ではない", self.rule)
         self.assertIn("ADR 0072", self.rule)
-        self.assertIn("plan mode で調べてよい", self.rule)
+        for stage in ("調査・説明だけ", "変更しないレビュー", "知らないコードの探索",
+                      "原因が未特定の不具合の調査", "手順の採否待ち"):
+            with self.subTest(stage=stage):
+                self.assertIn(stage, self.rule)
 
-    def test_rule_exits_plan_mode_before_adopted_procedure(self):
-        # plan mode の中では、設計書・計画・コードを書けない
+    def test_rule_exits_plan_mode_before_writing(self):
+        # plan mode の中では、設計書・計画・完了条件のファイル・コードを書けない
         self.assertIn("plan mode を抜けてから始める", self.rule)
+        self.assertIn("`tasks/todo/`", self.rule)
+        self.assertIn("採否が決まるまで plan mode を抜けない", self.rule)
 
     def test_rule_overrides_brainstorm_before_plan_mode(self):
         # using-superpowers 7.0.2 は plan mode の前に brainstorming を求める
@@ -87,12 +96,13 @@ git commit -m "test(rules): plan mode を編集を止める任意の道具とし
 ## plan mode の使いどころ（Claude Code）
 
 plan mode は手順ではなく、ファイルツールでの編集を Claude Code 本体が止める権限モードである。
-手順の種類ではなく、編集を止めておきたい段階かどうかで使う。必須ではない。設計の経緯は ADR 0072。
+編集を止めておきたい段階で使ってよい。必須ではなく、手順の種類では決めない。設計の経緯は ADR 0072。
 
-- 原因が未特定の不具合を読み取りと再現で調べる間は、plan mode で調べてよい。ユーザーが切り替えても、エージェントが入ってもよい
-- 原因が分かったら、plan mode のまま基準表の行に従って提案する。採否が決まるまで plan mode を抜けない
-- 採用した手順（brainstorming・writing-plans・pstack）は、plan mode を抜けてから始める。どれも設計書・計画・コードを書くので、plan mode の中では進められない。
-  手順を使わずに直すときは、修正の計画を承認に出して抜ける
+- 編集を止めておきたい段階は、依頼が編集を含まない段階（調査・説明だけ、変更しないレビュー、知らないコードの探索）と、
+  編集を含む依頼の編集の前の段階（原因が未特定の不具合の調査、手順の採否待ち）である。ユーザーが切り替えても、エージェントが入ってもよい
+- 原因が分かったり手順を提案したりしても、採否が決まるまで plan mode を抜けない
+- ファイルを書く段階は、plan mode を抜けてから始める。採用した手順（brainstorming・writing-plans・pstack）、完了条件のファイル（`tasks/todo/`）、
+  手順を使わない修正のどれも、plan mode の中では書けない。抜けるときは、次にやることを計画として承認に出す
 - この用途で plan mode に入るときは、`using-superpowers` の「plan mode の前に brainstorming」より、この節を優先する
 - Codex では使わない（plan mode に当たる機能の有無は確かめていない）。基準表の行のとおり、読み取りだけで調べる
 ```
@@ -178,8 +188,8 @@ Expected: 最大が `0071-spec-outside-reader.md`。0072 以上があれば、�
 
 `docs/adr/README.md` の書式で書く。各節に入れるもの:
 - 背景: `CLAUDE.md:159` と `rules/skill-routing.md` の基準表が同じ依頼に当たり、順番が決まっていなかった。plan mode の中では設計書・計画・`tasks/todo` の完了条件を書けない。`using-superpowers` の一文。公式 permission-modes の記述（ファイルツールの編集は通常止まるが、シェルコマンドはファイルを変えうる。auto mode では分類器が審査する）。公式 best-practices（2026-12-15 取得）は plan mode を勧めておらず、インタビュー → `SPEC.md` → 新しいセッションで実装、を勧めている。測定値は無い
-- 決定: Global Constraints の1〜3行目と、`CLAUDE.md` は参照の1行だけにすること。ユーザー決定の印を付ける
-- 検討した代替案: 必須のまま残す / 採用した手順の種類で区切る（会話でユーザーが区分を問い、AI が撤回した。pstack は計画の手順ではなく、plan mode とは層が違う）/ 完全にやめる（ユーザーがまず運用してから判断するとした）/ superpowers v4.3.0 のように plan mode を迂回させる / 基準表を `CLAUDE.md` に写す（182行で200行の目安に近く、二重管理になる）
+- 決定: Global Constraints の1〜7行目と、`CLAUDE.md` は参照の1行だけにすること。各項目にユーザー決定の印を付ける（2026-12-16。原則レビューの Q1・Q2 の回答を含む）
+- 検討した代替案: 必須のまま残す / 使ってよい場面を原因が未特定の不具合の調査の1つに限る（原則レビュー Q1 で、ユーザーが基準で広げると決めた）/ 採用した手順の種類で区切る（会話でユーザーが区分を問い、AI が撤回した。pstack は計画の手順ではなく、plan mode とは層が違う）/ 完全にやめる（ユーザーがまず運用してから判断するとした）/ superpowers v4.3.0 のように plan mode を迂回させる / 基準表を `CLAUDE.md` に写す（182行で200行の目安に近く、二重管理になる）
 - 結果: 運用で確かめる点（原因の調査で再現にビルドやテストを回すとき、分類器がどこまで通すか。承認画面の手間）。見直す条件。Codex では使わない
 - 根拠: 公式 permission-modes・best-practices・tools-reference（2026-12-15〜16 取得）、superpowers 7.0.2 の `using-superpowers/SKILL.md` と `RELEASE-NOTES.md`（v4.3.0）、pstack 0.15.51 の `README.md`、ADR 0070
 
