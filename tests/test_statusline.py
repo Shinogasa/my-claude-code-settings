@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""statusline.js の表示を検証する（worktree 内の元リポジトリ名、200k 警告を出さないこと）。
+"""statusline.js の3段の表示を検証する。
+
+- 段の構成: 1段目はリポジトリ・worktree・ブランチ・PR・セッション名、2段目はモデル・プロファイル・
+  コンテキスト・キャッシュ・spend limit、3段目はトークン・コスト・行数・経過時間・時刻
+- 幅への追従: COLUMNS に合わせて、1段目は名前を中央で省略し、3段目は価値の低い項目から落とす。
+  2段目は縮めない。COLUMNS が無いか不正なら縮めない
+- worktree 内では元リポジトリ名を出す。200k を超えても警告を出さない
 
 入力 JSON の形は、実際のセッションで採取した値に合わせている（2026-11-05）。
 - worktree のディレクトリで直接起動: workspace.git_worktree だけがあり、worktree は null
@@ -271,10 +277,13 @@ class StatuslineTest(unittest.TestCase):
             self.assertIn(kept, self.lines[1])
 
     def test_COLUMNSが無いか不正なら縮めない(self):
+        # 1段目「📁 not_a_repo 📌 a×120」は137桁。既定の幅（80や120）で縮める実装なら名前が省略される
         for columns in (None, "abc", "0"):
             with self.subTest(columns=columns):
                 env = {"COLUMNS": columns} if columns else None
-                self.run_statusline({"cwd": str(self.outside), **self.METRICS}, env=env)
+                line, _ = self.run_statusline(
+                    {"cwd": str(self.outside), "session_name": "a" * 120, **self.METRICS}, env=env)
+                self.assertIn("📌 " + "a" * 120, line)
                 self.assertIn("🕐", self.lines[2])
 
     def test_極端に狭くても落ちずにリポジトリ名を出す(self):

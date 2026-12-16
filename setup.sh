@@ -47,6 +47,8 @@ CLAUDE_PERSONAL_STAGED=""
 # plugin の CLI に settings.json を書かせるコマンド（marketplace add・install）を走らせたか
 CLAUDE_PLUGIN_CLI_WROTE=false
 SETUP_ENV_JSON='{}'
+# 呼び出し元から引き継いだ export 属性を外す
+export -n SETUP_ENV_JSON
 
 usage() {
   cat >&2 <<'EOF'
