@@ -163,6 +163,10 @@ def accept() -> int:
             print(f"確かめられなかった: {reason}", file=sys.stderr)
         print("記録は書いていない。", file=sys.stderr)
         return 1
+    if not found:
+        print(f"{MARKETPLACE} のプラグインが入っていない。記録は書いていない。", file=sys.stderr)
+        return 1
+    previous, _ = load_accepted(STATE_FILE)
     accepted: Dict[str, Set[str]] = {}
     for plugin, versions in found.items():
         for kinds in versions.values():
@@ -173,13 +177,21 @@ def accept() -> int:
                           encoding="utf-8")
     for plugin, kinds in record.items():
         print(f"{plugin}: {', '.join(kinds)}")
+    for plugin, kinds in record.items():
+        for kind in kinds:
+            if kind not in previous.get(plugin, set()):
+                print(f"新しく受け入れた: {plugin} の {kind}")
     print(f"確かめ済みの記録を {STATE_FILE} に書いた。")
     return 0
 
 
 def main() -> int:
-    if sys.argv[1:] == ["--accept"]:
+    args = sys.argv[1:]
+    if args == ["--accept"]:
         return accept()
+    if args:
+        print(f"知らない引数: {' '.join(args)}\n使い方: check-plugin-exec-parts.py [--accept]", file=sys.stderr)
+        return 2
     try:
         payload = json.loads(sys.stdin.read())
     except (OSError, ValueError):
