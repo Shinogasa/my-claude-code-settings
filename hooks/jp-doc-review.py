@@ -416,17 +416,26 @@ def unlinted_paths(key: str, paths: List[str], since: object) -> List[str]:
     return [path for path in paths if os.path.realpath(path) not in linted]
 
 
-def lint_notice(paths: List[str], messages: List[str]) -> dict:
-    """リンターが走らなかった知らせ。投稿は止めず、端末には名前を、AI には投稿し直す指示を出す。"""
-    names = "、".join(sorted(Path(path).name for path in paths))
-    context = "\n".join([
-        f"日本語レビューのリンター（jp-doc-lint.py）が、{REVIEWER_AGENT}のレビューで次の文書に走っていない。",
-        *(f"- {path}" for path in paths),
-        f"この投稿は通した。{REVIEWER_AGENT}を起動し直してリンターを通し、直した内容で投稿し直して。",
-        "PR なら直した内容をコミットして push する。Confluence なら、変えた点をユーザーに見せて確認を取ってから、同じ投稿先を更新する。",
-    ])
-    output = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": context}}
-    return with_messages(output, [*messages, f"日本語レビューのリンターが走らないまま通した。リンターを通していない文書: {names}"])
+def lint_notice(summary: str, context: List[str], messages: List[str]) -> dict:
+    """リンターが走らなかった知らせ。投稿は止めず、端末には summary を、AI には context を出す。"""
+    output = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": "\n".join(context)}}
+    return with_messages(output, [*messages, summary])
+
+
+def _pr_lint_notice(unlinted: List[str], authored: Set[str], messages: List[str]) -> dict:
+    """PR の知らせ。Claude 以外のコミットの文書は利用者がレビューから外せるので、外したなら対応は要らないと添える。"""
+    mine = [path for path in unlinted if path in authored]
+    others = [path for path in unlinted if path not in authored]
+    context = [f"日本語レビューのリンター（jp-doc-lint.py）が、{REVIEWER_AGENT}のレビューで次の文書に走っていない。このPR作成は通した。"]
+    if mine:
+        context += [*(f"- {path}" for path in mine),
+                    f"{REVIEWER_AGENT}を起動し直してリンターを通し、直した内容をコミットして push して。"]
+    if others:
+        context += ["次の文書はClaudeのコミットで変わっていない。ユーザーがレビューから外した文書なら対応は要らない。"
+                    "レビューに含めると決めた文書なら、同じくレビュワーを起動し直してリンターを通して。",
+                    *(f"- {path}" for path in others)]
+    names = "、".join(sorted(Path(path).name for path in unlinted))
+    return lint_notice(f"日本語レビューのリンターが走らないままPR作成を通した。リンターを通していない文書: {names}", context, messages)
 
 
 class GitError(Exception):
@@ -706,9 +715,12 @@ def _retry_after_jp_stop(key: str, payload: dict, root: Path, command: str, stat
         if message:
             messages.append(message)
         else:
-            unlinted = unlinted_paths(key, entry.get("paths", []), entry.get("blocked_at"))
+            paths = entry.get("paths", [])
+            unlinted = unlinted_paths(key, paths, entry.get("blocked_at"))
             if unlinted:
-                emit(lint_notice(unlinted, messages))
+                # この変更の前に止めた状態には authored が無い。すべてClaudeが書いたものとして扱う
+                authored = entry.get("authored", paths)
+                emit(_pr_lint_notice(unlinted, set(authored) if isinstance(authored, list) else set(paths), messages))
                 return
     emit(with_messages({}, messages))
 
@@ -818,7 +830,8 @@ def _handle_pr_create(key: str, payload: dict, root: Path, command: str) -> None
         emit(with_messages({}, messages))
         return
     diff = _write_pr_diff(key, root, base_ref, candidates)
-    write_json(_pr_state_path(key), {**state, state_id: {"paths": candidates, "transcript_offset": _transcript_size(payload),
+    write_json(_pr_state_path(key), {**state, state_id: {"paths": candidates, "authored": authored,
+                                                         "transcript_offset": _transcript_size(payload),
                                                          "blocked_at": time.time()}})
     emit(with_messages(_deny_bash(_pr_reason(base or base_ref, authored, others, diff)), messages))
 
@@ -951,9 +964,15 @@ def _handle_confluence(key: str, payload: dict, tool_name: str, post: Confluence
         return
     write_json(_confluence_path(key), {**state, target: {**entry, "sent_digest": digest}})
     draft = entry.get("draft")
-    unlinted = unlinted_paths(key, [draft] if isinstance(draft, str) else [], entry.get("blocked_at"))
-    if unlinted:
-        emit(lint_notice(unlinted, []))
+    if unlinted_paths(key, [draft] if isinstance(draft, str) else [], entry.get("blocked_at")):
+        # 下書きは投稿が成功すると消える（PostToolUse）。知らせには投稿先を出し、更新を送り直させる
+        where = str(post.fields.get("title") or "") or target
+        emit(lint_notice(f"日本語レビューのリンターが走らないまま{tool_name}で送った。投稿先: {where}", [
+            f"日本語レビューのリンター（jp-doc-lint.py）が、{REVIEWER_AGENT}のレビューでこの投稿の下書きに走っていない。この投稿は通した。",
+            f"直すには、送った本文を同じ投稿先へ更新として送って（作ったページなら、作られたページのIDを指定する）。"
+            f"フックが1回目として止め、新しい下書きを作るので、その指示どおりに{REVIEWER_AGENT}を起動する。",
+            "変えた点をユーザーに見せ、確認を取ってから送る。",
+        ], []))
 
 
 def _review_problem(payload: dict, entry: dict) -> Optional[str]:
