@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -239,6 +240,56 @@ class FailureTests(WrapperCase):
     def test_wrong_number_of_arguments_is_usage_error(self):
         result = self.run_wrapper()
         self.assertEqual(result.returncode, 2)
+
+
+class RunRecordTests(WrapperCase):
+    """走ったとき（終了コード0）だけ、セッションの記録へ文書の実パスと時刻を1行足す。"""
+
+    def lint_runs(self, session="t"):
+        path = self.base / "state" / f"{session}.lint-runs.jsonl"
+        if not path.exists():
+            return []
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+    def test_records_run_on_success(self):
+        path = self.write("a.md", SLOP_SENTENCE)  # 指摘が出ても終了コードは0
+        before = time.time()
+        self.assertEqual(self.run_wrapper(path).returncode, 0)
+        runs = self.lint_runs()
+        self.assertEqual([run["path"] for run in runs], [os.path.realpath(path)])
+        self.assertGreaterEqual(runs[0]["at"], before)
+
+    def test_record_file_is_private(self):
+        path = self.write("a.md", SLOP_SENTENCE)
+        self.run_wrapper(path)
+        mode = (self.base / "state" / "t.lint-runs.jsonl").stat().st_mode & 0o777
+        self.assertEqual(mode, 0o600)
+
+    def test_records_real_path_through_symlink(self):
+        path = self.write("a.md", SLOP_SENTENCE)
+        link = self.base / "link.md"
+        link.symlink_to(path)
+        self.assertEqual(self.run_wrapper(link).returncode, 0)
+        self.assertEqual([run["path"] for run in self.lint_runs()], [os.path.realpath(path)])
+
+    def test_does_not_record_when_diff_check_cannot_run(self):
+        path = self.write("a.md", SLOP_SENTENCE)
+        self.assertEqual(self.run_wrapper(path, with_snapshot=False).returncode, 2)
+        self.assertEqual(self.lint_runs(), [])
+
+    def test_appends_one_line_per_run(self):
+        path = self.write("a.md", SLOP_SENTENCE)
+        self.run_wrapper(path)
+        self.run_wrapper(path)
+        self.assertEqual(len(self.lint_runs()), 2)
+
+    def test_unwritable_record_does_not_change_exit_code(self):
+        path = self.write("a.md", SLOP_SENTENCE)
+        self.snapshot(path)
+        (self.base / "state" / "t.lint-runs.jsonl").mkdir()  # 追記できない
+        result = self.run_wrapper(path)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("記録", result.stderr)
 
 
 if __name__ == "__main__":
