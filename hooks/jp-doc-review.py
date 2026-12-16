@@ -1001,6 +1001,12 @@ def handle_pre_tool_use_reviewer_bash(payload: dict) -> None:
     """jp-doc-reviewerのBashをリンターだけに絞る。想定外の入力は、フックのエラーでなく拒否にする。"""
     tool_input = payload.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    rewritten_suffix = f" --session {session_key(payload)}"
+    if (isinstance(command, str) and command.endswith(rewritten_suffix)
+            and _is_linter_command(command[:-len(rewritten_suffix)])):
+        # auto mode は書き換えた後の形で打ち直させるので、フックが作る形そのものは書き換えずに通す
+        emit({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}})
+        return
     if isinstance(command, str) and _is_linter_command(command):
         # ラッパーが自分のセッションの写しを選べるよう、セッションを足す。レビュワー自身は --session を書けない
         # （3語の形しか通さない）。session_key は安全な文字だけを返すので、クォートは要らない
