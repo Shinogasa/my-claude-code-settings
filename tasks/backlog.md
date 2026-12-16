@@ -1792,7 +1792,7 @@ Codex のフックの stdin で渡る session ID を使う経路などが考え�
 `hooks/check-plugin-exec-parts.py` の `parts_in` は、権限のエラーを拾うために版の中の名前を `os.scandir` で一覧し、`hooks` などと完全一致で比べる。
 macOS の既定のファイルシステムは大文字小文字を区別しないので、`Hooks/` や `.MCP.json` も Claude Code には読まれうるのに、見張りは部品として数えない。
 置き換える前の `Path.exists()` では拾えていたので、この穴は 2026-12-16 の修正で開いた。
-普段の上流の作者が書く形ではなく、わざと組んだ形なので、security-review-policy の条件1に当たらないとして見送った。
+上流の作者が普段書く形ではなく、わざと組んだ形なので、security-review-policy の条件1に当たらないとして見送った。
 
 **決めること**: `casefold()` でそろえて比べるか、一覧に加えて `os.stat` で名前を引くか。Claude Code が実際に大文字の名前を読むかを、先に確かめるか。
 
