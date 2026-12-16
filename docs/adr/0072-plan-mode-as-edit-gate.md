@@ -29,7 +29,14 @@ status: accepted
   auto mode が使えて `useAutoModeDuringPlan` が有効（既定）なら、計画中のシェルコマンドは分類器が審査する
 - 公式 best-practices（2026-12-15 取得）には、plan mode を勧める記述が無い。代わりに、Claude にインタビューさせて `SPEC.md` を書かせ、
   新しいセッションでそこから実装する流れを勧めている
-- 測定値は無い。ここに書いたことは、すべて文書の記述と 2026-12-15〜16 の会話での整理にもとづく
+- 実装後の最終レビュー（2026-12-16）で、計画の時点で分かっていなかった事実が2つ出た
+  - v2.1.346 以降、fullscreen で110桁以上の端末のセッションでは、`/plan` も「plan mode にして」という依頼もサイドバーを開くだけになる。
+    権限モードは変わらず、"Claude can take any action your current mode allows, including edits, while it plans"（公式 permission-modes「Plan in a sidebar」）。
+    手元は 2.1.348 なので条件に当たりうる。組み込み mod の `cc-plugin-plan` を無効にすれば、本物の plan mode に戻る
+  - plan mode の中では、本体がモデルに「編集・読み取り以外のツールの実行・システムへの変更をしてはならない」と渡し、
+    "This supercedes any other instructions you have received." と続ける（2.1.348 のバイナリの文字列。公式ドキュメントでは確かめていない）。
+    そのため、書き込みを伴う再現や学習 store への記録は、分類器が通すかどうかより前に、この指示で止まりうる
+- 測定値は無い。ここに書いたことは、すべて文書の記述・バイナリの文字列と、2026-12-15〜16 の会話での整理にもとづく
 
 ## 決定
 
@@ -49,6 +56,12 @@ status: accepted
 6. この用途で plan mode に入るときは、`using-superpowers` の「plan mode の前に brainstorming」より rule を優先する
 7. Codex では plan mode を使わず、基準表の行のとおり読み取りだけで調べる
 8. 中身は `rules/skill-routing.md` の「plan mode の使いどころ（Claude Code）」の節に書き、`CLAUDE.md` には参照の1行だけを置く
+9. 本体から「Plan mode is active」の通知が届いていなければ、編集は止まっていないとみなし、文面どおり読み取りだけで進める（最終レビュー I-1 への回答）
+10. 書き込みを伴う再現や記録が要る時点で、抜けるための承認を出す。学習 store への記録は、抜けた直後に保存する（最終レビュー I-2 への回答）
+11. 完了条件の対象のタスクでは、抜けるときの計画に原因・採用した手順・完了条件を入れ、その承認を完了条件の確認とみなす。
+    完了条件のファイルは抜けた直後に書き写す（最終レビュー I-3 への回答）
+
+9〜11 は、最終レビューの指摘に対してユーザーが選んだ（2026-12-16）。
 
 3〜7 は、AI が rule の節を書くときに足した項目である。原則レビュー Q2 で、ユーザーがユーザー決定として書くと決めた。
 
@@ -72,6 +85,8 @@ status: accepted
   - 原因の調査で、再現のためにビルドやテストを回すとき、plan mode 中の分類器がどこまで通すか
   - 承認画面の手間。調査・説明だけの依頼でエージェントが plan mode に入ると、その後で編集へ進むたびに承認を挟む
   - auto mode でも、計画の承認画面が必ず出るか
+  - このセッションでサイドバーが開くか（fullscreen か）。開くなら、本体が止めるという利点は効かない
+  - エージェントが `EnterPlanMode` を呼ぶと、入るときにも確認が出るか（2.1.348 のバイナリに "Enter plan mode?" の文字列がある。公式では確かめていない）
 - 見直す条件: plan mode の表示や設計が合わなければ、排除を検討する（ユーザー決定）。
   排除するときは、`CLAUDE.md` の「セッションの見つけやすさ」にある `/rename` の例外（plan 承認時の自動タイトル）と ADR 0053 も見直す
 - Codex に plan mode に当たる機能があるかは確かめていない。実装計画の原則レビューで、P03a（作る側の都合なら別の手段を探す）として指摘された。
@@ -79,7 +94,8 @@ status: accepted
 
 ## 根拠
 
-- Claude Code 公式 permission-modes（2026-12-15 取得。「Analyze before you edit with plan mode」「Review and approve a plan」の節） https://code.claude.com/docs/en/permission-modes
+- Claude Code 公式 permission-modes（2026-12-15 取得。「Analyze before you edit with plan mode」「Review and approve a plan」の節。2026-12-16 再取得で「Plan in a sidebar」の節） https://code.claude.com/docs/en/permission-modes
+- Claude Code 2.1.348 のバイナリの文字列（"Plan mode is active."、"This supercedes any other instructions you have received."。2026-12-16 確認）
 - Claude Code 公式 best-practices（2026-12-15 取得。「Brainstorm with Claude first」の節） https://code.claude.com/docs/en/best-practices
 - Claude Code 公式 tools-reference（2026-12-16 取得。`EnterPlanMode`・`ExitPlanMode`） https://code.claude.com/docs/en/tools-reference
 - superpowers 7.0.2 の `skills/using-superpowers/SKILL.md`、`skills/writing-plans/SKILL.md`、`RELEASE-NOTES.md`（v4.3.0 の節）
