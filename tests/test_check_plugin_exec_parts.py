@@ -129,9 +129,11 @@ class CheckPluginExecParts(unittest.TestCase):
         for index, (kwargs, kind) in enumerate(cases):
             with self.subTest(kwargs=kwargs):
                 self.make_version("pstack", f"0.0.{index}", **kwargs)
-                message = self.warning(self.run_hook())
-                self.assertEqual(len(self.part_lines(message, kind)), 1, message)
-                shutil.rmtree(self.market)
+                try:
+                    message = self.warning(self.run_hook())
+                    self.assertEqual(len(self.part_lines(message, kind)), 1, message)
+                finally:
+                    shutil.rmtree(self.market)
 
     def test_skips_orphaned_versions(self):
         self.make_version("pstack", "0.15.50", entries=("hooks/",), orphaned=True)
@@ -166,6 +168,20 @@ class CheckPluginExecParts(unittest.TestCase):
         unknown_lines = [line for line in message.splitlines() if UNKNOWN in line]
         self.assertTrue(any("pstack" in line for line in unknown_lines), message)
         self.assertEqual(len(self.part_lines(message, "bin")), 1, message)
+
+    def test_keeps_found_parts_when_plugin_json_broken(self):
+        self.make_version("pstack", "0.15.51", entries=("hooks/",), plugin_json="{")
+        message = self.warning(self.run_hook())
+        self.assertIn(UNKNOWN, message)
+        self.assertEqual(len(self.part_lines(message, "hooks")), 1, message)
+
+    @unittest.skipIf(os.geteuid() == 0, "root は権限で読み取りを拒まれない")
+    def test_unknown_when_version_dir_unreadable(self):
+        root = self.make_version("pstack", "0.15.51", entries=("hooks/",))
+        root.chmod(0)
+        message = self.warning(self.run_hook())
+        unknown_lines = [line for line in message.splitlines() if UNKNOWN in line]
+        self.assertTrue(any("pstack" in line for line in unknown_lines), message)
 
     def test_unknown_on_broken_state(self):
         self.make_version("pstack", "0.15.51")
@@ -254,6 +270,35 @@ class CheckPluginExecParts(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertIn(UNKNOWN, result.stderr)
         self.assertFalse(self.state.exists())
+
+    def test_accept_refuses_on_broken_plugin_json(self):
+        self.make_version("pstack", "0.15.51", entries=("hooks/",), plugin_json="{")
+        result = self.accept()
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertFalse(self.state.exists())
+
+    def test_accept_refuses_when_marketplace_not_installed(self):
+        shutil.rmtree(self.plugins / "marketplaces" / "cursor-plugins")
+        result = self.accept()
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertFalse(self.state.exists())
+
+    def test_accept_names_newly_accepted_parts(self):
+        self.write_state('{"accepted": {"pstack": ["hooks"]}}')
+        self.make_version("pstack", "0.15.51", entries=("hooks/", "bin/"))
+        result = self.accept()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        new_lines = [line for line in result.stdout.splitlines() if line.startswith("新しく受け入れた: ")]
+        self.assertEqual(new_lines, ["新しく受け入れた: pstack の bin"], result.stdout)
+
+    def test_rejects_unknown_arguments(self):
+        self.make_version("pstack", "0.15.51", entries=("hooks/",))
+        for args in (("--acept",), ("--accept", "--yes")):
+            with self.subTest(args=args):
+                result = self.run_hook(args=args)
+                self.assertEqual((result.returncode, result.stdout), (2, ""), result.stderr)
+                self.assertIn("--accept", result.stderr)
+                self.assertFalse(self.state.exists())
 
     def test_registered_on_startup(self):
         settings = json.loads((REPO_ROOT / "settings.json.template").read_text(encoding="utf-8"))

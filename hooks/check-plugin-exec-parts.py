@@ -18,6 +18,7 @@ cursor-plugins が入っていないと見分けられたときだけ、何も�
 設計: docs/superpowers/specs/2026-12-11-pstack-update-watch-design.md
 """
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Dict, List, Set, Tuple
@@ -52,24 +53,35 @@ MANIFESTS = ("plugin.json", ".claude-plugin/plugin.json")
 Found = Dict[str, Dict[str, Set[str]]]
 
 
-def parts_in(version_dir: Path) -> Set[str]:
-    """版のディレクトリが持つ部品の種類。plugin.json が読めなければ ValueError。"""
-    kinds = {kind for name, kind in PATH_KINDS if (version_dir / name).exists()}
+def parts_in(version_dir: Path) -> Tuple[Set[str], List[str]]:
+    """版のディレクトリが持つ部品の種類と、確かめられなかった理由の一覧。
+
+    Path.exists() は権限のエラーを False にして飲み込むので、名前は os.scandir で一覧して見る。
+    """
+    try:
+        with os.scandir(version_dir) as entries:
+            names = {entry.name for entry in entries}
+    except OSError as error:
+        return set(), [f"{version_dir} を読めない（{error}）"]
+    kinds = {kind for name, kind in PATH_KINDS if name in names}
+    problems: List[str] = []
     for relative in MANIFESTS:
         path = version_dir / relative
-        if not path.is_file():
-            continue
         try:
             manifest = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            continue
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
-            raise ValueError(f"{path} を読めない（{error}）") from error
+            problems.append(f"{path} を読めない（{error}）")
+            continue
         if not isinstance(manifest, dict):
-            raise ValueError(f"{path} の形が想定と違う")
+            problems.append(f"{path} の形が想定と違う")
+            continue
         kinds |= {kind for key, kind in MANIFEST_KINDS if key in manifest}
         experimental = manifest.get("experimental")
         if isinstance(experimental, dict) and "monitors" in experimental:
             kinds.add("monitors")
-    return kinds
+    return kinds, problems
 
 
 def scan(plugins_dir: Path) -> Tuple[Found, List[str]]:
@@ -93,10 +105,9 @@ def scan(plugins_dir: Path) -> Tuple[Found, List[str]]:
                 if (version_dir / ORPHANED_MARK).exists():
                     continue
                 seen += 1
-                try:
-                    versions[str(version_dir)] = parts_in(version_dir)
-                except ValueError as error:
-                    reasons.append(f"{plugin_dir.name}: {error}")
+                kinds, problems = parts_in(version_dir)
+                versions[str(version_dir)] = kinds
+                reasons.extend(f"{plugin_dir.name}: {problem}" for problem in problems)
             if versions:
                 found[plugin_dir.name] = versions
     except OSError as error:
@@ -152,6 +163,10 @@ def accept() -> int:
             print(f"確かめられなかった: {reason}", file=sys.stderr)
         print("記録は書いていない。", file=sys.stderr)
         return 1
+    if not found:
+        print(f"{MARKETPLACE} のプラグインが入っていない。記録は書いていない。", file=sys.stderr)
+        return 1
+    previous, _ = load_accepted(STATE_FILE)
     accepted: Dict[str, Set[str]] = {}
     for plugin, versions in found.items():
         for kinds in versions.values():
@@ -162,13 +177,21 @@ def accept() -> int:
                           encoding="utf-8")
     for plugin, kinds in record.items():
         print(f"{plugin}: {', '.join(kinds)}")
+    for plugin, kinds in record.items():
+        for kind in kinds:
+            if kind not in previous.get(plugin, set()):
+                print(f"新しく受け入れた: {plugin} の {kind}")
     print(f"確かめ済みの記録を {STATE_FILE} に書いた。")
     return 0
 
 
 def main() -> int:
-    if sys.argv[1:] == ["--accept"]:
+    args = sys.argv[1:]
+    if args == ["--accept"]:
         return accept()
+    if args:
+        print(f"知らない引数: {' '.join(args)}\n使い方: check-plugin-exec-parts.py [--accept]", file=sys.stderr)
+        return 2
     try:
         payload = json.loads(sys.stdin.read())
     except (OSError, ValueError):
