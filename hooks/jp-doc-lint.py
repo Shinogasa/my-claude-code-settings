@@ -11,6 +11,9 @@ yomiyasu_lint.py は < で始まる行を地の文から外すので、HTMLの�
 yomiyasu_check.py run --no-record を実行する（差分の検査）。作業repoに記録を残さないよう、一時ディレクトリで動かす。
 写しが無いとき、検査が失敗したときも、「問題なし」にせず終了コード2で止める。
 
+両方の検査を終えたら（終了コード0）、状態の置き場の <セッション>.lint-runs.jsonl に、文書の実パスと時刻を1行足す。
+フックは2回目の投稿の前にこの記録を読み、リンターが走らなかった文書を知らせる。
+
 使い方: python3 ~/.claude/hooks/jp-doc-lint.py '<ファイル>'
 （--session <ID> は、jp-doc-review.py のフックが足す。レビュワーは書かない）
 """
@@ -22,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import List, Optional
@@ -178,6 +182,22 @@ def run_diff_check(path: Path, converted: bool, session: Optional[str]) -> str:
     return completed.stdout.rstrip()
 
 
+def record_run(session: str, path: Path) -> None:
+    """走った記録を1行追記する。書けなくても終了コードは変えない（フックには、走らなかったように見えるだけ）。"""
+    line = json.dumps({"path": os.path.realpath(path), "at": time.time()}, ensure_ascii=False) + "\n"
+    try:
+        directory = _sources().state_dir()
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(directory / f"{session}.lint-runs.jsonl", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        try:
+            os.write(fd, line.encode("utf-8"))  # 1回の write で1行を足す。途中で止まっても前の行は壊さない
+        finally:
+            os.close(fd)
+    except OSError as error:
+        print(f"走った記録を書けなかった（{type(error).__name__}: {error}）。投稿の前に、走らなかったと知らされる",
+              file=sys.stderr)
+
+
 def parse_args(argv: List[str]) -> Optional[tuple]:
     """<ファイル> か <ファイル> --session <ID> を受け取る。それ以外は None。"""
     if len(argv) == 2:
@@ -211,6 +231,8 @@ def main(argv: List[str]) -> int:
     except CannotCheck as error:
         print(f"[ERROR] 差分の検査を実行できなかった: {error}。「指摘なし」として扱わず、報告に書くこと。")
         status = EXIT_CANNOT_CHECK
+    if status == 0 and session is not None:
+        record_run(session, path)
     return status
 
 
