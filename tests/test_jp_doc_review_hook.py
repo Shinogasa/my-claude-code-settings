@@ -327,19 +327,21 @@ class PrReviewTests(GitRepoCase):
 
     def test_duplicate_invocation_for_the_same_call_does_not_flip_the_decision(self):
         # 1回のBashでフックが2回呼ばれても、止めた直後の呼び出しは黙って通し、次の呼び出しも止め直さない
-        self.commit_file("docs/a.md", JP_LONG)
+        path = self.commit_file("docs/a.md", JP_LONG)
         transcript = self.transcript({"type": "user", "message": {"content": "x"}})
         self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
         self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
         self.transcript(agent_call("jp-doc-reviewer"))
+        self.record_lint(path)
         self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
         self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
 
     def test_second_pr_create_after_review_passes_silently(self):
-        self.commit_file("docs/a.md", JP_LONG)
+        path = self.commit_file("docs/a.md", JP_LONG)
         transcript = self.transcript({"type": "user", "message": {"content": "x"}})
         self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
         self.transcript(agent_call("jp-doc-reviewer"))
+        self.record_lint(path)
         self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
 
     # リンターが走ったか
@@ -1545,16 +1547,19 @@ class ConfluenceTests(HookCase):
 
     def test_second_post_passes_silently_after_sync_review_completed(self):
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.record_lint(self.draft_of())
         self.assertEqual(self.pre(self.REVIEWED, pageId="9", transcript=transcript), (0, {}, ""))
 
     def test_second_post_passes_silently_after_async_review_completed(self):
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("async_launched"),
                                                 task_notification("completed"))
+        self.record_lint(self.draft_of())
         self.assertEqual(self.pre(self.REVIEWED, pageId="9", transcript=transcript), (0, {}, ""))
 
     def test_unchanged_body_passes_silently_when_review_completed(self):
         # レビュワーが直す必要なしと判断した場合。本文が同じでも、レビューを通っていないとは言わない
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.record_lint(self.draft_of())
         self.assertEqual(self.pre(JP_LONG, pageId="9", transcript=transcript), (0, {}, ""))
 
     def draft_of(self, page_id="9"):

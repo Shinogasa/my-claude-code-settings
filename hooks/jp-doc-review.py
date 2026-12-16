@@ -385,6 +385,50 @@ def reviewer_completed_after(transcript_path: object, offset: object) -> bool:
     return bool(launched & completed_tool_use_ids(entries))
 
 
+def _lint_runs_path(key: str) -> Path:
+    """jp-doc-lint.py が、走ったときに1行ずつ足す記録。"""
+    return state_dir() / f"{key}.lint-runs.jsonl"
+
+
+def unlinted_paths(key: str, paths: List[str], since: object) -> List[str]:
+    """since より後にリンターが走った記録の無い文書を返す。
+
+    止めた時刻が分からないとき、記録が無いか読めないときは、確かめられなかったものとして全部を返す。
+    壊れた行は読み飛ばす（追記が途中で止まっても、ほかの行は数える）。
+    """
+    if isinstance(since, bool) or not isinstance(since, (int, float)):
+        return list(paths)
+    try:
+        text = _lint_runs_path(key).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return list(paths)
+    linted: Set[str] = set()
+    for line in text.splitlines():
+        try:
+            run = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(run, dict):
+            continue
+        path, at = run.get("path"), run.get("at")
+        if isinstance(path, str) and isinstance(at, (int, float)) and not isinstance(at, bool) and at >= since:
+            linted.add(path)
+    return [path for path in paths if os.path.realpath(path) not in linted]
+
+
+def lint_notice(paths: List[str], messages: List[str]) -> dict:
+    """リンターが走らなかった知らせ。投稿は止めず、端末には名前を、AI には投稿し直す指示を出す。"""
+    names = "、".join(sorted(Path(path).name for path in paths))
+    context = "\n".join([
+        f"日本語レビューのリンター（jp-doc-lint.py）が、{REVIEWER_AGENT}のレビューで次の文書に走っていない。",
+        *(f"- {path}" for path in paths),
+        f"この投稿は通した。{REVIEWER_AGENT}を起動し直してリンターを通し、直した内容で投稿し直して。",
+        "PR なら直した内容をコミットして push する。Confluence なら、変えた点をユーザーに見せて確認を取ってから、同じ投稿先を更新する。",
+    ])
+    output = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": context}}
+    return with_messages(output, [*messages, f"日本語レビューのリンターが走らないまま通した。リンターを通していない文書: {names}"])
+
+
 class GitError(Exception):
     """レビューの候補を決めるためのgitの操作に失敗した。"""
 
@@ -661,6 +705,11 @@ def _retry_after_jp_stop(key: str, payload: dict, root: Path, command: str, stat
         message = _pr_dispatch_message(payload, entry)
         if message:
             messages.append(message)
+        else:
+            unlinted = unlinted_paths(key, entry.get("paths", []), entry.get("blocked_at"))
+            if unlinted:
+                emit(lint_notice(unlinted, messages))
+                return
     emit(with_messages({}, messages))
 
 
@@ -769,7 +818,8 @@ def _handle_pr_create(key: str, payload: dict, root: Path, command: str) -> None
         emit(with_messages({}, messages))
         return
     diff = _write_pr_diff(key, root, base_ref, candidates)
-    write_json(_pr_state_path(key), {**state, state_id: {"paths": candidates, "transcript_offset": _transcript_size(payload)}})
+    write_json(_pr_state_path(key), {**state, state_id: {"paths": candidates, "transcript_offset": _transcript_size(payload),
+                                                         "blocked_at": time.time()}})
     emit(with_messages(_deny_bash(_pr_reason(base or base_ref, authored, others, diff)), messages))
 
 
@@ -882,7 +932,8 @@ def _handle_confluence(key: str, payload: dict, tool_name: str, post: Confluence
     if entry is None:
         draft = _write_draft(key, digest, post.body, post.content_format)
         write_json(_confluence_path(key), {
-            **state, target: {"digest": digest, "transcript_offset": _transcript_size(payload), "draft": str(draft)},
+            **state, target: {"digest": digest, "transcript_offset": _transcript_size(payload), "draft": str(draft),
+                              "blocked_at": time.time()},
         })
         _decide("deny", _confluence_reason(draft))
         return
@@ -899,6 +950,10 @@ def _handle_confluence(key: str, payload: dict, tool_name: str, post: Confluence
         _decide("ask", f"{problem}このまま{tool_name}で送ってよいかを確かめて。")
         return
     write_json(_confluence_path(key), {**state, target: {**entry, "sent_digest": digest}})
+    draft = entry.get("draft")
+    unlinted = unlinted_paths(key, [draft] if isinstance(draft, str) else [], entry.get("blocked_at"))
+    if unlinted:
+        emit(lint_notice(unlinted, []))
 
 
 def _review_problem(payload: dict, entry: dict) -> Optional[str]:
