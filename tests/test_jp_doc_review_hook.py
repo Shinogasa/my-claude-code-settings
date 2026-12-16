@@ -848,6 +848,17 @@ class ReviewerBashTests(HookCase):
         # --session はフックだけが足す。レビュワーが別のセッションの写しを選べないようにする
         self.assertDenied(f"python3 {self.lint_path()} 'docs/a.md' --session s2")
         self.assertDenied(f"python3 {self.lint_path()} --session s2 'docs/a.md'")
+        self.assertDenied(f"python3 {self.lint_path()} --session s1 'docs/a.md'")
+        self.assertDenied(f"python3 {self.lint_path()} 'docs/a.md' --session s1 --session s1")
+
+    def test_rewritten_form_passes_unchanged(self):
+        # auto mode は書き換えた後の入力で打ち直させる。フックが作った形そのものは、書き換えずに通す
+        command = f"python3 {self.lint_path()} 'docs/a.md' --session s1"
+        code, output, stderr = self.bash(command)
+        self.assertEqual((code, stderr), (0, ""))
+        specific = output.get("hookSpecificOutput", {})
+        self.assertEqual(specific.get("permissionDecision"), "allow")
+        self.assertNotIn("updatedInput", specific)
 
     def test_tilde_is_expanded(self):
         self.link_claude_hooks()
