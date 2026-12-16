@@ -32,7 +32,8 @@ status: accepted
 - 実装後の最終レビュー（2026-12-16）で、計画の時点で分かっていなかった事実が2つ出た
   - v2.1.346 以降、fullscreen で110桁以上の端末のセッションでは、`/plan` も「plan mode にして」という依頼もサイドバーを開くだけになる。
     権限モードは変わらず、"Claude can take any action your current mode allows, including edits, while it plans"（公式 permission-modes「Plan in a sidebar」）。
-    手元は 2.1.348 なので条件に当たりうる。組み込み mod の `cc-plugin-plan` を無効にすれば、本物の plan mode に戻る
+    手元は 2.1.348 なので条件に当たりうる。組み込み mod の `cc-plugin-plan` を無効にすれば、本物の plan mode に戻る。
+    2026-12-17 に手元（2.1.349、`/tui` が fullscreen）で確かめると、サイドバーは動いていなかった（「結果」の節）
   - plan mode の中では、本体がモデルに「編集・読み取り以外のツールの実行・システムへの変更をしてはならない」と渡し、
     "This supercedes any other instructions you have received." と続ける（2.1.348 のバイナリの文字列。公式ドキュメントでは確かめていない）。
     そのため、書き込みを伴う再現や学習 store への記録は、分類器が通すかどうかより前に、この指示で止まりうる
@@ -85,7 +86,13 @@ status: accepted
   - 原因の調査で、再現のためにビルドやテストを回すとき、plan mode 中の分類器がどこまで通すか
   - 承認画面の手間。調査・説明だけの依頼でエージェントが plan mode に入ると、その後で編集へ進むたびに承認を挟む
   - auto mode でも、計画の承認画面が必ず出るか
-  - このセッションでサイドバーが開くか（fullscreen か）。開くなら、本体が止めるという利点は効かない
+  - エージェントが `EnterPlanMode` で入ったときにも、サイドバーになるか（公式ドキュメントは `/plan`・依頼・Shift+Tab しか書いていない）
+- 確かめた点: 手元のサイドバーは動いていなかった（2026-12-17、2.1.349）
+  - `/tui` は `fullscreen` を返した。ドキュメントの条件のうち、版と fullscreen には当たる（端末の桁数は測っていない）
+  - `/plugin` の Built-in タブに `cc-plugin-plan` は出なかった。ユーザー設定の `enabledPlugins` にも `@builtin` の項目は無い（値を伏せて構造だけ見た）
+  - Shift+Tab で `⏸ plan mode on` になった。サイドバーが有効なセッションでは Shift+Tab が plan を飛ばす（公式 permission-modes）ので、無効だと判断した
+  - バイナリには `cc-plugin-plan@builtin` と `cc-plugin-flag-gate` があるので、feature flag で配る相手を絞っていると推測している（確かめていない）。
+    後から配られうるので、rule の「通知が届いていなければ、編集は止まっていない」は残す
   - エージェントが `EnterPlanMode` を呼ぶと、入るときにも確認が出るか（2.1.348 のバイナリに "Enter plan mode?" の文字列がある。公式では確かめていない）
 - 見直す条件: plan mode の表示や設計が合わなければ、排除を検討する（ユーザー決定）。
   排除するときは、`CLAUDE.md` の「セッションの見つけやすさ」にある `/rename` の例外（plan 承認時の自動タイトル）と ADR 0053 も見直す
@@ -96,6 +103,8 @@ status: accepted
 
 - Claude Code 公式 permission-modes（2026-12-15 取得。「Analyze before you edit with plan mode」「Review and approve a plan」の節。2026-12-16 再取得で「Plan in a sidebar」の節） https://code.claude.com/docs/en/permission-modes
 - Claude Code 2.1.348 のバイナリの文字列（"Plan mode is active."、"This supercedes any other instructions you have received."。2026-12-16 確認）
+- Claude Code 2.1.349 のバイナリの文字列（`cc-plugin-plan@builtin`、`cc-plugin-flag-gate`、"Sent from the plan sidebar"。2026-12-17 確認）と、
+  同日の手元での `/tui`・`/plugin`・Shift+Tab の結果
 - Claude Code 公式 best-practices（2026-12-15 取得。「Brainstorm with Claude first」の節） https://code.claude.com/docs/en/best-practices
 - Claude Code 公式 tools-reference（2026-12-16 取得。`EnterPlanMode`・`ExitPlanMode`） https://code.claude.com/docs/en/tools-reference
 - superpowers 7.0.2 の `skills/using-superpowers/SKILL.md`、`skills/writing-plans/SKILL.md`、`RELEASE-NOTES.md`（v4.3.0 の節）
