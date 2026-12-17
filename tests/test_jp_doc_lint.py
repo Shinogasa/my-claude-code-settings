@@ -5,7 +5,10 @@
 
 実行: python3 -m unittest tests.test_jp_doc_lint
 """
+import contextlib
 import hashlib
+import importlib.util
+import io
 import json
 import os
 import shutil
@@ -15,6 +18,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WRAPPER = REPO_ROOT / "hooks" / "jp-doc-lint.py"
@@ -249,7 +253,13 @@ class RunRecordTests(WrapperCase):
         path = self.base / "state" / f"{session}.lint-runs.jsonl"
         if not path.exists():
             return []
-        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        runs = []
+        for line in path.read_text(encoding="utf-8").splitlines():  # フックと同じく、読めない行は飛ばす
+            try:
+                runs.append(json.loads(line))
+            except ValueError:
+                continue
+        return runs
 
     def test_records_run_on_success(self):
         path = self.write("a.md", SLOP_SENTENCE)  # 指摘が出ても終了コードは0
@@ -290,6 +300,22 @@ class RunRecordTests(WrapperCase):
         result = self.run_wrapper(path)
         self.assertEqual(result.returncode, 0)
         self.assertIn("記録", result.stderr)
+
+    def test_short_write_is_reported_and_next_record_stays_readable(self):
+        spec = importlib.util.spec_from_file_location("jp_doc_lint_under_test", WRAPPER)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        real_write = os.write
+        first, second = self.write("a.md", "x"), self.write("b.md", "y")
+        stderr = io.StringIO()
+        with mock.patch.dict(os.environ, {"JP_DOC_REVIEW_STATE_DIR": str(self.base / "state")}), \
+                contextlib.redirect_stderr(stderr):
+            # ファイルサイズの上限などで、例外を出さずに途中までしか書かない
+            with mock.patch.object(os, "write", lambda fd, data: real_write(fd, data[:10])):
+                module.record_run("t", first)
+            module.record_run("t", second)
+        self.assertIn("記録", stderr.getvalue())
+        self.assertEqual([run["path"] for run in self.lint_runs()], [os.path.realpath(second)])
 
 
 if __name__ == "__main__":
