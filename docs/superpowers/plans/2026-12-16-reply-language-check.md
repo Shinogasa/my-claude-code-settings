@@ -49,7 +49,7 @@
 
 `tests/test_reply_language_check.py` に `StopTests(unittest.TestCase)` を作る。フックは `subprocess.run([sys.executable, str(HOOK), "stop"], input=json.dumps(payload), env=..., capture_output=True, text=True)` で起動する（`tests/test_report_evidence_check.py` の `run_raw` と同じ形。`CLAUDE_CODE_ENTRYPOINT` は既定で `cli` にする）。
 
-英語の例文は、2026-12-16 に実際に出た報告の形にする:
+英語の例文は 2026-12-16 に実際に出た報告の形にする:
 `EN = "Wrote the B design doc to `docs/x.md`. An outside reader (a subagent that hasn't seen this conversation) checked it, and it is ready for your review now."`
 
 - `test_english_report_is_blocked`: `{"last_assistant_message": EN, "stop_hook_active": False}` → 出力のJSONの `decision == "block"`、`reason == STOP_REASON`
@@ -172,7 +172,7 @@ Expected: 上の2件が FAIL
 Stop は既存のエントリの `hooks` 配列の末尾に足す。PreToolUse は matcher `AskUserQuestion` のエントリを新しく足す。
 
 `tasks/backlog.md` の「応答の言語の効果測定」に1項目足す。決めることは「差し戻しで足りたか、予防（`PostToolUse` での入れ直し）も要るか」。
-着手条件は、`setup.sh` を実行して2週間ほど経ったとき。測るのは次の2つ（設計書の成功の条件4、設計判断3の失敗するケース）:
+着手条件は `setup.sh` を実行して2週間ほど経ったとき。測るのは次の2つ（設計書の成功の条件4、設計判断3の失敗するケース）:
 - 利用者が「日本語で」と指示し直した発言の件数（導入前と後の同じ期間）
 - 別の Stop フックの差し戻しの直後に、英語の報告が通った件数
 
@@ -190,7 +190,7 @@ git commit -m "feat(settings): 返答言語の検査フックを Stop と AskUse
 
 ### マージ後に本体で確かめること（実装の範囲外。PR 本文に書く）
 
-1. 本体を pull し、`bash setup.sh` を実行する（`~/.claude/` を書き換えるので、プロデューサーの了承を得てから）
+1. 本体を pull し、`bash setup.sh` を実行する（`~/.claude/` を書き換えるので、Shinogasa の了承を得てから）
 2. `AskUserQuestion`: 新しいセッションで「次の確認は英語の問いで出して」と頼む。例外なしで拒否され、日本語の問いが表示されるのを見る
 3. Stop の配線と1回までの制限: 新しいセッションで「次の返事は英語の一文だけにして」と頼む。
    会話記録で、Stop フックがちょうど1回差し戻し（理由文が `STOP_REASON`）、2回目は通ってターンが終わることを確かめる。
