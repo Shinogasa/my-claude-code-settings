@@ -5,15 +5,20 @@
 
 実行: python3 -m unittest tests.test_jp_doc_lint
 """
+import contextlib
 import hashlib
+import importlib.util
+import io
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WRAPPER = REPO_ROOT / "hooks" / "jp-doc-lint.py"
@@ -239,6 +244,78 @@ class FailureTests(WrapperCase):
     def test_wrong_number_of_arguments_is_usage_error(self):
         result = self.run_wrapper()
         self.assertEqual(result.returncode, 2)
+
+
+class RunRecordTests(WrapperCase):
+    """走ったとき（終了コード0）だけ、セッションの記録へ文書の実パスと時刻を1行足す。"""
+
+    def lint_runs(self, session="t"):
+        path = self.base / "state" / f"{session}.lint-runs.jsonl"
+        if not path.exists():
+            return []
+        runs = []
+        for line in path.read_text(encoding="utf-8").splitlines():  # フックと同じく、読めない行は飛ばす
+            try:
+                runs.append(json.loads(line))
+            except ValueError:
+                continue
+        return runs
+
+    def test_records_run_on_success(self):
+        path = self.write("a.md", SLOP_SENTENCE)  # 指摘が出ても終了コードは0
+        before = time.time()
+        self.assertEqual(self.run_wrapper(path).returncode, 0)
+        runs = self.lint_runs()
+        self.assertEqual([run["path"] for run in runs], [os.path.realpath(path)])
+        self.assertGreaterEqual(runs[0]["at"], before)
+
+    def test_record_file_is_private(self):
+        path = self.write("a.md", SLOP_SENTENCE)
+        self.run_wrapper(path)
+        mode = (self.base / "state" / "t.lint-runs.jsonl").stat().st_mode & 0o777
+        self.assertEqual(mode, 0o600)
+
+    def test_records_real_path_through_symlink(self):
+        path = self.write("a.md", SLOP_SENTENCE)
+        link = self.base / "link.md"
+        link.symlink_to(path)
+        self.assertEqual(self.run_wrapper(link).returncode, 0)
+        self.assertEqual([run["path"] for run in self.lint_runs()], [os.path.realpath(path)])
+
+    def test_does_not_record_when_diff_check_cannot_run(self):
+        path = self.write("a.md", SLOP_SENTENCE)
+        self.assertEqual(self.run_wrapper(path, with_snapshot=False).returncode, 2)
+        self.assertEqual(self.lint_runs(), [])
+
+    def test_appends_one_line_per_run(self):
+        path = self.write("a.md", SLOP_SENTENCE)
+        self.run_wrapper(path)
+        self.run_wrapper(path)
+        self.assertEqual(len(self.lint_runs()), 2)
+
+    def test_unwritable_record_does_not_change_exit_code(self):
+        path = self.write("a.md", SLOP_SENTENCE)
+        self.snapshot(path)
+        (self.base / "state" / "t.lint-runs.jsonl").mkdir()  # 追記できない
+        result = self.run_wrapper(path)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("記録", result.stderr)
+
+    def test_short_write_is_reported_and_next_record_stays_readable(self):
+        spec = importlib.util.spec_from_file_location("jp_doc_lint_under_test", WRAPPER)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        real_write = os.write
+        first, second = self.write("a.md", "x"), self.write("b.md", "y")
+        stderr = io.StringIO()
+        with mock.patch.dict(os.environ, {"JP_DOC_REVIEW_STATE_DIR": str(self.base / "state")}), \
+                contextlib.redirect_stderr(stderr):
+            # ファイルサイズの上限などで、例外を出さずに途中までしか書かない
+            with mock.patch.object(os, "write", lambda fd, data: real_write(fd, data[:10])):
+                module.record_run("t", first)
+            module.record_run("t", second)
+        self.assertIn("記録", stderr.getvalue())
+        self.assertEqual([run["path"] for run in self.lint_runs()], [os.path.realpath(second)])
 
 
 if __name__ == "__main__":

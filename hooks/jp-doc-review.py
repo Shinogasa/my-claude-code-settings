@@ -385,6 +385,65 @@ def reviewer_completed_after(transcript_path: object, offset: object) -> bool:
     return bool(launched & completed_tool_use_ids(entries))
 
 
+def _lint_runs_path(key: str) -> Path:
+    """jp-doc-lint.py が、走ったときに1行ずつ足す記録。"""
+    return state_dir() / f"{key}.lint-runs.jsonl"
+
+
+def unlinted_paths(key: str, paths: List[str], since: object) -> List[str]:
+    """since より後にリンターが走った記録の無い文書を返す。
+
+    止めた時刻が分からないとき、記録が無いか読めないときは、確かめられなかったものとして全部を返す。
+    壊れた行は読み飛ばす（追記が途中で止まっても、ほかの行は数える）。
+    UTF-8 の文字の途中で切れた行もあるので、バイトのまま行に分けてから1行ずつ読む。
+    """
+    if isinstance(since, bool) or not isinstance(since, (int, float)):
+        return list(paths)
+    try:
+        data = _lint_runs_path(key).read_bytes()
+    except OSError:
+        return list(paths)
+    linted: Set[str] = set()
+    for line in data.split(b"\n"):
+        try:
+            run = json.loads(line.decode("utf-8"))
+        except ValueError:  # UnicodeDecodeError も ValueError の仲間
+            continue
+        if not isinstance(run, dict):
+            continue
+        path, at = run.get("path"), run.get("at")
+        if isinstance(path, str) and isinstance(at, (int, float)) and not isinstance(at, bool) and at >= since:
+            linted.add(path)
+    return [path for path in paths if os.path.realpath(path) not in linted]
+
+
+def lint_notice(summary: str, context: List[str], messages: List[str]) -> dict:
+    """リンターが走らなかった知らせ。投稿は止めず、端末には summary を、AI には context を出す。"""
+    output = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": "\n".join(context)}}
+    return with_messages(output, [*messages, summary])
+
+
+def _pr_lint_notice(unlinted: List[str], authored: Set[str], diff: Optional[str], messages: List[str]) -> dict:
+    """PR の知らせ。Claude 以外のコミットの文書は利用者がレビューから外せるので、外したなら対応は要らないと添える。
+
+    diff は1回目に渡した差分。起動のフックが補う差分は既定のブランチから作るので、--base が違うと別の行が対象になる。
+    """
+    mine = [path for path in unlinted if path in authored]
+    others = [path for path in unlinted if path not in authored]
+    context = [f"日本語レビューのリンター（jp-doc-lint.py）が、{REVIEWER_AGENT}のレビューで次の文書に走っていない。このPR作成は通した。"]
+    if mine:
+        context += [*(f"- {path}" for path in mine),
+                    f"{REVIEWER_AGENT}を起動し直してリンターを通し、直した内容をコミットして push して。"]
+        if diff:
+            context.append(f"依頼文には1回目と同じく差分 {diff} も書き、この差分で足された行だけを直させること。")
+    if others:
+        context += ["次の文書はClaudeのコミットで変わっていない。ユーザーがレビューから外した文書なら対応は要らない。"
+                    "レビューに含めると決めた文書なら、同じくレビュワーを起動し直してリンターを通して。",
+                    *(f"- {path}" for path in others)]
+    names = "、".join(sorted(Path(path).name for path in unlinted))
+    return lint_notice(f"日本語レビューのリンターが走らないままPR作成を通した。リンターを通していない文書: {names}", context, messages)
+
+
 class GitError(Exception):
     """レビューの候補を決めるためのgitの操作に失敗した。"""
 
@@ -661,6 +720,16 @@ def _retry_after_jp_stop(key: str, payload: dict, root: Path, command: str, stat
         message = _pr_dispatch_message(payload, entry)
         if message:
             messages.append(message)
+        else:
+            paths = entry.get("paths", [])
+            unlinted = unlinted_paths(key, paths, entry.get("blocked_at"))
+            if unlinted:
+                # この変更の前に止めた状態には authored が無い。すべてClaudeが書いたものとして扱う
+                authored = entry.get("authored", paths)
+                diff = entry.get("diff")
+                emit(_pr_lint_notice(unlinted, set(authored) if isinstance(authored, list) else set(paths),
+                                     diff if isinstance(diff, str) else None, messages))
+                return
     emit(with_messages({}, messages))
 
 
@@ -769,7 +838,9 @@ def _handle_pr_create(key: str, payload: dict, root: Path, command: str) -> None
         emit(with_messages({}, messages))
         return
     diff = _write_pr_diff(key, root, base_ref, candidates)
-    write_json(_pr_state_path(key), {**state, state_id: {"paths": candidates, "transcript_offset": _transcript_size(payload)}})
+    write_json(_pr_state_path(key), {**state, state_id: {"paths": candidates, "authored": authored,
+                                                         "transcript_offset": _transcript_size(payload),
+                                                         "blocked_at": time.time(), "diff": str(diff)}})
     emit(with_messages(_deny_bash(_pr_reason(base or base_ref, authored, others, diff)), messages))
 
 
@@ -882,7 +953,8 @@ def _handle_confluence(key: str, payload: dict, tool_name: str, post: Confluence
     if entry is None:
         draft = _write_draft(key, digest, post.body, post.content_format)
         write_json(_confluence_path(key), {
-            **state, target: {"digest": digest, "transcript_offset": _transcript_size(payload), "draft": str(draft)},
+            **state, target: {"digest": digest, "transcript_offset": _transcript_size(payload), "draft": str(draft),
+                              "blocked_at": time.time()},
         })
         _decide("deny", _confluence_reason(draft))
         return
@@ -899,6 +971,18 @@ def _handle_confluence(key: str, payload: dict, tool_name: str, post: Confluence
         _decide("ask", f"{problem}このまま{tool_name}で送ってよいかを確かめて。")
         return
     write_json(_confluence_path(key), {**state, target: {**entry, "sent_digest": digest}})
+    draft = entry.get("draft")
+    if unlinted_paths(key, [draft] if isinstance(draft, str) else [], entry.get("blocked_at")):
+        # 下書きは投稿が成功すると消え（PostToolUse）、失敗すると残る。端末には投稿先を出し、AI には両方の直し方を伝える
+        where = str(post.fields.get("title") or "") or target
+        emit(lint_notice(f"日本語レビューのリンターが走らないまま{tool_name}で送った。投稿先: {where}", [
+            f"日本語レビューのリンター（jp-doc-lint.py）が、{REVIEWER_AGENT}のレビューでこの投稿の下書きに走っていない。この投稿は通した。",
+            f"投稿が成功したら、送った本文を同じ投稿先へ更新として送って（作ったページなら、作られたページのIDを指定する）。"
+            f"フックが1回目として止め、新しい下書きを作るので、その指示どおりに{REVIEWER_AGENT}を起動する。",
+            f"投稿が失敗したら（応答の ok:false など）、下書き {draft} が残っている。同じ本文の再送はレビューし直さずに通るので、"
+            f"この下書きを渡して{REVIEWER_AGENT}を起動し直し、直した本文で送り直す。",
+            "変えた点をユーザーに見せ、確認を取ってから送る。",
+        ], []))
 
 
 def _review_problem(payload: dict, entry: dict) -> Optional[str]:
@@ -1001,6 +1085,12 @@ def handle_pre_tool_use_reviewer_bash(payload: dict) -> None:
     """jp-doc-reviewerのBashをリンターだけに絞る。想定外の入力は、フックのエラーでなく拒否にする。"""
     tool_input = payload.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    rewritten_suffix = f" --session {session_key(payload)}"
+    if (isinstance(command, str) and command.endswith(rewritten_suffix)
+            and _is_linter_command(command[:-len(rewritten_suffix)])):
+        # auto mode は書き換えた後の形で打ち直させるので、フックが作る形そのものは書き換えずに通す
+        emit({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}})
+        return
     if isinstance(command, str) and _is_linter_command(command):
         # ラッパーが自分のセッションの写しを選べるよう、セッションを足す。レビュワー自身は --session を書けない
         # （3語の形しか通さない）。session_key は安全な文字だけを返すので、クォートは要らない

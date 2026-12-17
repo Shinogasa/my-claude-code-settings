@@ -152,6 +152,20 @@ class HookCase(unittest.TestCase):
                    "tool_input": {"command": command, "description": "d"}}
         return self.run_hook("pre-tool-use-bash", payload)
 
+    def record_lint(self, path, at=None, key="s1"):
+        """jp-doc-lint.py が走ったときの記録を、ラッパーと同じ形（前後に改行）で置く。"""
+        self.state.mkdir(parents=True, exist_ok=True)
+        line = json.dumps({"path": os.path.realpath(path), "at": time.time() if at is None else at})
+        with open(self.state / f"{key}.lint-runs.jsonl", "a", encoding="utf-8") as handle:
+            handle.write("\n" + line + "\n")
+
+    def lint_notice(self, result):
+        """リンターが走らなかった知らせ。端末への文と、AI への文脈の組。permissionDecision は付かない。"""
+        code, output, _ = result
+        self.assertEqual(code, 0)
+        self.assertIsNone(decision_of(result))
+        return output.get("systemMessage", ""), output.get("hookSpecificOutput", {}).get("additionalContext", "")
+
     def make_repo(self, relative):
         root = self.base / relative
         (root / ".git").mkdir(parents=True)
@@ -313,19 +327,124 @@ class PrReviewTests(GitRepoCase):
 
     def test_duplicate_invocation_for_the_same_call_does_not_flip_the_decision(self):
         # 1回のBashでフックが2回呼ばれても、止めた直後の呼び出しは黙って通し、次の呼び出しも止め直さない
-        self.commit_file("docs/a.md", JP_LONG)
+        path = self.commit_file("docs/a.md", JP_LONG)
         transcript = self.transcript({"type": "user", "message": {"content": "x"}})
         self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
         self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
         self.transcript(agent_call("jp-doc-reviewer"))
+        self.record_lint(path)
         self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
         self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
 
     def test_second_pr_create_after_review_passes_silently(self):
+        path = self.commit_file("docs/a.md", JP_LONG)
+        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
+        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
+        self.transcript(agent_call("jp-doc-reviewer"))
+        self.record_lint(path)
+        self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
+
+    # リンターが走ったか
+
+    def test_second_pr_create_reports_unlinted_docs(self):
+        linted = self.commit_file("docs/a.md", JP_LONG)
+        self.commit_file("docs/b.md", JP_LONG)
+        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
+        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
+        self.transcript(agent_call("jp-doc-reviewer"))
+        self.record_lint(linted)
+        message, context = self.lint_notice(self.pr(transcript=transcript))
+        self.assertIn("b.md", message)
+        self.assertNotIn("a.md", message)
+        self.assertIn("jp-doc-reviewer", context)
+
+    def test_unlinted_notice_passes_on_the_first_diff(self):
+        # 起動し直したレビュワーにも、1回目と同じ --base の差分で足された行だけを直させる
+        self.commit_file("docs/a.md", JP_LONG)
+        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
+        first = self.pr(transcript=transcript)
+        diff = re.search(r"(/[^\s、]+\.diff)", first[1]["hookSpecificOutput"]["permissionDecisionReason"]).group(1)
+        self.transcript(agent_call("jp-doc-reviewer"))
+        _, context = self.lint_notice(self.pr(transcript=transcript))
+        self.assertIn(diff, context)
+
+    def test_lint_before_the_block_does_not_count(self):
+        path = self.commit_file("docs/a.md", JP_LONG)
+        self.record_lint(path, at=time.time() - 60)
+        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
+        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
+        self.transcript(agent_call("jp-doc-reviewer"))
+        message, _ = self.lint_notice(self.pr(transcript=transcript))
+        self.assertIn("a.md", message)
+
+    def test_broken_line_in_lint_runs_is_skipped(self):
+        path = self.commit_file("docs/a.md", JP_LONG)
+        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
+        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
+        self.transcript(agent_call("jp-doc-reviewer"))
+        with open(self.state / "s1.lint-runs.jsonl", "a", encoding="utf-8") as handle:
+            handle.write('{"path": "途中で切れた\n[1, 2]\n')
+        self.record_lint(path)
+        self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
+
+    def test_line_cut_inside_a_utf8_character_is_skipped(self):
+        # 日本語のパスの文字の途中で書き込みが切れても、ほかの行は数える
+        path = self.commit_file("docs/a.md", JP_LONG)
+        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
+        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
+        self.transcript(agent_call("jp-doc-reviewer"))
+        self.state.mkdir(parents=True, exist_ok=True)
+        with open(self.state / "s1.lint-runs.jsonl", "ab") as handle:
+            handle.write('\n{"path": "/文書'.encode("utf-8")[:-1])  # 「書」の3バイトのうち2バイトで切れる
+        self.record_lint(path)
+        self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
+
+    def test_missing_blocked_at_reports(self):
+        # この変更の前に止めた状態が残っているとき。止めた時刻が分からないので、確かめられなかったとして知らせる
+        path = self.commit_file("docs/a.md", JP_LONG)
+        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
+        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
+        state_path = self.state / "s1.pr-dispatched.json"
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state_path.write_text(json.dumps({key: {k: v for k, v in entry.items() if k != "blocked_at"}
+                                          for key, entry in state.items()}), encoding="utf-8")
+        self.transcript(agent_call("jp-doc-reviewer"))
+        self.record_lint(path)
+        message, _ = self.lint_notice(self.pr(transcript=transcript))
+        self.assertIn("a.md", message)
+
+    def test_unlinted_doc_from_other_commits_is_marked_optional(self):
+        # Claude 以外のコミットの文書は、利用者がレビューから外せる。外したなら対応は要らないと添える
+        mine = self.commit_file("docs/a.md", JP_LONG)
+        theirs = self.commit_file("docs/b.md", JP_LONG, claude=False)
+        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
+        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
+        self.transcript(agent_call("jp-doc-reviewer"))
+        _, context = self.lint_notice(self.pr(transcript=transcript))
+        required, _, optional = context.partition("レビューから外した")
+        self.assertIn(str(mine), required)
+        self.assertNotIn(str(theirs), required)
+        self.assertIn(str(theirs), optional)
+
+    def test_only_other_commits_unlinted_does_not_ask_to_repost(self):
+        mine = self.commit_file("docs/a.md", JP_LONG)
+        self.commit_file("docs/b.md", JP_LONG, claude=False)
+        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
+        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
+        self.transcript(agent_call("jp-doc-reviewer"))
+        self.record_lint(mine)
+        message, context = self.lint_notice(self.pr(transcript=transcript))
+        self.assertIn("b.md", message)
+        self.assertIn("レビューから外した", context)
+        self.assertNotIn("push", context)
+
+    def test_unlinted_notice_is_reported_once(self):
         self.commit_file("docs/a.md", JP_LONG)
         transcript = self.transcript({"type": "user", "message": {"content": "x"}})
         self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
         self.transcript(agent_call("jp-doc-reviewer"))
+        self.lint_notice(self.pr(transcript=transcript))
+        self.transcript({"type": "assistant", "message": {"content": "もう一度"}})
         self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
 
     def test_explicit_base_is_used(self):
@@ -848,6 +967,17 @@ class ReviewerBashTests(HookCase):
         # --session はフックだけが足す。レビュワーが別のセッションの写しを選べないようにする
         self.assertDenied(f"python3 {self.lint_path()} 'docs/a.md' --session s2")
         self.assertDenied(f"python3 {self.lint_path()} --session s2 'docs/a.md'")
+        self.assertDenied(f"python3 {self.lint_path()} --session s1 'docs/a.md'")
+        self.assertDenied(f"python3 {self.lint_path()} 'docs/a.md' --session s1 --session s1")
+
+    def test_rewritten_form_passes_unchanged(self):
+        # auto mode は書き換えた後の入力で打ち直させる。フックが作った形そのものは、書き換えずに通す
+        command = f"python3 {self.lint_path()} 'docs/a.md' --session s1"
+        code, output, stderr = self.bash(command)
+        self.assertEqual((code, stderr), (0, ""))
+        specific = output.get("hookSpecificOutput", {})
+        self.assertEqual(specific.get("permissionDecision"), "allow")
+        self.assertNotIn("updatedInput", specific)
 
     def test_tilde_is_expanded(self):
         self.link_claude_hooks()
@@ -1464,17 +1594,47 @@ class ConfluenceTests(HookCase):
 
     def test_second_post_passes_silently_after_sync_review_completed(self):
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.record_lint(self.draft_of())
         self.assertEqual(self.pre(self.REVIEWED, pageId="9", transcript=transcript), (0, {}, ""))
 
     def test_second_post_passes_silently_after_async_review_completed(self):
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("async_launched"),
                                                 task_notification("completed"))
+        self.record_lint(self.draft_of())
         self.assertEqual(self.pre(self.REVIEWED, pageId="9", transcript=transcript), (0, {}, ""))
 
     def test_unchanged_body_passes_silently_when_review_completed(self):
         # レビュワーが直す必要なしと判断した場合。本文が同じでも、レビューを通っていないとは言わない
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.record_lint(self.draft_of())
         self.assertEqual(self.pre(JP_LONG, pageId="9", transcript=transcript), (0, {}, ""))
+
+    def draft_of(self, page_id="9"):
+        state = json.loads((self.state / "s1.confluence.json").read_text(encoding="utf-8"))
+        return state[f"{self.TOOL}:pageId:{page_id}"]["draft"]
+
+    def test_second_post_reports_when_lint_did_not_run(self):
+        # 下書きは投稿が成功すると消えるので、端末には下書きではなく投稿先を出し、成功したら更新を送り直すよう伝える
+        transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        draft = self.draft_of()
+        message, context = self.lint_notice(self.pre(self.REVIEWED, title="設計メモ", pageId="9", transcript=transcript))
+        self.assertIn("設計メモ", message)
+        self.assertNotIn(Path(draft).name, message)
+        self.assertIn("新しい下書き", context)
+
+    def test_lint_notice_points_to_draft_that_survives_a_rejected_post(self):
+        # 投稿が失敗すると、同じ本文の再送は黙って通る。残った下書きでレビューし直すよう伝える
+        transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        draft = self.draft_of()
+        _, context = self.lint_notice(self.pre(self.REVIEWED, title="設計メモ", pageId="9", transcript=transcript))
+        self.post(self.REVIEWED, title="設計メモ", pageId="9", response=STALE_RESPONSE)
+        self.assertIn(draft, context)
+        self.assertTrue(Path(draft).is_file())
+
+    def test_second_post_passes_silently_when_draft_was_linted(self):
+        transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.record_lint(self.draft_of())
+        self.assertEqual(self.pre(self.REVIEWED, pageId="9", transcript=transcript), (0, {}, ""))
 
     def test_asks_when_reviewer_was_not_invoked(self):
         transcript = self.blocked_then_reviewed("9")
