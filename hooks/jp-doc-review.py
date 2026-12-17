@@ -422,14 +422,19 @@ def lint_notice(summary: str, context: List[str], messages: List[str]) -> dict:
     return with_messages(output, [*messages, summary])
 
 
-def _pr_lint_notice(unlinted: List[str], authored: Set[str], messages: List[str]) -> dict:
-    """PR の知らせ。Claude 以外のコミットの文書は利用者がレビューから外せるので、外したなら対応は要らないと添える。"""
+def _pr_lint_notice(unlinted: List[str], authored: Set[str], diff: Optional[str], messages: List[str]) -> dict:
+    """PR の知らせ。Claude 以外のコミットの文書は利用者がレビューから外せるので、外したなら対応は要らないと添える。
+
+    diff は1回目に渡した差分。起動のフックが補う差分は既定のブランチから作るので、--base が違うと別の行が対象になる。
+    """
     mine = [path for path in unlinted if path in authored]
     others = [path for path in unlinted if path not in authored]
     context = [f"日本語レビューのリンター（jp-doc-lint.py）が、{REVIEWER_AGENT}のレビューで次の文書に走っていない。このPR作成は通した。"]
     if mine:
         context += [*(f"- {path}" for path in mine),
                     f"{REVIEWER_AGENT}を起動し直してリンターを通し、直した内容をコミットして push して。"]
+        if diff:
+            context.append(f"依頼文には1回目と同じく差分 {diff} も書き、この差分で足された行だけを直させること。")
     if others:
         context += ["次の文書はClaudeのコミットで変わっていない。ユーザーがレビューから外した文書なら対応は要らない。"
                     "レビューに含めると決めた文書なら、同じくレビュワーを起動し直してリンターを通して。",
@@ -720,7 +725,9 @@ def _retry_after_jp_stop(key: str, payload: dict, root: Path, command: str, stat
             if unlinted:
                 # この変更の前に止めた状態には authored が無い。すべてClaudeが書いたものとして扱う
                 authored = entry.get("authored", paths)
-                emit(_pr_lint_notice(unlinted, set(authored) if isinstance(authored, list) else set(paths), messages))
+                diff = entry.get("diff")
+                emit(_pr_lint_notice(unlinted, set(authored) if isinstance(authored, list) else set(paths),
+                                     diff if isinstance(diff, str) else None, messages))
                 return
     emit(with_messages({}, messages))
 
@@ -832,7 +839,7 @@ def _handle_pr_create(key: str, payload: dict, root: Path, command: str) -> None
     diff = _write_pr_diff(key, root, base_ref, candidates)
     write_json(_pr_state_path(key), {**state, state_id: {"paths": candidates, "authored": authored,
                                                          "transcript_offset": _transcript_size(payload),
-                                                         "blocked_at": time.time()}})
+                                                         "blocked_at": time.time(), "diff": str(diff)}})
     emit(with_messages(_deny_bash(_pr_reason(base or base_ref, authored, others, diff)), messages))
 
 
