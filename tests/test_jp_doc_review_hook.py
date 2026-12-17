@@ -153,11 +153,11 @@ class HookCase(unittest.TestCase):
         return self.run_hook("pre-tool-use-bash", payload)
 
     def record_lint(self, path, at=None, key="s1"):
-        """jp-doc-lint.py が走ったときの記録を置く。"""
+        """jp-doc-lint.py が走ったときの記録を、ラッパーと同じ形（前後に改行）で置く。"""
         self.state.mkdir(parents=True, exist_ok=True)
         line = json.dumps({"path": os.path.realpath(path), "at": time.time() if at is None else at})
         with open(self.state / f"{key}.lint-runs.jsonl", "a", encoding="utf-8") as handle:
-            handle.write(line + "\n")
+            handle.write("\n" + line + "\n")
 
     def lint_notice(self, result):
         """リンターが走らなかった知らせ。端末への文と、AI への文脈の組。permissionDecision は付かない。"""
@@ -384,6 +384,18 @@ class PrReviewTests(GitRepoCase):
         self.transcript(agent_call("jp-doc-reviewer"))
         with open(self.state / "s1.lint-runs.jsonl", "a", encoding="utf-8") as handle:
             handle.write('{"path": "途中で切れた\n[1, 2]\n')
+        self.record_lint(path)
+        self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
+
+    def test_line_cut_inside_a_utf8_character_is_skipped(self):
+        # 日本語のパスの文字の途中で書き込みが切れても、ほかの行は数える
+        path = self.commit_file("docs/a.md", JP_LONG)
+        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
+        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
+        self.transcript(agent_call("jp-doc-reviewer"))
+        self.state.mkdir(parents=True, exist_ok=True)
+        with open(self.state / "s1.lint-runs.jsonl", "ab") as handle:
+            handle.write('\n{"path": "/文書'.encode("utf-8")[:-1])  # 「書」の3バイトのうち2バイトで切れる
         self.record_lint(path)
         self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
 
