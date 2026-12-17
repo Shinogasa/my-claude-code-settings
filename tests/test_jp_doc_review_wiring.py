@@ -182,7 +182,9 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(commands("Stop"), [guarded("skill-read-check.py", " stop"),
                                             guarded("principle-relay-check.py", " stop"),
                                             # 報告の裏付けの確認（ADR 0065）。ユーザーへの報告は親の応答なのでStopだけに置く
-                                            guarded("report-evidence-check.py", " stop")])
+                                            guarded("report-evidence-check.py", " stop"),
+                                            # 最後の報告が英語なら書き直させる（docs/superpowers/specs/2026-12-16-reply-language-check-design.md）
+                                            guarded("reply-language-check.py", " stop")])
 
     def test_subagent_stop_runs_read_check(self):
         self.assertEqual(commands("SubagentStop"), [guarded("skill-read-check.py", " subagent-stop")])
