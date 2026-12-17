@@ -965,12 +965,14 @@ def _handle_confluence(key: str, payload: dict, tool_name: str, post: Confluence
     write_json(_confluence_path(key), {**state, target: {**entry, "sent_digest": digest}})
     draft = entry.get("draft")
     if unlinted_paths(key, [draft] if isinstance(draft, str) else [], entry.get("blocked_at")):
-        # 下書きは投稿が成功すると消える（PostToolUse）。知らせには投稿先を出し、更新を送り直させる
+        # 下書きは投稿が成功すると消え（PostToolUse）、失敗すると残る。端末には投稿先を出し、AI には両方の直し方を伝える
         where = str(post.fields.get("title") or "") or target
         emit(lint_notice(f"日本語レビューのリンターが走らないまま{tool_name}で送った。投稿先: {where}", [
             f"日本語レビューのリンター（jp-doc-lint.py）が、{REVIEWER_AGENT}のレビューでこの投稿の下書きに走っていない。この投稿は通した。",
-            f"直すには、送った本文を同じ投稿先へ更新として送って（作ったページなら、作られたページのIDを指定する）。"
+            f"投稿が成功したら、送った本文を同じ投稿先へ更新として送って（作ったページなら、作られたページのIDを指定する）。"
             f"フックが1回目として止め、新しい下書きを作るので、その指示どおりに{REVIEWER_AGENT}を起動する。",
+            f"投稿が失敗したら（応答の ok:false など）、下書き {draft} が残っている。同じ本文の再送はレビューし直さずに通るので、"
+            f"この下書きを渡して{REVIEWER_AGENT}を起動し直し、直した本文で送り直す。",
             "変えた点をユーザーに見せ、確認を取ってから送る。",
         ], []))
 
