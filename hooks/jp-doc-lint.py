@@ -184,17 +184,22 @@ def run_diff_check(path: Path, converted: bool, session: Optional[str]) -> str:
 
 def record_run(session: str, path: Path) -> None:
     """走った記録を1行追記する。書けなくても終了コードは変えない（フックには、走らなかったように見えるだけ）。"""
-    line = json.dumps({"path": os.path.realpath(path), "at": time.time()}, ensure_ascii=False) + "\n"
+    # 先頭にも改行を置く。前の追記が途中で切れていても、この行はくっつかずに読める
+    data = ("\n" + json.dumps({"path": os.path.realpath(path), "at": time.time()}, ensure_ascii=False) + "\n").encode("utf-8")
     try:
         directory = _sources().state_dir()
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         fd = os.open(directory / f"{session}.lint-runs.jsonl", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
         try:
-            os.write(fd, line.encode("utf-8"))  # 1回の write で1行を足す。途中で止まっても前の行は壊さない
+            written = os.write(fd, data)  # ファイルサイズの上限などでは、例外を出さずに一部だけを書く
         finally:
             os.close(fd)
     except OSError as error:
         print(f"走った記録を書けなかった（{type(error).__name__}: {error}）。投稿の前に、走らなかったと知らされる",
+              file=sys.stderr)
+        return
+    if written < len(data):
+        print(f"走った記録を途中までしか書けなかった（{written}/{len(data)}バイト）。投稿の前に、走らなかったと知らされる",
               file=sys.stderr)
 
 
