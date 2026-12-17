@@ -358,6 +358,16 @@ class PrReviewTests(GitRepoCase):
         self.assertNotIn("a.md", message)
         self.assertIn("jp-doc-reviewer", context)
 
+    def test_unlinted_notice_passes_on_the_first_diff(self):
+        # 起動し直したレビュワーにも、1回目と同じ --base の差分で足された行だけを直させる
+        self.commit_file("docs/a.md", JP_LONG)
+        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
+        first = self.pr(transcript=transcript)
+        diff = re.search(r"(/[^\s、]+\.diff)", first[1]["hookSpecificOutput"]["permissionDecisionReason"]).group(1)
+        self.transcript(agent_call("jp-doc-reviewer"))
+        _, context = self.lint_notice(self.pr(transcript=transcript))
+        self.assertIn(diff, context)
+
     def test_lint_before_the_block_does_not_count(self):
         path = self.commit_file("docs/a.md", JP_LONG)
         self.record_lint(path, at=time.time() - 60)
