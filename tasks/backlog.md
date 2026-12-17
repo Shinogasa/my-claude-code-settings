@@ -1921,3 +1921,14 @@ PR #195 で outside-reader の生成物から受信ガードを外す変更（d3
 **決めること**: outside-reader だけ受信ガードを外して ADR 0011 の例外として記録するか、ほかの形にするか。
 着手するときは、実機の Codex で、ガードが本当に止めることと、直した定義で読み手役が設計書を読んで判定を返すことを確かめる。
 **着手条件**: Codex を使い始めたとき（Shinogasa、2026-12-11）。
+
+### P3: コンテナ内の `gh-agent pr create` では読み手確認と日本語レビューの段を通らない → 判断待ち
+
+`hooks/jp-doc-review.py` の `_is_gh_pr_create` は、コマンドの1語目の basename が `gh` のときだけ PR 作成とみなす。
+業務ワークスペース（cw_coding_agent_workspace）の `AGENTS.md` は、コンテナ内の GitHub 操作に `gh` ではなく `gh-agent` を使うよう定めている。
+そのため、コンテナ内のエージェントが `gh-agent pr create` で PR を作ると、新しい設計書の読み手確認の段と日本語レビューの段の両方を通らない。
+2026-12-17 にコードを読んで見つけた。実行して確かめてはいない（cw-workspace-local の `scripts/launchers/gh` がコンテナ内の `gh` をどう扱うかも未確認）。
+業務ワークスペースへ読み手確認を移植する設計の引き継ぎ（同ワークスペースの `tasks/handoff/spec-outside-reader-port.md`）にも、同じ事実を書いた。
+
+**決めること**: `gh-agent` を PR 作成のコマンドとして数えるか（数えるなら、`gh-agent` に続く語の読み方を `gh` と同じにしてよいか）。
+着手するときは、コンテナ内で `gh-agent pr create` を打つと止まることを、実機で確かめる。
