@@ -395,18 +395,19 @@ def unlinted_paths(key: str, paths: List[str], since: object) -> List[str]:
 
     止めた時刻が分からないとき、記録が無いか読めないときは、確かめられなかったものとして全部を返す。
     壊れた行は読み飛ばす（追記が途中で止まっても、ほかの行は数える）。
+    UTF-8 の文字の途中で切れた行もあるので、バイトのまま行に分けてから1行ずつ読む。
     """
     if isinstance(since, bool) or not isinstance(since, (int, float)):
         return list(paths)
     try:
-        text = _lint_runs_path(key).read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+        data = _lint_runs_path(key).read_bytes()
+    except OSError:
         return list(paths)
     linted: Set[str] = set()
-    for line in text.splitlines():
+    for line in data.split(b"\n"):
         try:
-            run = json.loads(line)
-        except ValueError:
+            run = json.loads(line.decode("utf-8"))
+        except ValueError:  # UnicodeDecodeError も ValueError の仲間
             continue
         if not isinstance(run, dict):
             continue
