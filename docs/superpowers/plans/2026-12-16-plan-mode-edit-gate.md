@@ -14,7 +14,7 @@
 
 - plan mode は必須にしない。使ってよいのは「編集を止めておきたい段階」で、手順の種類では決めない（2026-12-16 ユーザー決定。原則レビュー Q1 で、1つの場面に限らず基準で広げると決めた）
 - 「編集を止めておきたい段階」は、依頼が編集を含まない段階（調査・説明だけ、変更しないレビュー、知らないコードの探索）と、編集を含む依頼の編集の前の段階（原因が未特定の不具合の調査、手順の採否待ち）（2026-12-16 ユーザー決定）
-- plan mode にはユーザーが切り替えても、エージェントが入ってもよい（2026-12-16 ユーザー決定）
+- plan mode には、ユーザーが切り替えて入っても、エージェントが入ってもよい（2026-12-16 ユーザー決定）
 - 原因が分かったり手順を提案したりしても、採否が決まるまで plan mode を抜けない（2026-12-16 ユーザー決定）
 - ファイルを書く段階に入るときは、plan mode を抜けてから始める。採用した手順（brainstorming・writing-plans・pstack）、完了条件のファイル（`tasks/todo/`）、手順を使わない修正のどれも、plan mode の中では書けないため。抜けるときは、次にやることを計画として承認に出す（2026-12-16 ユーザー決定）
 - この用途で plan mode に入るときは、superpowers 7.0.2 の `using-superpowers` にある「Before entering plan mode: if you haven't already brainstormed, invoke the brainstorming skill first.」より rule を優先する（2026-12-16 ユーザー決定）
@@ -28,8 +28,8 @@
 
 ## Review Focus
 
-1. 原因が未特定の不具合で plan mode に入ろうとすると、`using-superpowers` が brainstorming に寄せる。rule の優先の一文が無いと、調査が設計の手順に化ける → Task 1 `test_rule_overrides_brainstorm_before_plan_mode`
-2. Codex も同じ rule を読む。plan mode は Claude Code の機能なので、Codex で何をするかが無いと、無い機能を探す → Task 1 `test_rule_keeps_codex_on_read_only_investigation`
+1. 原因が未特定の不具合で plan mode に入ろうとすると、`using-superpowers` が brainstorming に寄せる。rule の優先の一文が無いと、調査が設計の手順に変わってしまう → Task 1 `test_rule_overrides_brainstorm_before_plan_mode`
+2. Codex も同じ rule を読む。plan mode は Claude Code の機能なので、Codex で何をするかが書いていないと、無い機能を探す → Task 1 `test_rule_keeps_codex_on_read_only_investigation`
 3. ファイルを書く段階（採用した手順、完了条件のファイル）に入っても plan mode に居続けると、書けずに止まる → Task 1 `test_rule_exits_plan_mode_before_writing`
 4. `CLAUDE.md` の古い行が残ると、基準表と「最初にやること」がまたぶつかる → Task 2 `test_planning_defers_to_skill_routing`
 5. 並列セッションが先に ADR 0072 を使うと、番号が重なる → Task 3 Step 1 で origin/main の最新の番号を確かめる
