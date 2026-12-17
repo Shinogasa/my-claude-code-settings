@@ -57,6 +57,18 @@ headless で呼べない環境での渡し方を、手順として残すか。
 
 **着手条件**: 次に `rules/skill-routing.md` か `hooks/suggest-skill-routing.py` を触るとき。
 
+## plan mode の使いどころ（ADR 0072）の残り
+
+### Codex に plan mode に当たる機能があるか確かめる
+
+`rules/skill-routing.md` の「plan mode の使いどころ（Claude Code）」は、Codex では plan mode を使わず、読み取りだけで調べるとしている。
+ただし、Codex に同じような機能が無いことは確かめていない（原則レビュー P03a の指摘、2026-12-16）。
+
+**決めること**: Codex に、ファイルの編集を本体が止める機能（plan mode に当たるもの）があるか。一次資料と実測で確かめる。
+あれば、Codex でも同じ段階で使うか。使うなら、rule の Codex の行と ADR 0072 の決定7を書き直す。
+
+**着手条件**: Codex で、原因が未特定の不具合を調べている途中に編集へ進んでしまう回が見つかったとき。または Codex の設定を見直すとき。
+
 ## ペルソナ（ADR 0066、旧0047）の残り
 
 ### ペルソナに原作の例文を入れるか決める

@@ -88,6 +88,59 @@ class TestSkillRoutingRule(unittest.TestCase):
         self.assertIn("| Claude Code |", self.rule)
         self.assertIn("Codex", self.rule)
 
+    PLAN_MODE_HEADING = "## plan mode の使いどころ（Claude Code）"
+
+    def plan_mode_section(self):
+        # 「調査・説明だけ」などは基準表にも出てくるので、plan mode の節の中だけで確かめる
+        self.assertIn(self.PLAN_MODE_HEADING, self.rule)
+        return self.rule.split(self.PLAN_MODE_HEADING, 1)[1].split("\n## ", 1)[0]
+
+    def test_rule_scopes_plan_mode_to_edit_gate(self):
+        # ADR 0072: plan mode は手順ではなく、編集を止める権限モード。必須にせず、編集を止めておきたい段階で使う
+        section = self.plan_mode_section()
+        self.assertIn("編集を止めておきたい段階で使ってよい", section)
+        self.assertIn("必須ではない", section)
+        self.assertIn("ADR 0072", section)
+        for stage in ("調査・説明だけ", "変更しないレビュー", "知らないコードの探索",
+                      "原因が未特定の不具合の調査", "手順の採否待ち"):
+            with self.subTest(stage=stage):
+                self.assertIn(stage, section)
+
+    def test_rule_exits_plan_mode_before_writing(self):
+        # plan mode の中では、設計書・計画・完了条件のファイル・コードを書けない
+        section = self.plan_mode_section()
+        self.assertIn("plan mode を抜けてから始める", section)
+        self.assertIn("`tasks/todo/`", section)
+        self.assertIn("採否が決まるまで plan mode を抜けない", section)
+
+    def test_rule_overrides_brainstorm_before_plan_mode(self):
+        # using-superpowers 7.0.2 は plan mode の前に brainstorming を求める
+        section = self.plan_mode_section()
+        self.assertIn("「plan mode の前に brainstorming」", section)
+        self.assertIn("この節を優先する", section)
+
+    def test_rule_keeps_codex_on_read_only_investigation(self):
+        self.assertIn("Codex では使わない", self.plan_mode_section())
+
+    def test_rule_treats_missing_plan_mode_notice_as_not_blocking(self):
+        # 最終レビュー I-1: v2.1.346 以降、fullscreen では /plan がサイドバーを開き、編集は止まらない（公式 permission-modes）
+        section = self.plan_mode_section()
+        self.assertIn("Plan mode is active", section)
+        self.assertIn("サイドバー", section)
+        self.assertIn("編集は止まっていない", section)
+
+    def test_rule_exits_before_writing_repro_or_records(self):
+        # 最終レビュー I-2: plan mode 中の本体の指示は、書き込みを伴うツールの実行を他の指示より優先して止める
+        section = self.plan_mode_section()
+        self.assertIn("書き込みを伴う再現", section)
+        self.assertIn("抜けた直後に保存する", section)
+
+    def test_rule_counts_exit_approval_as_criteria_confirmation(self):
+        # 最終レビュー I-3: 完了条件のファイルは plan mode の中では書けず、確認が二重になりうる
+        section = self.plan_mode_section()
+        self.assertIn("完了条件の確認とみなす", section)
+        self.assertIn("抜けた直後に書き写す", section)
+
 
 if __name__ == "__main__":
     unittest.main()

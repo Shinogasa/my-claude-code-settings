@@ -92,6 +92,13 @@ class TestSharedInstructionIndex(unittest.TestCase):
             with self.subTest(heading=heading):
                 self.assertIn(heading, self.text)
 
+    def test_planning_defers_to_skill_routing(self):
+        # ADR 0072: 「必ずPlanモードで始める」は rules/skill-routing.md の基準表とぶつかっていた
+        section = self.text.split("## ワークフロー設計", 1)[1].split("\n## ", 1)[0]
+        self.assertNotIn("必ずPlanモード", section)
+        self.assertIn("rules/skill-routing.md", section)
+        self.assertIn("plan mode は必須ではない", section)
+
     def test_session_rules_are_always_loaded(self):
         # 常に効く必要があるruleに paths: を付けると、触るファイルが無い会話で読み込まれない
         for rule in SESSION_RULES:
