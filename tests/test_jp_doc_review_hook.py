@@ -1592,14 +1592,22 @@ class ConfluenceTests(HookCase):
         return state[f"{self.TOOL}:pageId:{page_id}"]["draft"]
 
     def test_second_post_reports_when_lint_did_not_run(self):
-        # 下書きは投稿が成功すると消えるので、知らせには下書きではなく投稿先を出し、更新を送り直すよう伝える
+        # 下書きは投稿が成功すると消えるので、端末には下書きではなく投稿先を出し、成功したら更新を送り直すよう伝える
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
         draft = self.draft_of()
         message, context = self.lint_notice(self.pre(self.REVIEWED, title="設計メモ", pageId="9", transcript=transcript))
         self.assertIn("設計メモ", message)
-        self.assertNotIn(draft, context)
         self.assertNotIn(Path(draft).name, message)
         self.assertIn("新しい下書き", context)
+
+    def test_lint_notice_points_to_draft_that_survives_a_rejected_post(self):
+        # 投稿が失敗すると、同じ本文の再送は黙って通る。残った下書きでレビューし直すよう伝える
+        transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        draft = self.draft_of()
+        _, context = self.lint_notice(self.pre(self.REVIEWED, title="設計メモ", pageId="9", transcript=transcript))
+        self.post(self.REVIEWED, title="設計メモ", pageId="9", response=STALE_RESPONSE)
+        self.assertIn(draft, context)
+        self.assertTrue(Path(draft).is_file())
 
     def test_second_post_passes_silently_when_draft_was_linted(self):
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
