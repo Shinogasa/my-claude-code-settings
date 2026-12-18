@@ -110,6 +110,48 @@ ADR 0048 は成功の判定を2つ決めた。「未確認（読んだだけ）�
 
 ---
 
+## 長時間のクラウドセッションに任せるための準備（2026-12-18 の調査）の残り
+
+クラウドのセッションは `~/.claude` 側のフック・deny 規則・`rules/` を持っていかない。今の守りはほぼすべてローカルにあるので、
+クラウドで動くのは、リポジトリに入れた `.claude/settings.json` の deny 規則だけになる（2026-12-18 に追加）。
+クラウドをたまにしか使わないため、今回は deny 規則と sandbox（ユーザー設定）だけを入れ、次の項目は見送った。
+
+### CI と、Linux で通るテスト
+
+- 下の「CIで全件テストを流す」と同じ課題。`scripts/check.sh`（まっさらな clone で動き、失敗したら非0で終わる）を作り、PR ごとに GitHub Actions で流す
+- ruleset には必須の status check、会話の解決、ブランチを最新にする要件が無い。今はテストが一度も走らないまま PR をマージできる
+- マージして本体で pull すると、`hooks/` と `rules/` がシンボリックリンク経由ですぐ効き、post-merge が `bin/persona` を実行する。マージは実質デプロイになる
+
+**決めること**: Linux で落ちるテストを直すか、CI では macOS 前提のテストを外すか。
+
+### クラウドセッションの仕上がりを確かめる仕組み
+
+Stop フック（`CLAUDE_CODE_REMOTE=true` のときだけ `scripts/check.sh` を流し、失敗したら exit 2 で戻す）、`.claude/skills/verify/SKILL.md`、
+最初のタスクの受け入れテスト、テストのコマンドを `.claude/rules/` に書くこと（`CLAUDE.md` はグローバルの指示と同じファイルなので、ここには書かない）。
+Projects のスレッドはリポジトリの deny 規則もフックも読まないので、使うならプロジェクトの指示に「完了の定義」と「触らない範囲」を書く。
+
+**決めること**: CI の後にやるか。クラウドを使う頻度が上がったら着手する（案）。
+
+### `.claude/settings.json` の deny 規則の漏れ
+
+2026-12-18 のセキュリティレビューで、ADR 0044 の2条件を満たさなかったので見送った。Bash の規則は文字列照合なので、どれを足しても補助にとどまる。
+
+- main への取り込み: `gh api ... /pulls/N/merge` が通る（main への push と force push は ruleset が止める）
+- 未コミットの変更の破棄: `git checkout -f`、`git checkout HEAD -- f`、`git switch -f` / `--discard-changes`、`git reset --merge`、`git -C <dir> reset --hard` が通る
+- 秘密の公開: `gh gist edit`、`gh release upload`、`gh issue create` / `comment`、`gh pr comment` が通る。`Read(**/.env)` は `.env.local` などに効かない
+- 日常の作業の摩擦: `git restore *` が `--staged` も、`git clean *` が `-n` も、`rm -rf *` が一時ディレクトリの掃除も止める
+
+**決めること**: 規則を広げるか（摩擦が増える）、絞るか（`git restore --worktree *` など）、このままにするか。クラウドで実際に止まった・漏れた事例が出てから決める（案）。
+
+### PR のレビュアー
+
+Pro ではマネージドの Code Review と Claude Ship を使えない（Team / Enterprise 限定）。残る選択肢は GitHub Actions で Claude を動かすか、`/code-review` を自分で回すか。
+GitHub Actions のほうは、ドキュメントでは API キーかクラウドプロバイダーの認証情報が要るとされている（サブスクリプションの OAuth トークンで動くかは未確認）。
+
+**決めること**: API キーの費用を払って PR ごとに回すか、`/code-review` を手で回すままにするか。
+
+---
+
 ## テスト実行環境と再実行の削減
 
 ### P3: Codexサンドボックスでlocalhostの待受が拒否される理由を特定する

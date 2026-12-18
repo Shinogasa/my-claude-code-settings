@@ -1,5 +1,7 @@
 .env
 settings.json
+# .claude/settings.json はプロジェクトの共有設定。クラウドのセッションへ deny 規則を持っていく唯一の経路なので追跡する
+!/.claude/settings.json
 
 # ローカル設定はマシン固有の絶対パスや接続先を含むため追跡しない。
 # ツールが退避目的でリネームする場合 (headroom は settings.local.json を
