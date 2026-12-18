@@ -112,14 +112,14 @@ ADR 0048 は成功の判定を2つ決めた。「未確認（読んだだけ）�
 
 ## 長時間のクラウドセッションに任せるための準備（2026-12-18 の調査）の残り
 
-クラウドのセッションは、`~/.claude` 側のフック・deny 規則・`rules/` を持っていかない。今の守りはほぼすべてローカルにあるので、
+クラウドのセッションは `~/.claude` 側のフック・deny 規則・`rules/` を持っていかない。今の守りはほぼすべてローカルにあるので、
 クラウドで動くのは、リポジトリに入れた `.claude/settings.json` の deny 規則だけになる（2026-12-18 に追加）。
-クラウドをたまにしか使わないため、今回は deny 規則と sandbox（ユーザー設定）だけを入れ、次は見送った。
+クラウドをたまにしか使わないため、今回は deny 規則と sandbox（ユーザー設定）だけを入れ、次の項目は見送った。
 
 ### CI と、Linux で通るテスト
 
 - 下の「CIで全件テストを流す」と同じ課題。`scripts/check.sh`（まっさらな clone で動き、失敗したら非0で終わる）を作り、PR ごとに GitHub Actions で流す
-- ruleset には、必須の status check、会話の解決、ブランチを最新にする要件が無い。今は、テストが一度も走らないまま PR をマージできる
+- ruleset には必須の status check、会話の解決、ブランチを最新にする要件が無い。今はテストが一度も走らないまま PR をマージできる
 - マージして本体で pull すると、`hooks/` と `rules/` がシンボリックリンク経由ですぐ効き、post-merge が `bin/persona` を実行する。マージは実質デプロイになる
 
 **決めること**: Linux で落ちるテストを直すか、CI では macOS 前提のテストを外すか。
@@ -132,9 +132,9 @@ Projects のスレッドはリポジトリの deny 規則もフックも読ま�
 
 **決めること**: CI の後にやるか。クラウドを使う頻度が上がったら着手する（案）。
 
-### `.claude/settings.json` の deny 規則の漏れ（2026-12-18 のセキュリティレビューで見送り）
+### `.claude/settings.json` の deny 規則の漏れ
 
-ADR 0044 の2条件を満たさなかったので見送った。Bash の規則は文字列照合なので、どれも足しても補助にとどまる。
+2026-12-18 のセキュリティレビューで、ADR 0044 の2条件を満たさなかったので見送った。Bash の規則は文字列照合なので、どれを足しても補助にとどまる。
 
 - main への取り込み: `gh api ... /pulls/N/merge` が通る（main への push と force push は ruleset が止める）
 - 未コミットの変更の破棄: `git checkout -f`、`git checkout HEAD -- f`、`git switch -f` / `--discard-changes`、`git reset --merge`、`git -C <dir> reset --hard` が通る
@@ -145,7 +145,7 @@ ADR 0044 の2条件を満たさなかったので見送った。Bash の規則�
 
 ### PR のレビュアー
 
-Pro では、マネージドの Code Review と Claude Ship を使えない（Team / Enterprise 限定）。残る選択肢は GitHub Actions で Claude を動かすか、`/code-review` を自分で回すか。
+Pro ではマネージドの Code Review と Claude Ship を使えない（Team / Enterprise 限定）。残る選択肢は GitHub Actions で Claude を動かすか、`/code-review` を自分で回すか。
 GitHub Actions のほうは、ドキュメントでは API キーかクラウドプロバイダーの認証情報が要るとされている（サブスクリプションの OAuth トークンで動くかは未確認）。
 
 **決めること**: API キーの費用を払って PR ごとに回すか、`/code-review` を手で回すままにするか。
