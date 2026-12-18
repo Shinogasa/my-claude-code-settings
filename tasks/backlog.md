@@ -132,6 +132,17 @@ Projects のスレッドはリポジトリの deny 規則もフックも読ま�
 
 **決めること**: CI の後にやるか。クラウドを使う頻度が上がったら着手する（案）。
 
+### `.claude/settings.json` の deny 規則の漏れ（2026-12-18 のセキュリティレビューで見送り）
+
+ADR 0044 の2条件を満たさなかったので見送った。Bash の規則は文字列照合なので、どれも足しても補助にとどまる。
+
+- main への取り込み: `gh api ... /pulls/N/merge` が通る（main への push と force push は ruleset が止める）
+- 未コミットの変更の破棄: `git checkout -f`、`git checkout HEAD -- f`、`git switch -f` / `--discard-changes`、`git reset --merge`、`git -C <dir> reset --hard` が通る
+- 秘密の公開: `gh gist edit`、`gh release upload`、`gh issue create` / `comment`、`gh pr comment` が通る。`Read(**/.env)` は `.env.local` などに効かない
+- 日常の作業の摩擦: `git restore *` が `--staged` も、`git clean *` が `-n` も、`rm -rf *` が一時ディレクトリの掃除も止める
+
+**決めること**: 規則を広げるか（摩擦が増える）、絞るか（`git restore --worktree *` など）、このままにするか。クラウドで実際に止まった・漏れた事例が出てから決める（案）。
+
 ### PR のレビュアー
 
 Pro では、マネージドの Code Review と Claude Ship を使えない（Team / Enterprise 限定）。残る選択肢は GitHub Actions で Claude を動かすか、`/code-review` を自分で回すか。
