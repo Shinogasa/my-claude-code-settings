@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""学習モードとdeprecated command入口の両ホスト契約を検証する。"""
+"""学習モード（予想とのずれ）とdeprecated command入口の両ホスト契約を検証する（ADR 0073）。"""
 
 import json
 import re
@@ -8,10 +8,10 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-RULE = (ROOT / "rules" / "learning-mode.md").read_text(encoding="utf-8")
+RULE_PATH = ROOT / "rules" / "learning-mode.md"
+RULE = RULE_PATH.read_text(encoding="utf-8")
 SKILL = ROOT / "skills" / "learning-mode" / "SKILL.md"
-DELTA_SUPPLEMENTS = ROOT / "skills" / "learning-mode" / "references" / "delta-supplements.md"
-RATIONALIZATIONS = ROOT / "skills" / "learning-mode" / "references" / "rationalizations.md"
+REFERENCES = ROOT / "skills" / "learning-mode" / "references"
 SETTINGS = json.loads((ROOT / "settings.json.template").read_text(encoding="utf-8"))
 PLUGIN_POLICY = json.loads(
     (ROOT / "codex" / "plugin-policy.json").read_text(encoding="utf-8")
@@ -20,117 +20,42 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 CLAUDE = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
 SETUP = (ROOT / "setup.sh").read_text(encoding="utf-8")
 OUTPUT_RULE = (ROOT / "rules" / "output-formatting.md").read_text(encoding="utf-8")
+LEARNING_README = (ROOT / "learning" / "README.md").read_text(encoding="utf-8")
 SKILL_MANIFEST = json.loads(
     (ROOT / "manifests" / "skills.json").read_text(encoding="utf-8")
 )
+GAP_MODES = ("generate", "read", "review", "handwrite")
 
 
-class TestLearningBoundaryContract(unittest.TestCase):
-    """設計Predictと独立したコード学習の境界を固定する。"""
+class TestGapRuleContract(unittest.TestCase):
+    """常時ruleが、出題と採点をやめて予想とのずれだけを扱うことを固定する。"""
 
-    def test_old_code_participation_protocol_is_removed(self):
-        self.assertNotIn("## コード参加（Predictの代替イベント）", RULE)
-        self.assertNotIn("Predict とコード参加", RULE)
-        self.assertNotIn("意味のある5〜10行", RULE)
+    def test_rule_is_small_always_on_and_has_no_path_filter(self):
+        self.assertTrue(RULE.startswith("---\nalwaysApply: true\n---\n"))
+        self.assertNotIn("paths:", RULE)
+        # 旧版は約13KBだった。常時読み込む量を減らす
+        self.assertLess(len(RULE.encode("utf-8")), 6000)
 
-    def test_code_learning_is_delegated_to_its_skill(self):
-        self.assertIn("skills/code-learning/SKILL.md", RULE)
-        self.assertIn("同じ箇所で二重に", RULE)
-        self.assertIn("合計最大2イベント", RULE)
-
-    def test_predict_layer_gate_does_not_exclude_code_practice(self):
-        self.assertIn("L2", RULE)
-        self.assertIn("コード学習には適用しない", RULE)
-        self.assertEqual(RULE.count("- **上限:"), 1)
-
-    def test_common_policy_is_single_owner_for_routing_disclosure_and_storage(self):
-        code_rule = (ROOT / "rules" / "code-learning.md").read_text(encoding="utf-8")
-        code_skill = (ROOT / "skills" / "code-learning" / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("## 両学習モードの共通方針", RULE)
-        for marker in (
-            "同じ能力・同じ解法",
-            "合計最大2イベント",
-            "理由まで回答する前",
-            "status",
-            "未保存",
-        ):
+    def test_rule_names_four_scenes_and_no_scoring(self):
+        for mode in GAP_MODES:
+            with self.subTest(mode=mode):
+                self.assertIn(f"（{mode}）", RULE)
+        for marker in ("出題も採点もしない", "一致率", "習得の証拠にしない", "ADR 0073"):
             with self.subTest(marker=marker):
                 self.assertIn(marker, RULE)
-        for consumer in (code_rule, code_skill):
-            with self.subTest(consumer=consumer[:30]):
-                self.assertIn("rules/learning-mode.md", consumer)
-                self.assertIn("共通方針", consumer)
 
-    def test_cap_is_two_per_task_including_read_and_focus_area(self):
-        # 重点学習中でも上限を広げず、Readも合計2イベントの枠に含める
-        self.assertIn("1タスクあたり合計最大2イベント", RULE)
-        self.assertIn("Readもこの枠に含める", RULE)
-        self.assertIn("重点学習中の領域でも変えない", RULE)
-        for removed in ("コード学習は最大3イベント", "合計の上限は設けない", "Readは別枠"):
-            with self.subTest(removed=removed):
-                self.assertNotIn(removed, RULE)
-
-    def test_cap_reached_candidates_are_not_recorded(self):
-        # 上限到達のoperationは保存しない。保存済みのoperationは旧運用として読み取りだけに残る
-        self.assertNotIn("cap_reached", RULE)
-        self.assertIn("出題も記録もせずに通常作業を続ける", RULE)
-        code_readme = (ROOT / "learning" / "code" / "README.md").read_text(encoding="utf-8")
-        self.assertIn("## operation record（旧運用・読み取りのみ）", code_readme)
-        self.assertIn("新規には保存しない", code_readme)
-
-    def test_global_instructions_do_not_duplicate_cap_values(self):
-        # 上限の数値は共通方針だけが持つ。CLAUDE.mdは宣言と参照だけを持つ
-        self.assertNotIn("上限2回", CLAUDE)
-        self.assertNotIn("最大1回", CLAUDE)
-        self.assertNotIn("最大2回", CLAUDE)
-        self.assertIn("重点学習中", CLAUDE)
-        # 宣言は上限を変えない。operationを保存しないので cap_reached も見ない
-        self.assertNotIn("上限がこの宣言で変わる", CLAUDE)
-        self.assertNotIn("cap_reached", CLAUDE)
-
-    def test_multiple_options_do_not_force_predict_and_hit_rate_is_not_mastery(self):
-        self.assertIn("複数案", RULE)
-        self.assertIn("強制発火", RULE)
-        self.assertNotIn("必ず発火する場面: こちらが複数案", RULE)
-        self.assertNotIn("外した予測ほど後の定着に効く", RULE)
-        self.assertIn("結論の一致", RULE)
-        self.assertIn("習得の証拠", RULE)
-
-    def test_retention_candidate_requires_related_work_after_seven_days(self):
-        self.assertIn("7日以上", RULE)
-        self.assertIn("関連実作業", RULE)
-        self.assertIn("保持は未確認", RULE)
-
-
-class TestLearningModeSplit(unittest.TestCase):
-    """常時ruleと発火後のskillの所在・開示順・配布契約を固定する。"""
-
-    def skill_text(self):
-        """skillが未作成なら、欠落したパスを示して失敗する。"""
-        self.assertTrue(SKILL.is_file(), f"skillが見つからない: {SKILL}")
-        return SKILL.read_text(encoding="utf-8")
-
-    def reference_text(self, path):
-        """補助資料が未作成なら、欠落したパスを示して失敗する。"""
-        self.assertTrue(path.is_file(), f"補助資料が見つからない: {path}")
-        return path.read_text(encoding="utf-8")
-
-    def test_always_on_rule_is_small_and_has_no_path_filter(self):
-        """判定ruleが常時読み込めるサイズとfrontmatterを保つ。"""
-        self.assertLess(len(RULE), 6000)
-        self.assertNotIn("paths:", RULE)
-
-    def test_always_on_rule_does_not_duplicate_procedures(self):
-        """詳細手順とDelta書式が常時ruleに残る退行を検出する。"""
-        for marker in (
-            "## ★ Delta の返し方", "## 概念名の供給", "## 定石の供給",
-            "## 次の問いの立て方", "## 合理化防止", "★ Delta ───",
-        ):
+    def test_rule_turns_off_on_request_and_respects_explanations(self):
+        for marker in ("「任せる」", "「急ぎ」", "「学習なし」", "パスしてよい", "説明や助言を求めたら"):
             with self.subTest(marker=marker):
-                self.assertFalse(marker in RULE, f"常時ruleに手順が残っている: {marker}")
+                self.assertIn(marker, RULE)
 
-    def test_always_on_rule_names_skill_entry_and_recovery(self):
-        """発火時とcompact後に詳細手順へ到達できるようにする。"""
+    def test_rule_keeps_the_answer_out_of_the_ask(self):
+        # 予想を頼む前に方針や答えを見せると、予想にならない
+        for marker in ("答えになる情報", "ターンを終える", "既に方針や関数名を示した後"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, RULE)
+
+    def test_rule_names_skill_entry_and_recovery(self):
         for marker in (
             "skills/learning-mode/SKILL.md",
             "~/.claude/skills/learning-mode/SKILL.md",
@@ -138,132 +63,141 @@ class TestLearningModeSplit(unittest.TestCase):
             "skillを再読", "導入未完了",
         ):
             with self.subTest(marker=marker):
-                self.assertTrue(marker in RULE, f"常時ruleの入口が欠けている: {marker}")
+                self.assertIn(marker, RULE)
 
-    def test_always_on_rule_keeps_pre_disclosure_guards(self):
-        """予測前に答えを漏らさないためのホスト別停止手段と禁止を保つ。"""
-        for marker in ("AskUserQuestion", "（推奨）", "理由を聞く前", "上書き宣言"):
+    def test_rule_saves_only_through_status_and_reports_unsaved(self):
+        for marker in ("learning-store.py status", "未保存", "ずれが無ければ記録しない"):
             with self.subTest(marker=marker):
-                self.assertTrue(marker in RULE, f"開示前の禁止事項が欠けている: {marker}")
+                self.assertIn(marker, RULE)
 
-    def test_skill_frontmatter_describes_post_gate_use(self):
-        """skill一覧から発火後の用途を判別できるようにする。"""
+    def test_retired_machinery_stays_out_of_rule(self):
+        for removed in (
+            "★ Delta", "★ Predict", "固定3軸", "上書き宣言", "L2優先", "合計最大2イベント",
+            "skills/code-learning", "rules/code-learning.md", "capability_id", "ヒント",
+        ):
+            with self.subTest(removed=removed):
+                self.assertNotIn(removed, RULE)
+
+    def test_grilling_does_not_double_ask(self):
+        self.assertIn("grilling", RULE)
+
+
+class TestGapSkillContract(unittest.TestCase):
+    """発火後のskillの流れ・書式・記録を固定する。"""
+
+    def skill_text(self):
+        self.assertTrue(SKILL.is_file(), f"skillが見つからない: {SKILL}")
+        return SKILL.read_text(encoding="utf-8")
+
+    def test_frontmatter_describes_post_gate_use(self):
         skill = self.skill_text()
         self.assertTrue(skill.startswith("---\nname: learning-mode\n"))
         self.assertIn("description: Use when", skill)
 
-    def test_skill_steps_follow_learning_event_order(self):
-        """予測と理由の後に答えと記録が来る順序を固定する。"""
+    def test_steps_ask_before_work_and_record_last(self):
         skill = self.skill_text()
-        headings = ("## ループ", "## 予測フェーズ", "## 理由フェーズ", "## ★ Delta", "## 記録")
-        for heading in headings:
-            self.assertIn(heading, skill)
+        headings = ("## 流れ", "## 予想を頼む", "## ずれを返す", "## 本人の一言", "## 記録")
         positions = [skill.index(heading) for heading in headings]
         self.assertEqual(positions, sorted(positions))
 
-    def test_skill_contains_feedback_storage_and_reference_entries(self):
-        """Deltaの評価軸、抽象化、補助資料への入口を保つ。"""
+    def test_gap_block_lists_only_differences_without_grades(self):
         skill = self.skill_text()
-        for marker in (
-            "★ Delta ───", "トレードオフ", "失敗モード", "前提の検証",
-            "全軸充足", 'kind: "decision"', "PUBLIC",
-            "references/delta-supplements.md", "references/rationalizations.md",
-        ):
+        section = skill[skill.index("## ずれを返す"):skill.index("## 本人の一言")]
+        for marker in ("★ ずれ ───", "予想:", "実際:", "ずれ:", "違った所だけ", "評価しない"):
             with self.subTest(marker=marker):
-                self.assertIn(marker, skill)
-
-    def test_predict_answers_user_question_and_gives_context_first(self):
-        """質問を問いで置き換えず、文脈と理由を添え、有力案の漏れを確かめてから問う。"""
-        skill = self.skill_text()
-        predict = skill[skill.index("## 予測フェーズ"):skill.index("## 理由フェーズ")]
-        for marker in (
-            "### ユーザーの質問に先に答える",
-            "### 問いの前に、出題の経緯を書く",
-            "何を決める問いか",
-            "はっきり言えるときだけ",
-            "### 有力な案が漏れていないか確かめる",
-        ):
-            with self.subTest(marker=marker):
-                self.assertIn(marker, predict)
-        self.assertIn("出題の経緯", RULE)
-        self.assertIn(
-            "質問に答えると説明になる",
-            self.reference_text(RATIONALIZATIONS),
-        )
-
-    def test_skill_fits_disclosure_limits(self):
-        """compact後の再読に使える短いskillを保つ。"""
-        skill = self.skill_text()
-        self.assertLess(skill.count("\n"), 500)
-        self.assertLessEqual(len(skill), 8000)
-
-    def test_references_keep_record_lookup_key_and_gate_terms(self):
-        """過去記録の検索キーと合理化防止の判定語を保つ。"""
-        self.assertIn("次に同種の判断で確認する問い", self.reference_text(DELTA_SUPPLEMENTS))
-        rationalizations = self.reference_text(RATIONALIZATIONS)
-        self.assertIn("層ゲート", rationalizations)
-        self.assertIn("下限", rationalizations)
-
-    def test_rationalizations_do_not_push_overfiring_or_nitpicking(self):
-        """論点の捏造、重箱の隅の指摘、定石のひねり出しを求めない。"""
-        rationalizations = self.reference_text(RATIONALIZATIONS)
-        for removed in ("「見つからない」は「探していない」と区別がつかない",
-                        "評価を投げ出すことになる", "調べていないだけ"):
+                self.assertIn(marker, section)
+        for removed in ("met", "partial", "missing", "全軸充足", "正解"):
             with self.subTest(removed=removed):
-                self.assertNotIn(removed, rationalizations)
-        for marker in ("無理に論点を捏造せず通常開発の速度を優先する",
-                       "重箱の隅", "自明でないコード定石が無いときは、無理に出さず省いてよい"):
-            with self.subTest(marker=marker):
-                self.assertIn(marker, rationalizations)
+                self.assertNotIn(removed, section)
 
-    def test_all_axes_met_is_accepted_without_forced_critique(self):
-        """全軸充足なら妥当と認めて終え、破れる条件の見出しを求めない（Pythonはこの見出しを読まない）。"""
+    def test_explanation_comes_after_the_users_own_reason(self):
         skill = self.skill_text()
-        self.assertNotIn("基準が破れる条件", skill)
-        self.assertNotIn("無指摘で終えない", skill)
-        self.assertIn("欠点を無理に探して批判しない", skill)
-        self.assertIn("全軸充足なら省く", skill)
-        self.assertIn("全軸充足）回は、次の問いを省く", self.reference_text(DELTA_SUPPLEMENTS))
+        section = skill[skill.index("## 本人の一言"):skill.index("## 記録")]
+        for marker in ("一言を受けてから", "パス"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, section)
 
-    def test_supplement_reference_returns_to_skill_from_its_directory(self):
-        """補助資料から判断原則の説明へ相対パスで戻れるようにする。"""
-        self.assertIn("`../SKILL.md`「過去の判断原則を接続する」", self.reference_text(DELTA_SUPPLEMENTS))
+    def test_skill_covers_every_scene(self):
+        skill = self.skill_text()
+        for heading in ("### 生成前の予想", "### 読む前の予想", "### レビューの問い", "### 月1回の手書き"):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, skill)
+        handwrite = skill[skill.index("### 月1回の手書き"):]
+        self.assertIn("本人が始めたときだけ", handwrite)
 
-    def test_common_policy_has_only_one_owner(self):
-        """上限と共通方針の正本がrule以外に複製されないようにする。"""
-        for text in (self.skill_text(), self.reference_text(DELTA_SUPPLEMENTS),
-                     self.reference_text(RATIONALIZATIONS)):
-            for marker in ("## 両学習モードの共通方針", "- **上限:"):
-                with self.subTest(marker=marker):
-                    self.assertNotIn(marker, text)
+    def test_record_section_uses_gap_kind_and_public_safety(self):
+        skill = self.skill_text()
+        record = skill[skill.index("## 記録"):]
+        for marker in ('"kind": "gap"', "## 予想", "## 実際", "## ずれ", "## 本人の一言",
+                       "learning-store.py gaps", "PUBLIC", "判断に迷ったら書かない"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, record)
+        for mode in GAP_MODES:
+            with self.subTest(mode=mode):
+                self.assertIn(f"`{mode}`", record)
 
-    def test_manifest_distributes_skill_to_both_hosts(self):
-        """新skillがshared分類から配布されることを固定する。"""
+    def test_skill_is_short_and_host_neutral(self):
+        skill = self.skill_text()
+        self.assertLessEqual(len(skill), 9000)
+        self.assertIsNone(re.search(r"\bClaude Code\b", skill))
+        for forbidden in ("/Users/", "~/garage"):
+            self.assertNotIn(forbidden, skill)
+
+    def test_skill_does_not_bring_back_scoring(self):
+        skill = self.skill_text()
+        for removed in ("★ Delta", "★ Code Delta", "固定3軸", "事前検死", "独立した成功", "転移確認"):
+            with self.subTest(removed=removed):
+                self.assertNotIn(removed, skill)
+
+
+class TestRetiredFilesAndIndexes(unittest.TestCase):
+    """退役したファイルと、それを指していた入口を固定する。"""
+
+    def test_retired_files_are_gone(self):
+        for path in (
+            ROOT / "rules" / "code-learning.md",
+            ROOT / "skills" / "code-learning",
+            REFERENCES / "axes.md",
+            REFERENCES / "rationalizations.md",
+            REFERENCES / "delta-supplements.md",
+        ):
+            with self.subTest(path=path.relative_to(ROOT)):
+                self.assertFalse(path.exists())
+
+    def test_language_references_moved_next_to_the_skill(self):
+        for name in ("go-patterns.md", "kotlin-patterns.md", "go-conventions.md", "kotlin-conventions.md"):
+            with self.subTest(name=name):
+                self.assertTrue((REFERENCES / name).is_file())
+
+    def test_observation_reference_stays(self):
+        self.assertTrue((REFERENCES / "observations.md").is_file())
+
+    def test_manifest_distributes_only_the_gap_skill(self):
         self.assertIn("learning-mode", SKILL_MANIFEST["shared"])
+        self.assertNotIn("code-learning", SKILL_MANIFEST["shared"])
 
-    def test_shared_skill_files_do_not_depend_on_host_name(self):
-        """sharedのskillと補助資料にホスト固有の実行契約を置かない。"""
-        for text in (self.skill_text(), self.reference_text(DELTA_SUPPLEMENTS),
-                     self.reference_text(RATIONALIZATIONS)):
-            self.assertIsNone(re.search(r"\bClaude Code\b", text))
+    def test_claude_profile_splits_deep_and_reading_languages(self):
+        for marker in ("深く学ぶ言語: Kotlin、Ruby（Rails）", "読めればよい言語: Go、TypeScript"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, CLAUDE)
+        for removed in ("重点学習中: Go", "rules/code-learning.md", "★ Code Delta", "★ Delta"):
+            with self.subTest(removed=removed):
+                self.assertNotIn(removed, CLAUDE)
+        self.assertIn("判定は `rules/learning-mode.md`、手順と書式は `skills/learning-mode/SKILL.md`", CLAUDE)
 
-    def test_removed_legacy_protocol_stays_out_of_skill_and_references(self):
-        """旧コード参加プロトコルなどが移動先へ復活しないようにする。"""
-        forbidden = (
-            "## コード参加（Predictの代替イベント）", "Predict とコード参加",
-            "意味のある5〜10行", "必ず発火する場面: こちらが複数案",
-            "外した予測ほど後の定着に効く",
-        )
-        for text in (self.skill_text(), self.reference_text(DELTA_SUPPLEMENTS),
-                     self.reference_text(RATIONALIZATIONS)):
-            for marker in forbidden:
-                with self.subTest(marker=marker):
-                    self.assertNotIn(marker, text)
+    def test_learning_readme_documents_gap(self):
+        for marker in ('kind: "gap"', '"$LEARNING_STORE" gaps', "ADR 0073"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, LEARNING_README)
 
-    def test_claude_guidance_points_to_rule_and_skill_owners(self):
-        """学習モードの判定と手順を別の正本へ案内する。"""
-        self.assertTrue("判定は `rules/learning-mode.md`、手順と書式は `skills/learning-mode/SKILL.md`" in CLAUDE)
-        self.assertTrue("`skills/learning-mode/SKILL.md` の抽象化ルール参照" in CLAUDE)
+    def test_readme_directory_tree_names_the_skill(self):
+        self.assertIn("├── learning-mode/", README)
+        self.assertIn("学習モードの判定と共通方針", README)
+        self.assertNotIn("code-learning", README)
+
+
+class TestOutputReport(unittest.TestCase):
+    """学習とは別に残る、完了報告と出力スタイルの契約。"""
 
     def test_review_and_design_style_is_retired(self):
         """学習と重複していた出力スタイルを、ファイルと既定設定の両方から外す。"""
@@ -282,11 +216,6 @@ class TestLearningModeSplit(unittest.TestCase):
         for label in ("`AIが決めたこと:`", "`理由:`", "`残るリスク・未確認:`"):
             with self.subTest(label=label):
                 self.assertIn(label, OUTPUT_RULE)
-
-    def test_readme_directory_tree_names_split_responsibilities(self):
-        """ディレクトリ一覧から新skillと軽量ruleを見つけられる。"""
-        self.assertTrue("├── learning-mode/" in README)
-        self.assertTrue("学習モードの判定と共通方針" in README)
 
 
 class TestLearningPluginPolicy(unittest.TestCase):
@@ -330,81 +259,6 @@ class TestSharedSkillPortability(unittest.TestCase):
                 with self.subTest(skill=skill_name, pattern=pattern):
                     self.assertIsNone(re.search(pattern, text))
 
-
-
-class TestAxesContract(unittest.TestCase):
-    """設計Predictを固定3軸で数え、欠落時だけ追加で問う契約を固定する（ADR 0058）。"""
-
-    AXES_REFERENCE = ROOT / "skills" / "learning-mode" / "references" / "axes.md"
-
-    def test_axes_reference_defines_values_premortem_and_cli(self):
-        self.assertTrue(self.AXES_REFERENCE.is_file(), f"補助資料が見つからない: {self.AXES_REFERENCE}")
-        text = self.AXES_REFERENCE.read_text(encoding="utf-8")
-        for marker in (
-            "met", "partial", "missing", "not_applicable", "事実の主張",
-            "learning-store.py axes", "schema_version: 2",
-            # 失敗モードは事前検死に絞り、軽微で戻せる変更では該当なしを使える
-            "事前検死", "最もありそうな破綻シナリオ1つ", "容易に戻せる変更", "値を下げるために欠点を探さない",
-            # axes が missing の回の次の問いを引く見出し（store.py の NEXT_QUESTION_HEADINGS）
-            "## 次に同種の判断で確認する問い",
-            "固定12領域",
-        ):
-            with self.subTest(marker=marker):
-                self.assertIn(marker, text)
-        self.assertNotIn("## 追加の問い", text)
-
-    def test_reason_phase_asks_three_points_once_and_goes_to_delta(self):
-        skill = SKILL.read_text(encoding="utf-8")
-        self.assertIn("references/axes.md", skill)
-        reason = skill[skill.index("## 理由フェーズ"):skill.index("## ★ Delta")]
-        for marker in ("トレードオフ:", "事前検死:", "前提の検証:", "1往復", "再質問を挟まずに",
-                       "`tradeoff`", "`failure_mode`", "`assumption_check`"):
-            with self.subTest(marker=marker):
-                self.assertIn(marker, reason)
-        self.assertNotIn("### 追加の問い", skill)
-        self.assertNotIn("1メッセージに1問", skill)
-
-    def test_premortem_has_two_fixed_wordings_by_domain(self):
-        # 2問目だけ、設計・実装方針と原因分析・レビュー力で文面を差し替える。1問目と3問目は共通
-        skill = SKILL.read_text(encoding="utf-8")
-        reason = skill[skill.index("## 理由フェーズ"):skill.index("## ★ Delta")]
-        for marker in (
-            "設計判断・実装方針（案や方針を選ぶ問い）",
-            "`2. 事前検死: 本番導入後にこの案が失敗したと仮定して、最もありそうな破綻原因1つと、その検知手段か切り戻し・互換性の扱い`",
-            "原因分析・レビュー力（原因レイヤーや最優先リスクを選ぶ問い）",
-            "`2. 事前検死: その見立てが外れていた（別の箇所や別のリスクが本丸だった）と仮定して、生じる手戻り・見落とし1つと、外れに早く気づく観測・確認手段`",
-            "1問目と3問目はどの判断でも同じ文面で出し、2問目は上の2つ以外の文面にしない",
-            "この判断に固有のヒント",
-        ):
-            with self.subTest(marker=marker):
-                self.assertIn(marker, reason)
-        self.assertNotIn("どの判断でも同じ文面で出す。", reason)
-        for path in (SKILL, self.AXES_REFERENCE):
-            with self.subTest(path=path.name):
-                text = path.read_text(encoding="utf-8")
-                self.assertIn("見立てが外れたときの悪影響1つ", text)
-                self.assertIn("外れを検知する反証・観測手段", text)
-
-    def test_skill_and_axes_point_to_fixed_capability_ids(self):
-        # 一覧の正本は rule。skill と axes.md は rule を指す
-        self.assertIn("設計Predict（12領域）", RULE)
-        for path in (SKILL, self.AXES_REFERENCE):
-            with self.subTest(path=path.name):
-                text = path.read_text(encoding="utf-8")
-                self.assertIn("固定12領域", text)
-                self.assertIn("rules/learning-mode.md", text)
-
-    def test_rule_counts_predict_by_fixed_axes(self):
-        self.assertIn("固定3軸で数える", RULE)
-
-    def test_shared_axes_documents_have_no_machine_paths(self):
-        for path in (SKILL, self.AXES_REFERENCE):
-            if not path.is_file():
-                continue
-            text = path.read_text(encoding="utf-8")
-            for forbidden in ("/Users/", "~/garage"):
-                with self.subTest(path=path.name, forbidden=forbidden):
-                    self.assertNotIn(forbidden, text)
 
 
 if __name__ == "__main__":

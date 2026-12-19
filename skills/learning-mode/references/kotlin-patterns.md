@@ -1,8 +1,8 @@
-# Kotlin パターンカタログ（Read の候補発見用）
+# Kotlin パターンカタログ（ずれの補足用）
 
-AIが生成・提示した Kotlin コードから、コード学習の Read（読解）の候補を見つけるための材料。
-発火条件ではない。候補にできるかは `skills/code-learning/SKILL.md` の候補選定と「Read（読解）」の節、
-`rules/learning-mode.md` の共通方針で判断する（このrepoの外へコピーするときは、この段落を書き換える）。
+もとはコード学習の Read（読解）の候補を見つけるための材料だった。コード学習は ADR 0073 で退役し、
+今は、予想とのずれを補足するときに Kotlin の定石を示す材料として使う（`../SKILL.md` の「本人の一言」）。
+「予測できる変更の例」と「採点の観点」の欄名は当時のままで、出題や採点には使わない（このrepoの外へコピーするときは、この段落を書き換える）。
 
 対象のバージョン: Kotlin 2.1.0、JVM 21、kotlinx.coroutines 1.10.1、kotlinx.serialization 1.5.1、Ktor 2.3.12、Kotest 5.9.1、MockK 1.14.5。
 バージョンを上げたら、`tools/catalog-verify/kotlin/` の検証テストを新しいバージョンで流し直してから記述を直す。
