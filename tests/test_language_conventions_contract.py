@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-REFS = ROOT / "skills" / "code-learning" / "references"
+REFS = ROOT / "skills" / "learning-mode" / "references"
 
 RULES = {
     "go": ROOT / "rules" / "go-conventions.md",
@@ -70,8 +70,8 @@ class LanguageConventionsContract(unittest.TestCase):
             name = REFERENCES[lang].name
             with self.subTest(lang=lang):
                 text = read(path)
-                self.assertIn(f"~/.claude/skills/code-learning/references/{name}", text)
-                self.assertIn(f"~/.agents/skills/code-learning/references/{name}", text)
+                self.assertIn(f"~/.claude/skills/learning-mode/references/{name}", text)
+                self.assertIn(f"~/.agents/skills/learning-mode/references/{name}", text)
 
     def test_rule_stays_short(self):
         for lang, path in RULES.items():
