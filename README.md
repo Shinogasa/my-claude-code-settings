@@ -577,7 +577,7 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 ├── learning/                    # 旧学習ログ（読み取り専用。新規記録は専用学習store）
 │   ├── entries/                 #   設計Predict / ★ Delta
 │   └── code/                    #   コード学習のschema
-├── docs/                        # ADR（docs/adr/）、設計書・計画（docs/superpowers/）、調査記録
+├── docs/                        # ADR（docs/adr/）、設計書・計画（docs/superpowers/）、調査記録、見直し用のプロンプト（refactor-prompts.md）
 ├── tasks/                       # backlog.md（todo/ は追跡しない）
 ├── tests/                       # テスト（tests/run.sh で実行）
 ├── .githooks/                   # 禁止パターンを検査する pre-commit、ペルソナを戻す post-checkout / post-merge
