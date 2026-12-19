@@ -1,7 +1,7 @@
 ---
 adr: 12
 date: 2026-09-17
-status: accepted
+status: superseded by 0073
 ---
 
 # 実作業でコード理解を鍛える学習モードを独立させる
