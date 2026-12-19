@@ -1,4 +1,4 @@
-// Kotlin パターンカタログ（skills/code-learning/references/kotlin-patterns.md）の
+// Kotlin パターンカタログ（skills/learning-mode/references/kotlin-patterns.md）の
 // 「確認: 実行」を裏付ける検証テスト。版はカタログの冒頭に書いた版に固定する。
 plugins {
     kotlin("jvm") version "2.1.0"

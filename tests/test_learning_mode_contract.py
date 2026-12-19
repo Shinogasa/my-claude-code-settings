@@ -186,7 +186,7 @@ class TestRetiredFilesAndIndexes(unittest.TestCase):
         self.assertIn("判定は `rules/learning-mode.md`、手順と書式は `skills/learning-mode/SKILL.md`", CLAUDE)
 
     def test_learning_readme_documents_gap(self):
-        for marker in ('kind: "gap"', "learning-store.py\" gaps", "ADR 0073"):
+        for marker in ('kind: "gap"', '"$LEARNING_STORE" gaps', "ADR 0073"):
             with self.subTest(marker=marker):
                 self.assertIn(marker, LEARNING_README)
 
