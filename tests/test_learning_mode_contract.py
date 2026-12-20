@@ -22,6 +22,7 @@ SETUP = (ROOT / "setup.sh").read_text(encoding="utf-8")
 OUTPUT_RULE = (ROOT / "rules" / "output-formatting.md").read_text(encoding="utf-8")
 LEARNING_README = (ROOT / "learning" / "README.md").read_text(encoding="utf-8")
 ADR = (ROOT / "docs" / "adr" / "0073-learning-by-prediction-gaps.md").read_text(encoding="utf-8")
+SKILL_ROUTING = (ROOT / "rules" / "skill-routing.md").read_text(encoding="utf-8")
 SKILL_MANIFEST = json.loads(
     (ROOT / "manifests" / "skills.json").read_text(encoding="utf-8")
 )
@@ -84,6 +85,21 @@ class TestGapRuleContract(unittest.TestCase):
 
     def test_rule_marks_every_ask_so_it_can_be_counted(self):
         self.assertIn("`★ 予想`", RULE)
+
+    def test_rule_resolves_plan_first_procedures(self):
+        section = RULE[RULE.index("## 予想を頼むとき"):RULE.index("## 記録")]
+        for marker in ("方針だけを示した段階なら、計画を書く前に頼む",
+                       "この決まりを優先し、予想を先に頼む"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, section)
+
+    def test_rule_marker_leads_the_ask_not_the_whole_message(self):
+        self.assertIn("予想を頼む部分は `★ 予想` の行から始める", RULE)
+        self.assertNotIn("予想を頼むメッセージは `★ 予想` の行で始める", RULE)
+
+    def test_rule_asks_read_predictions_for_deep_languages_too(self):
+        row = next(line for line in RULE.splitlines() if line.startswith("| 読む前の予想（read）"))
+        self.assertIn("深く学ぶ言語と読めればよい言語", row)
 
     def test_grilling_does_not_double_ask(self):
         self.assertIn("grilling", RULE)
@@ -175,6 +191,12 @@ class TestGapSkillContract(unittest.TestCase):
         section = skill[skill.index("## 本人の一言"):skill.index("## 記録")]
         self.assertIn("書籍名・記事名・章番号は出さない", section)
 
+    def test_read_section_uses_catalog_detection_points(self):
+        skill = self.skill_text()
+        section = skill[skill.index("### 読む前の予想"):skill.index("### レビューの問い")]
+        self.assertTrue(section.splitlines()[2].startswith("深く学ぶ言語と読めればよい言語で"))
+        self.assertIn("「検出」", section)
+
     def test_skill_is_short_and_host_neutral(self):
         skill = self.skill_text()
         self.assertLessEqual(len(skill), 9000)
@@ -226,6 +248,14 @@ class TestRetiredFilesAndIndexes(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, OUTPUT_RULE)
 
+    def test_skill_routing_stops_pstack_for_predictions(self):
+        self.assertNotIn("学習モードの出題", SKILL_ROUTING)
+        self.assertIn("学習モードで予想を頼むとき", SKILL_ROUTING)
+
+    def test_claude_profile_asks_deep_languages_to_predict_reading_too(self):
+        line = next(l for l in CLAUDE.splitlines() if l.startswith("- 深く学ぶ言語:"))
+        self.assertIn("読む前", line)
+
     def test_manifest_distributes_only_the_gap_skill(self):
         self.assertIn("learning-mode", SKILL_MANIFEST["shared"])
         self.assertNotIn("code-learning", SKILL_MANIFEST["shared"])
@@ -266,9 +296,14 @@ class TestAdrLanguageReason(unittest.TestCase):
 
 
     def test_adr_review_condition_compares_asks_with_gaps(self):
-        for marker in ("`★ 予想`", "会話記録"):
+        section = ADR[ADR.index("### 見直す条件"):ADR.index("## 根拠")]
+        for marker in ("会話記録", "行頭が `★ 予想`", "tool_result", "`generate`・`read`",
+                       "codex-personal", "場面が無かった月"):
             with self.subTest(marker=marker):
-                self.assertIn(marker, ADR)
+                self.assertIn(marker, section)
+
+    def test_adr_records_that_deep_languages_also_predict_reading(self):
+        self.assertIn("読む前の予想は深く学ぶ言語でも頼む", ADR)
 
     def test_adr_table_covers_every_kept_mechanism(self):
         table = ADR[ADR.index("### 各仕組みが防ぐ失敗"):ADR.index("## 検討した代替案")]

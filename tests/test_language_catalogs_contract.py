@@ -43,6 +43,8 @@ class LanguageCatalogContract(unittest.TestCase):
                     with self.subTest(catalog=catalog.name, removed=removed):
                         self.assertNotIn(removed, text)
                 self.assertGreaterEqual(len(items), 1)
+                # 読む前の予想では、変えた結果ではなく、何をするかを1行で書いてもらう
+                self.assertIn("何をするかを1行", text)
             for item in items:
                 with self.subTest(catalog=catalog.name, item=item.splitlines()[0]):
                     for field in ("- 能力ID: ", "- 検出: ", "- 変えて確かめる例: ", "- 読むときの観点: ",
