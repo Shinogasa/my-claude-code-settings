@@ -21,17 +21,16 @@ CAPABILITY_ID_LINE = re.compile(r"^- 能力ID: `([a-z0-9]+(?:-[a-z0-9]+)+)`$", r
 class LanguageCatalogContract(unittest.TestCase):
     def test_go_catalog_hides_grading_points_and_drops_style_items(self):
         text = GO_CATALOG.read_text(encoding="utf-8")
-        self.assertIn("採点の観点", text)
-        self.assertIn("回答の前には本人に見せない", text)
+        self.assertNotIn("採点", text)
         self.assertNotIn("問う範囲", text)
         for removed in ("早期 return", "レシーバと命名", "interface の置き場所"):
             with self.subTest(removed=removed):
                 self.assertNotIn(removed, text)
-        for added in ("予測できる変更", "goleak", "WithContext", "Go 1.22"):
+        for added in ("変えて確かめる例", "goleak", "WithContext", "Go 1.22"):
             with self.subTest(added=added):
                 self.assertIn(added, text)
 
-    def test_every_catalog_hides_grading_and_cites_sources(self):
+    def test_every_catalog_uses_reading_fields_and_cites_sources(self):
         # 選定と主張の根拠を項目ごとに辿れるようにする（ADR 0052、ADR 0060）
         self.assertGreaterEqual(len(CATALOGS), 2)
         for catalog in CATALOGS:
@@ -39,16 +38,14 @@ class LanguageCatalogContract(unittest.TestCase):
             items = text.split("\n### ")[1:]
             with self.subTest(catalog=catalog.name):
                 self.assertIn("## 選定の基準", text)
-                self.assertIn("採点の観点", text)
-                self.assertIn("本人に見せない", text)
-                self.assertNotIn("問う範囲", text)
-                # 予測できる変更の例は、出題時にAIが変更を指定するために使う
-                self.assertNotIn("「予測できる変更の例」と「採点の観点」は本人に見せない", text)
-                self.assertIn("具体的な変更箇所・変更内容を1つ指定するために使う", text)
+                # 出題と採点は ADR 0073 で退役した。欄名と説明に残さない
+                for removed in ("採点", "本人に見せない", "出題", "問う範囲"):
+                    with self.subTest(catalog=catalog.name, removed=removed):
+                        self.assertNotIn(removed, text)
                 self.assertGreaterEqual(len(items), 1)
             for item in items:
                 with self.subTest(catalog=catalog.name, item=item.splitlines()[0]):
-                    for field in ("- 能力ID: ", "- 検出: ", "- 予測できる変更の例: ", "- 採点の観点: ",
+                    for field in ("- 能力ID: ", "- 検出: ", "- 変えて確かめる例: ", "- 読むときの観点: ",
                                   "- 検証: ", "- 出典: ", "- 確認: "):
                         self.assertIn(field, item)
                     self.assertIn("https://", item)
