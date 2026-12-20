@@ -27,7 +27,7 @@ class TestSkillRoutingRule(unittest.TestCase):
 
     def test_rule_has_routing_table_rows(self):
         for name in ("pstack bug-fix", "pstack perf-issue", "systematic-debugging", "brainstorming",
-                     "writing-plans", "提案しない"):
+                     "writing-plans", "提案しない", "pstack blast-radius", "pstack create-verification-skill"):
             with self.subTest(name=name):
                 self.assertIn(name, self.rule)
 
@@ -57,8 +57,35 @@ class TestSkillRoutingRule(unittest.TestCase):
 
     def test_rule_guides_pstack_by_text(self):
         # pstack の skill はエージェントから起動できず、回答欄からスラッシュコマンドも実行できない
-        self.assertIn("採用する場合は `/pstack:poteto-mode` を実行してください（別の手順にする場合はそのまま返信してください）",
+        # blast-radius などは poteto-mode を通さないので、案内するコマンドは行ごとに変わる（ADR 0074）
+        self.assertIn("採用する場合は `/pstack:<名前>` を実行してください（別の手順にする場合はそのまま返信してください）",
                       self.rule)
+        # bug-fix・perf-issue は poteto-mode のプレイブックで、`/pstack:bug-fix` というコマンドは無い
+        self.assertIn("bug-fix・perf-issue なら `poteto-mode`", self.rule)
+
+    def table_row(self, skill):
+        rows = [line for line in self.rule.splitlines() if line.startswith("| ") and skill in line]
+        self.assertEqual(len(rows), 1, f"{skill} の行が1つではない")
+        return rows[0]
+
+    def test_rule_prefers_blast_radius_over_explanation_only(self):
+        # 「何が壊れる？」は調査に見え、「調査・説明だけ → 提案しない」に吸われる
+        self.assertIn("「調査・説明だけ」の行より blast-radius の行を優先する", self.rule)
+
+    def test_rule_skips_arena_in_blast_radius(self):
+        # arena は Claude Code で実質動かない（基準表の writing-plans の行と同じ扱い）
+        self.assertIn("手順6（arena）は使わない", self.table_row("pstack blast-radius"))
+
+    def test_rule_marks_verification_row_provisional(self):
+        # 業務リポジトリで役立つかは会社側の確認待ち。確認までは仮のままにする
+        self.assertIn("仮", self.table_row("pstack create-verification-skill"))
+
+    def test_rule_does_not_route_new_pstack_rows_to_codex(self):
+        # Codex に pstack は無い。代わりの手順は Codex を再び使うときに調べる（backlog）
+        for skill in ("pstack blast-radius", "pstack create-verification-skill"):
+            with self.subTest(skill=skill):
+                codex_cell = self.table_row(skill).split("|")[3]
+                self.assertIn("提案しない", codex_cell)
 
     def test_rule_orders_priorities_during_pstack(self):
         for ref in ("rules/fix-completion-criteria.md", "rules/output-formatting.md", "学習モード"):
