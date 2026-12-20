@@ -42,7 +42,7 @@ description: Use when the always-on learning-mode rule decides to ask the user f
 
 読めればよい言語で、AIが書いたか説明するコードを本人が読む前に頼む。対象の場所（ファイルと関数）は示してよい。
 
-> `worker.go` の `drain` を見る前に、何をする関数か1行で書いて（パスしていい）
+> `order.rb` の 42行目からのメソッドを見る前に、何をするコードか1行で書いて（パスしていい）
 
 言語のパターンカタログ（`references/<言語>-patterns.md`）の「予測できる変更の例」は、どの1か所を読んでもらうかを選ぶ材料にしてよい。
 

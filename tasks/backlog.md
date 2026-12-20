@@ -119,7 +119,7 @@ builder check（brainstorming が設計書を書いた後に起動するサブ�
 
 ### Ruby（Rails）と TypeScript のパターン集と規約を作る
 
-ADR 0073 で、深く学ぶ言語を Kotlin と Ruby（Rails）、読めればよい言語を Go と TypeScript にした。
+ADR 0073 の 2026-12-20 の見直しで、Ruby（Rails）と TypeScript は読めればよい言語にした（深く学ぶ言語は Kotlin と Go）。
 学習storeの言語には `ruby`・`typescript` を足したが、パターン集（`*-patterns.md`）と規約（`rules/*-conventions.md` と根拠）は Go と Kotlin の分しか無い。
 そのため、Ruby と TypeScript のずれを補足するときに、一次資料の出典を示せない。
 
