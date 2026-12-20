@@ -170,6 +170,11 @@ class TestGapSkillContract(unittest.TestCase):
                 self.assertIn(marker, section)
         self.assertNotIn("ファイルと関数）は示してよい", section)
 
+    def test_supplements_never_name_books(self):
+        skill = self.skill_text()
+        section = skill[skill.index("## 本人の一言"):skill.index("## 記録")]
+        self.assertIn("書籍名・記事名・章番号は出さない", section)
+
     def test_skill_is_short_and_host_neutral(self):
         skill = self.skill_text()
         self.assertLessEqual(len(skill), 9000)
@@ -206,6 +211,21 @@ class TestRetiredFilesAndIndexes(unittest.TestCase):
     def test_observation_reference_stays(self):
         self.assertTrue((REFERENCES / "observations.md").is_file())
 
+    def test_observation_reference_owns_the_layer_table(self):
+        text = (REFERENCES / "observations.md").read_text(encoding="utf-8")
+        for row in ("| L4 運用・進化 |", "| L3 システム設計 |", "| L2 モジュール設計 |", "| L1 実装 |"):
+            with self.subTest(row=row):
+                self.assertIn(row, text)
+        for stale in ("`rules/learning-mode.md` の表", "開示順と保存状態"):
+            with self.subTest(stale=stale):
+                self.assertNotIn(stale, text)
+
+    def test_output_rule_no_longer_points_at_the_retired_policy(self):
+        self.assertNotIn("共通方針", OUTPUT_RULE)
+        for marker in ("予想を頼んだ", "予想どおり", "パス"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, OUTPUT_RULE)
+
     def test_manifest_distributes_only_the_gap_skill(self):
         self.assertIn("learning-mode", SKILL_MANIFEST["shared"])
         self.assertNotIn("code-learning", SKILL_MANIFEST["shared"])
@@ -226,7 +246,7 @@ class TestRetiredFilesAndIndexes(unittest.TestCase):
 
     def test_readme_directory_tree_names_the_skill(self):
         self.assertIn("├── learning-mode/", README)
-        self.assertIn("学習モードの判定と共通方針", README)
+        self.assertIn("学習モード（予想とのずれ）の場面と記録", README)
         self.assertNotIn("code-learning", README)
 
 

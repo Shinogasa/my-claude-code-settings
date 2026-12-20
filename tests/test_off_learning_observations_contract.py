@@ -24,6 +24,10 @@ class TestRule(unittest.TestCase):
         self.assertTrue(RULE.is_file(), f"{RULE} がありません")
         self.text = read(RULE)
 
+    def test_ends_the_event_without_a_record(self):
+        # ずれが無かった回とパスされた回は記録しないので、イベントの終わりを決めておく
+        self.assertIn("記録せずにイベントを終える", self.text)
+
     def test_always_loaded_and_short(self):
         self.assertNotIn("paths:", "\n".join(self.text.splitlines()[:5]))
         self.assertLessEqual(len(self.text.splitlines()), 40)
