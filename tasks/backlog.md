@@ -1868,6 +1868,14 @@ Codex のフックの stdin で渡る session ID を使う経路などが考え�
 
 ## pstack プラグインの導入（2026-12-09）の残り
 
+### P3: Codex で blast-radius・create-verification-skill の代わりに提案する手順があるか調べる
+
+`rules/skill-routing.md` の基準表に足した2行（ADR 0074）は、Codex の列を「提案しない」にした。
+Codex に pstack は無いが、代わりになる手順（superpowers など）は調べないまま置いている。
+
+**着手条件**: Codex を再び使うとき。
+**決めること**: 2行の Codex の列に代わりの手順を書くか、「提案しない」のままにするか。
+
 ### P3: プラグインの部品の見張りが、大文字小文字の違う名前を見落とす（2026-12-16 の自動セキュリティレビュー）
 
 `hooks/check-plugin-exec-parts.py` の `parts_in` は、権限のエラーを拾うために版の中の名前を `os.scandir` で一覧し、`hooks` などと完全一致で比べる。
