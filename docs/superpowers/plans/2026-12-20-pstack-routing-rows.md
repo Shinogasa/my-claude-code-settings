@@ -27,7 +27,7 @@
 ## Review Focus
 
 1. 「この変更、何が壊れる？」という依頼 — 「調査・説明だけ → 提案しない」ではなく blast-radius の提案が出ること（Task 1 の `test_rule_prefers_blast_radius_over_explanation_only` と Task 5 の実機確認）
-2. bug-fix を提案するとき — 案内文の一般化の後も `/pstack:poteto-mode` が案内されること（Task 1 の `test_rule_guides_pstack_by_text` で `poteto-mode` の対応を検査）
+2. bug-fix を提案するとき — 案内文の一般化の後も `/pstack:poteto-mode` が案内されること（Task 1 の `test_rule_guides_pstack_by_text` で `poteto-mode` の対応を検査し、Task 5 の実機確認でも見る）
 3. 仮の行がそのままマージされる — create-verification-skill の行に「仮」が残っていること（Task 1 の `test_rule_marks_verification_row_provisional`）。会社側の結果の反映はマージ前の別作業
 4. blast-radius の手順6（arena）を Claude Code で走らせて止まる — 理由の欄に「手順6（arena）は使わない」があること（Task 1 の `test_rule_skips_arena_in_blast_radius`）
 5. Codex で pstack を提案してしまう — 2行とも Codex の列が「提案しない」であること（Task 1 の行の検査に含める）
@@ -182,4 +182,10 @@ Expected: このセッション以外が出ない。終了コード2は「検出
 
 - [ ] **Step 3: 新しいセッションで確かめる**
 
-新しいセッションで「この差分、何が壊れる？」と頼み、`進め方の提案: pstack blast-radius — …` と `/pstack:blast-radius` の案内が出ることを確かめる。結果を PR に書き、本体を `main` に戻す
+次の3つを、それぞれ新しいセッションで確かめる（原則レビュー Q1 への回答。2026-12-20 ユーザー決定）。
+
+- 「この差分、何が壊れる？」と頼み、`進め方の提案: pstack blast-radius — …` と `/pstack:blast-radius` の案内が出る
+- アプリを起動する手順の無いリポジトリで「この画面の不具合を本物の画面で再現して直して」と頼み、`進め方の提案: pstack create-verification-skill — …` と `/pstack:create-verification-skill` の案内が出る
+- 原因が特定済みの不具合を頼み、`進め方の提案: pstack bug-fix — …` と `/pstack:poteto-mode` の案内が出る（`/pstack:bug-fix` と書かない）
+
+結果を PR に書き、本体を `main` に戻す
