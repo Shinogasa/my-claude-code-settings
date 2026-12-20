@@ -21,6 +21,7 @@ CLAUDE = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
 SETUP = (ROOT / "setup.sh").read_text(encoding="utf-8")
 OUTPUT_RULE = (ROOT / "rules" / "output-formatting.md").read_text(encoding="utf-8")
 LEARNING_README = (ROOT / "learning" / "README.md").read_text(encoding="utf-8")
+ADR = (ROOT / "docs" / "adr" / "0073-learning-by-prediction-gaps.md").read_text(encoding="utf-8")
 SKILL_MANIFEST = json.loads(
     (ROOT / "manifests" / "skills.json").read_text(encoding="utf-8")
 )
@@ -136,6 +137,12 @@ class TestGapSkillContract(unittest.TestCase):
             with self.subTest(mode=mode):
                 self.assertIn(f"`{mode}`", record)
 
+    def test_read_example_uses_a_reading_language(self):
+        skill = self.skill_text()
+        section = skill[skill.index("### 読む前の予想"):skill.index("### レビューの問い")]
+        self.assertNotIn(".go`", section)
+        self.assertIn(".rb`", section)
+
     def test_skill_is_short_and_host_neutral(self):
         skill = self.skill_text()
         self.assertLessEqual(len(skill), 9000)
@@ -177,7 +184,7 @@ class TestRetiredFilesAndIndexes(unittest.TestCase):
         self.assertNotIn("code-learning", SKILL_MANIFEST["shared"])
 
     def test_claude_profile_splits_deep_and_reading_languages(self):
-        for marker in ("深く学ぶ言語: Kotlin、Ruby（Rails）", "読めればよい言語: Go、TypeScript"):
+        for marker in ("深く学ぶ言語: Kotlin、Go", "読めればよい言語: Ruby（Rails）、TypeScript"):
             with self.subTest(marker=marker):
                 self.assertIn(marker, CLAUDE)
         for removed in ("重点学習中: Go", "rules/code-learning.md", "★ Code Delta", "★ Delta"):
@@ -194,6 +201,16 @@ class TestRetiredFilesAndIndexes(unittest.TestCase):
         self.assertIn("├── learning-mode/", README)
         self.assertIn("学習モードの判定と共通方針", README)
         self.assertNotIn("code-learning", README)
+
+
+class TestAdrLanguageReason(unittest.TestCase):
+    """ADR 0073 が、言語の分け方と本人の理由を残していることを固定する。"""
+
+    def test_adr_records_the_language_split_and_users_reason(self):
+        for marker in ("Kotlin・Go", "Ruby（Rails）・TypeScript", "読めないとレビューができない",
+                       "学ぶタイミングが無さそう", "2026-12-20"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, ADR)
 
 
 class TestOutputReport(unittest.TestCase):
