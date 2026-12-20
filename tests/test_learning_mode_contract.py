@@ -79,6 +79,12 @@ class TestGapRuleContract(unittest.TestCase):
             with self.subTest(removed=removed):
                 self.assertNotIn(removed, RULE)
 
+    def test_rule_asks_before_a_plan_is_written(self):
+        self.assertIn("計画を書く前", RULE)
+
+    def test_rule_marks_every_ask_so_it_can_be_counted(self):
+        self.assertIn("`★ 予想`", RULE)
+
     def test_grilling_does_not_double_ask(self):
         self.assertIn("grilling", RULE)
 
@@ -142,6 +148,27 @@ class TestGapSkillContract(unittest.TestCase):
         section = skill[skill.index("### 読む前の予想"):skill.index("### レビューの問い")]
         self.assertNotIn(".go`", section)
         self.assertIn(".rb`", section)
+
+    def test_every_ask_template_starts_with_the_marker(self):
+        skill = self.skill_text()
+        for heading, end in (("### 生成前の予想", "### 読む前の予想"),
+                             ("### 読む前の予想", "### レビューの問い")):
+            section = skill[skill.index(heading):skill.index(end)]
+            with self.subTest(heading=heading):
+                self.assertIn("> ★ 予想", section)
+
+    def test_generate_ask_comes_before_any_plan(self):
+        skill = self.skill_text()
+        section = skill[skill.index("### 生成前の予想"):skill.index("### 読む前の予想")]
+        self.assertIn("計画を書く前", section)
+
+    def test_read_ask_shows_only_the_location_when_the_name_gives_it_away(self):
+        skill = self.skill_text()
+        section = skill[skill.index("### 読む前の予想"):skill.index("### レビューの問い")]
+        for marker in ("名前が答えになる", "ファイルと行"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, section)
+        self.assertNotIn("ファイルと関数）は示してよい", section)
 
     def test_skill_is_short_and_host_neutral(self):
         skill = self.skill_text()
@@ -212,6 +239,11 @@ class TestAdrLanguageReason(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, ADR)
 
+
+    def test_adr_review_condition_compares_asks_with_gaps(self):
+        for marker in ("`★ 予想`", "会話記録"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, ADR)
 
 class TestOutputReport(unittest.TestCase):
     """学習とは別に残る、完了報告と出力スタイルの契約。"""
