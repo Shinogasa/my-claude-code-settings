@@ -140,14 +140,20 @@ ADR 0073 は PR #208 が使っている。PR を出す前に `ls docs/adr` と `
 - 背景: ADR 0070 の基準表は pstack の bug-fix・perf-issue だけを使っていた。2つのスキルの働きと、既存の資産との重なり（`rules/proving-absence.md`、4問の4番目、`/code-review`・pstack `/interrogate`、`code-explorer`、組み込みの `run`）。learning の「影響範囲を数えずに適用を決める」（2026-08-26）を、blast-radius が要る場面の実例として引く
 - 決定: Global Constraints の各項目（2026-12-20 ユーザー決定。Codex の列・優先順位・フックを変えないことは AI が決め、計画の承認で確定）
 - 検討した代替案: create-verification-skill を bug-fix・perf-issue の行の注記にする（ユーザー決定で却下。提案の書式を固定した行として数えられない）、2つとも足さない、pstack `/interrogate` を一緒に足す（差分の中のレビューで、`/code-review` と重なる）、案内文を skill ごとに別の文で固定する
-- 結果: create-verification-skill の行は会社側の確認まで仮。Codex がプロジェクトのスキルをどこから読むかは未確認。照らしたのは pstack 0.15.51 の本文
+- 結果: create-verification-skill の行は会社側の確認まで仮。Codex がプロジェクトのスキルをどこから読むかは未確認。照らしたのは pstack 0.15.51 の本文。
+  Codex の列の「提案しない」は、代わりの手順（superpowers など）を調べないまま置いた。Codex を再び使うときに調べる（2026-12-20 ユーザー決定）
+
+- [ ] **Step 1b: backlog に1項目足す**
+
+`tasks/backlog.md` に「Codex で blast-radius・create-verification-skill の代わりに提案する手順があるか調べる」を足す。
+着手条件は「Codex を再び使うとき」、決めることは「新しい2行の Codex の列に代わりの手順を書くか、『提案しない』のままにするか」。Step 3 のコミットに含める
 
 - [ ] **Step 2: README の一覧に1行足す**
 
 - [ ] **Step 3: コミット**
 
 ```bash
-git add docs/adr/0074-pstack-blast-radius-and-verification-routing.md docs/adr/README.md
+git add docs/adr/0074-pstack-blast-radius-and-verification-routing.md docs/adr/README.md tasks/backlog.md
 git commit -m "docs(adr): pstack の2スキルを基準表に足す判断を記録する"
 ```
 コミット時に原則レビューのフックが止めたら、`principle-reviewer` の問いをユーザーに中継する。
