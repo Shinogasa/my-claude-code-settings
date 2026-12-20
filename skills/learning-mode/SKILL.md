@@ -46,7 +46,7 @@ description: Use when the always-on learning-mode rule decides to ask the user f
 > ★ 予想
 > `order.rb` の 42行目からのメソッドを見る前に、何をするコードか1行で書いて（パスしていい）
 
-言語のパターンカタログ（`references/<言語>-patterns.md`）の「予測できる変更の例」は、どの1か所を読んでもらうかを選ぶ材料にしてよい。
+言語のパターンカタログ（`references/<言語>-patterns.md`）の「変えて確かめる例」は、どの1か所を読んでもらうかを選ぶ材料にしてよい。
 
 ### レビューの問い
 
