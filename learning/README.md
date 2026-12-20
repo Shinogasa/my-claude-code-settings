@@ -70,7 +70,7 @@ storeを `active` にする。中断後は同じ `import --source` を再実行�
 
 保存前に `status` でbinding、marker、Git root、`store_id`、state、書込可否を確認する。
 
-gap を初めて記録する前に、store を使うすべてのマシンでこのリポジトリを pull し、`setup.sh` が配る CLI を新しくする。旧CLI（gap に対応する前の CLI）は読み込むたびに全記録の形式を検査し、知らない kind の gap が1件でもあると `INVALID_RECORD` で止まる（`list`・`axes`・`forms`・`observations` も止まる）。記録は壊れないので、pull すれば直る。
+gap を初めて記録する前に、store を使うすべてのマシンでこのリポジトリを pull し、`setup.sh` が配る CLI を新しくする。旧CLI（gap に対応する前の CLI）は読み込むたびに全記録の形式を検査し、知らない kind の gap が1件でもあると `INVALID_RECORD` で止まる（`list`・`axes`・`forms`・`observations` も止まる）。記録そのものは変わらないので、pull すれば直る。
 
 予想とのずれは `kind: "gap"`（`schema_version: 2`）で保存する。キーは `schema_version`・`id`・`event_id`・
 `observed_at`・`kind`・`mode`・`language`・`supersedes` と本文で、採点の値も能力IDも持たない。
