@@ -26,11 +26,11 @@
 
 ## Review Focus
 
-1. 「この変更、何が壊れる？」という依頼 — 「調査・説明だけ → 提案しない」ではなく blast-radius の提案が出ること（Task 1 の `test_rule_prefers_blast_radius_over_explanation_only` と Task 5 の実機確認）
-2. bug-fix を提案するとき — 案内文の一般化の後も `/pstack:poteto-mode` が案内されること（Task 1 の `test_rule_guides_pstack_by_text` で `poteto-mode` の対応を検査し、Task 5 の実機確認でも見る）
-3. 仮の行がそのままマージされる — create-verification-skill の行に「仮」が残っていること（Task 1 の `test_rule_marks_verification_row_provisional`）。会社側の結果の反映はマージ前の別作業
-4. blast-radius の手順6（arena）を Claude Code で走らせて止まる — 理由の欄に「手順6（arena）は使わない」があること（Task 1 の `test_rule_skips_arena_in_blast_radius`）
-5. Codex で pstack を提案してしまう — 2行とも Codex の列が「提案しない」であること（Task 1 の行の検査に含める）
+1. 「この変更、何が壊れる？」という依頼: 「調査・説明だけ → 提案しない」ではなく blast-radius の提案が出ること（Task 1 の `test_rule_prefers_blast_radius_over_explanation_only` と Task 5 の実機確認）
+2. bug-fix を提案するとき: 案内文の一般化の後も `/pstack:poteto-mode` が案内されること（Task 1 の `test_rule_guides_pstack_by_text` で `poteto-mode` の対応を検査し、Task 5 の実機確認でも見る）
+3. 仮の行がそのままマージされる: create-verification-skill の行に「仮」が残っていること（Task 1 の `test_rule_marks_verification_row_provisional`）。会社側の結果の反映はマージ前の別作業
+4. blast-radius の手順6（arena）を Claude Code で走らせて止まる: 理由の欄に「手順6（arena）は使わない」があること（Task 1 の `test_rule_skips_arena_in_blast_radius`）
+5. Codex で pstack を提案してしまう: 2行とも Codex の列が「提案しない」であること（Task 1 の行の検査に含める）
 
 ---
 
@@ -90,7 +90,7 @@ Expected: 上の5つ（`test_rule_has_routing_table_rows` を含む）が FAIL�
 git add tests/test_skill_routing_contract.py
 git commit -m "test(skill-routing): pstack の2行と案内文の一般化の契約を足す（RED）"
 ```
-本文に、落ちたテスト名を書く。
+本文に落ちたテスト名を書く。
 
 ### Task 2: rule を直す（GREEN）
 
@@ -124,7 +124,7 @@ Expected: すべて PASS
 git add rules/skill-routing.md
 git commit -m "feat(skill-routing): pstack の blast-radius と create-verification-skill（仮）を基準表に足す（GREEN）"
 ```
-本文に、通ったテスト名を書く。
+本文に通ったテスト名を書く。
 
 ### Task 3: ADR を書く
 
@@ -182,7 +182,7 @@ Expected: このセッション以外が出ない。終了コード2は「検出
 
 - [ ] **Step 3: 新しいセッションで確かめる**
 
-次の4つを、それぞれ新しいセッションで確かめる（原則レビュー Q1 への回答。2026-12-20 ユーザー決定）。
+次の4つをそれぞれ新しいセッションで確かめる（原則レビュー Q1 への回答。2026-12-20 ユーザー決定）。
 
 - 「この差分、何が壊れる？」と頼み、`進め方の提案: pstack blast-radius — …` と `/pstack:blast-radius` の案内が出る
 - アプリを起動する手順の無いリポジトリで「この画面の不具合を本物の画面で再現して直して」と頼み、create-verification-skill の提案と、「原因が未特定の不具合」の行どおりの調査のどちらが出たかを記録する。この2行の優先順位は、会社側の結果が出るまで決めない（最終レビュー Important 1 への回答。2026-12-20 ユーザー決定）

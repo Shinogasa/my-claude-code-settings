@@ -12,14 +12,14 @@ status: accepted
 今の進め方の提案（`rules/skill-routing.md`、ADR 0070）には、その手順が載っていない。
 
 - ADR 0070 の基準表が使う pstack の手順は、bug-fix と perf-issue（どちらも `poteto-mode` のプレイブック）だけだった
-- pstack 0.15.51 の `blast-radius` は、変更が差分の外で壊すものを探す。変更が安全だと言える根拠を1つの事実に絞り、その事実を、実際のコードを呼ぶスクリプトで確かめる。
+- pstack 0.15.51 の `blast-radius` は、変更が差分の外で壊すものを探す。変更が安全だと言える根拠を1つの事実に絞り、その事実を実際のコードを呼ぶスクリプトで確かめる。
   確からしさを「言っただけ」から「動いているアプリで再現した」までの5段階で示す。手順6では、大きな変更を `arena`（複数のモデルに同じ問いを出す）に回す
-- pstack 0.15.51 の `create-verification-skill` は、プロジェクト用の検証スキル（`verify-<app>`）を作る。中身は、起動・状態確認・利用者と同じ操作・証跡・後片付けの手順と、機能ごとの手順の一覧である。
+- pstack 0.15.51 の `create-verification-skill` は、プロジェクト用の検証スキル（`verify-<app>`）を作る。中身は起動・状態確認・利用者と同じ操作・証跡・後片付けの手順と、機能ごとの手順の一覧である。
   作った後に一度通して動かし、確かめてから渡す。出力先は `.cursor/skills/` と書いてあるが、pstack の `docs/harness/claude-code.md` が `.claude/skills/` への読み替えを定めている
 - 2つとも `disable-model-invocation: true` で、エージェントは起動できない。ユーザーが `/pstack:<名前>` を打って使う
 - 既存の資産との重なりを読んで比べた（2026-12-20）
   - blast-radius: `rules/proving-absence.md`（「問題が無い」と言うなら道具で測る）と、`rules/fix-completion-criteria.md` の4問の4番目は、確かめるべきことを定めているが、手順は持たない。
-    `/code-review` と pstack の `/interrogate` は差分の中を見る。`code-explorer` は呼び出し元や依存を洗い出す。blast-radius 自身は、それを「本題ではない」としている。
+    `/code-review` と pstack の `/interrogate` は差分の中を見る。`code-explorer` は呼び出し元や依存を洗い出す。blast-radius 自身は、呼び出し元の洗い出しを「本題ではない」としている。
     `security-reviewer` は読むだけで、コードを動かせない
   - create-verification-skill: Claude Code 組み込みの `run` スキルは、アプリを動かす前に「起動を扱うプロジェクトのスキル」を探す。bug-fix の行の理由は「本物の画面で再現し、直した後も同じ画面で確かめる」である。
     どちらも、create-verification-skill が作る手順書を使う側にあたり、置き換えにはならない
