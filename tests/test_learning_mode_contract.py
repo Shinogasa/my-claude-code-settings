@@ -244,6 +244,11 @@ class TestRetiredFilesAndIndexes(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, LEARNING_README)
 
+    def test_learning_readme_warns_old_clis_before_the_first_gap(self):
+        for marker in ("すべてのマシン", "旧CLI", "INVALID_RECORD"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, LEARNING_README)
+
     def test_readme_directory_tree_names_the_skill(self):
         self.assertIn("├── learning-mode/", README)
         self.assertIn("学習モード（予想とのずれ）の場面と記録", README)
@@ -264,6 +269,16 @@ class TestAdrLanguageReason(unittest.TestCase):
         for marker in ("`★ 予想`", "会話記録"):
             with self.subTest(marker=marker):
                 self.assertIn(marker, ADR)
+
+    def test_adr_table_covers_every_kept_mechanism(self):
+        table = ADR[ADR.index("### 各仕組みが防ぐ失敗"):ADR.index("## 検討した代替案")]
+        for row in ("| 学習外の観測", "| `grilling` の `[Core]`"):
+            with self.subTest(row=row):
+                self.assertIn(row, table)
+
+    def test_adr_explains_why_it_was_amended_instead_of_0074(self):
+        self.assertIn("ADR 0074", ADR)
+
 
 class TestOutputReport(unittest.TestCase):
     """学習とは別に残る、完了報告と出力スタイルの契約。"""
