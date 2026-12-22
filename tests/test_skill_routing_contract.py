@@ -88,6 +88,10 @@ class TestSkillRoutingRule(unittest.TestCase):
         self.assertIn("アプリを動かさないと再現できないと分かった時点で create-verification-skill を提案し", self.rule)
         self.assertIn("作り終えたら bug-fix を提案し直す", self.rule)
 
+    def test_rule_treats_user_stated_cause_as_identified(self):
+        # 2026-12-22 の実機確認: 利用者が原因を挙げたのに、裏取りを先に始めて bug-fix の提案が出なかった
+        self.assertIn("利用者が原因を挙げたら、特定済みとして扱い、確かめる前に bug-fix を提案する", self.rule)
+
     def test_rule_does_not_route_new_pstack_rows_to_codex(self):
         # Codex に pstack は無い。代わりの手順は Codex を再び使うときに調べる（backlog）
         for skill in ("pstack blast-radius", "pstack create-verification-skill"):
