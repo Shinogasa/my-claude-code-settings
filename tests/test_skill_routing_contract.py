@@ -76,9 +76,17 @@ class TestSkillRoutingRule(unittest.TestCase):
         # arena は Claude Code で実質動かない（基準表の writing-plans の行と同じ扱い）
         self.assertIn("手順6（arena）は使わない", self.table_row("pstack blast-radius"))
 
-    def test_rule_marks_verification_row_provisional(self):
-        # 業務リポジトリで役立つかは会社側の確認待ち。確認までは仮のままにする
-        self.assertIn("仮", self.table_row("pstack create-verification-skill"))
+    def test_rule_proposes_verification_skill_when_procedure_is_missing(self):
+        # E2E などの操作用の基盤があっても、手順書が無ければ提案する（ADR 0074）
+        row = self.table_row("pstack create-verification-skill")
+        self.assertIn("手順書（`verify-*` スキルなど）がプロジェクトに無い", row)
+        self.assertIn("範囲を絞って提案する", row)
+        self.assertNotIn("（仮", row)
+
+    def test_rule_investigates_before_proposing_verification_skill(self):
+        # 原因が未特定の不具合は両方の行に当たる。動かさずに原因が分かるなら、手順書は要らない
+        self.assertIn("アプリを動かさないと再現できないと分かった時点で create-verification-skill を提案し", self.rule)
+        self.assertIn("作り終えたら bug-fix を提案し直す", self.rule)
 
     def test_rule_does_not_route_new_pstack_rows_to_codex(self):
         # Codex に pstack は無い。代わりの手順は Codex を再び使うときに調べる（backlog）
