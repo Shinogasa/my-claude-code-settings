@@ -8,9 +8,9 @@ paths:
 Go を書く・直すときに守る、言語の一般的な慣例。プロジェクトの CLAUDE.md・docs・lint 設定・周りの既存コードとぶつかったら、プロジェクトの規約を優先する。
 ライブラリの選び方（エラー・ログ・テストのライブラリなど）は扱わない。
 
-各項目の出典と理由は、Claude Code では `~/.claude/skills/code-learning/references/go-conventions.md`、
-Codex CLI では `~/.agents/skills/code-learning/references/go-conventions.md` にある。
-コードを書くときに出典は示さない。コード学習で示す場面は `skills/code-learning/SKILL.md` に従う。
+各項目の出典と理由は、Claude Code では `~/.claude/skills/learning-mode/references/go-conventions.md`、
+Codex CLI では `~/.agents/skills/learning-mode/references/go-conventions.md` にある。
+コードを書くときに出典は示さない。予想とのずれの補足で示す場面は `skills/learning-mode/SKILL.md` に従う。
 
 ## 名前
 

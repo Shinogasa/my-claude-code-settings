@@ -72,23 +72,23 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 
 | # | タイトル | 日付 | 状態 |
 |---|---|---|---|
-| [0001](0001-learning-mode-prediction-format.md) | 学習モードの予測フェーズを再認から生成へ変える | 2026-08-14 | accepted（発火・正答率の解釈・記録先は0017で部分置換） |
+| [0001](0001-learning-mode-prediction-format.md) | 学習モードの予測フェーズを再認から生成へ変える | 2026-08-14 | accepted（発火・正答率の解釈・記録先は0017で部分置換。予測の形式は0073で置換） |
 | [0002](0002-host-specific-activation-adapters.md) | 共有ポリシーをホスト別アダプターで発火させる | 2026-08-18 | superseded by 0003 |
 | [0003](0003-codex-native-first-activation-policy.md) | Codex移行をnative-firstなallowlistで管理する | 2026-08-18 | accepted |
 | [0004](0004-codex-runtime-enforcement-policy.md) | Codexの起動時規約とセキュリティレビューを段階的に強制する | 2026-08-20 | accepted（モデル選択は0010で部分置換） |
 | [0005](0005-codex-personal-profile-mcp-inheritance.md) | 個人プロファイルが会社設定の MCP サーバを継承する既定 | 2026-08-31 | superseded by 0026 |
 | [0006](0006-codex-personal-profile-standalone-mcp-transport.md) | Codex個人プロファイルのMCP定義を単体検証可能にする | 2026-09-01 | superseded by 0026 |
-| [0007](0007-learning-mode-decision-layer-gate.md) | 判断点を層で選別し、実装レベルの経験は定石欄で供給する | 2026-08-21 | accepted（共通開示・記録契約は0017で補完） |
+| [0007](0007-learning-mode-decision-layer-gate.md) | 判断点を層で選別し、実装レベルの経験は定石欄で供給する | 2026-08-21 | superseded by 0073 |
 | [0008](0008-codex-rtk-prompt-integration.md) | CodexのRTK統合を指示アダプターで管理する | 2026-09-02 | accepted |
 | [0009](0009-codex-bitwarden-signing-agent.md) | Codex子プロセスへBitwarden SSH agentを配布する | 2026-09-03 | accepted |
 | [0010](0010-codex-adaptive-model-routing.md) | Codexサブエージェントのモデルと推論強度を適応的に選ぶ | 2026-09-14 | accepted（親sessionは0014→0015→0016、基準ペアは0018で部分置換） |
 | [0011](0011-codex-cross-model-handoff.md) | Codexのモデル間移行を検証可能なMarkdown handoffで行う | 2026-09-15 | accepted |
-| [0012](0012-code-learning-mode.md) | 実作業でコード理解を鍛える学習モードを独立させる | 2026-09-17 | accepted（形式優先・担当範囲・記録先は0017で部分置換） |
+| [0012](0012-code-learning-mode.md) | 実作業でコード理解を鍛える学習モードを独立させる | 2026-09-17 | superseded by 0073 |
 | [0013](0013-codex-review-runner.md) | Codexレビュー実行と出力回収を専用runnerへ分離する | 2026-09-18 | accepted |
 | [0014](0014-codex-primary-session-model-routing.md) | Codex親セッションを工程境界で手動切替する | 2026-09-18 | superseded by 0015 |
 | [0015](0015-codex-parent-routing-runtime-boundary.md) | Codex親工程の標準経路を明示agentとfresh sessionにする | 2026-09-22 | superseded by 0016 |
 | [0016](0016-codex-parent-routing-pilot.md) | Codex親モデル切替の実運用pilotを限定的に行う | 2026-09-22 | accepted |
-| [0017](0017-programming-learning-integration.md) | 本人による実課題の完遂と専用リポジトリへの学習記録集約 | 2026-09-22 | accepted（上限の運用値は0027で変更） |
+| [0017](0017-programming-learning-integration.md) | 本人による実課題の完遂と専用リポジトリへの学習記録集約 | 2026-09-22 | accepted（上限の運用値は0027で変更。実課題の完遂は0073で退役、専用storeは継続） |
 | [0018](0018-codex-gpt6-routing-baseline.md) | Codexサブエージェントの基準ペアをGPT-6へ移す | 2026-09-28 | accepted |
 | [0019](0019-learning-store-lock-outside-git.md) | 学習storeの排他lockをGit metadataの外に置く | 2026-09-29 | superseded by 0020 |
 | [0020](0020-learning-store-directory-lock.md) | 学習store directoryを排他し旧CLIと書込方式を分離する | 2026-09-29 | accepted |
@@ -123,25 +123,26 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0049](0049-no-new-assets-from-ecc.md) | ECC（affaan-m/ECC）からは、新しい資産を導入しない | 2026-11-06 | accepted |
 | [0050](0050-code-learning-judgment-line-hook.md) | コード学習の判定を、開示の前に一行で残させ、Stopフックで有無を確かめる（学習storeの `observed_at` の自動化を含む） | 2026-11-12 | accepted（判定の一行とStopフックは0068で廃止） |
 | [0051](0051-unify-worktree-location.md) | worktreeの置き場所を、ホストごとにrepoの中の1か所へ固定する | 2026-11-17 | accepted |
-| [0052](0052-code-learning-read-form.md) | AIが書いた正しいコードの読解を、コード学習の形式「Read」として切り出す | 2026-11-17 | accepted（出題の仕方・回数・ヒントは0068で部分置換） |
+| [0052](0052-code-learning-read-form.md) | AIが書いた正しいコードの読解を、コード学習の形式「Read」として切り出す | 2026-11-17 | superseded by 0073 |
 | [0053](0053-session-rename-nudge-hook.md) | ブランチ作成後の /rename 提案を、PostToolUse フックで促す | 2026-11-18 | accepted |
 | [0054](0054-handoff-fork-into-repo-tasks.md) | handoff skill を上流からフォークし、引き継ぎ資料を作業repoの `tasks/handoff/` に置く | 2026-11-19 | accepted |
 | [0055](0055-transcript-retention-one-year.md) | Claude Code のセッションログの保持期間 | 2026-11-19 | accepted |
 | [0056](0056-personal-overlay-non-env-keys.md) | 個人プロファイルのoverlayに、`env` 以外のキーも通す | 2026-11-19 | accepted |
 | [0057](0057-grilling-fork-without-recommendation.md) | grilling skill を上流からフォークし、推奨回答を外す | 2026-11-25 | superseded by 0069 |
-| [0058](0058-design-predict-fixed-axes.md) | 設計Predictを固定3軸で数え、欠落したときだけ追加で問う | 2026-12-03 | accepted（理由フェーズと追加の問いは0068で部分置換） |
+| [0058](0058-design-predict-fixed-axes.md) | 設計Predictを固定3軸で数え、欠落したときだけ追加で問う | 2026-12-03 | superseded by 0073 |
 | [0059](0059-mods-in-settings-repo-folder-marketplace.md) | Claude Code の mod を設定リポジトリに置き、手元のフォルダのマーケットプレイスとして入れる | 2026-12-03 | accepted |
-| [0060](0060-pattern-catalog-for-any-language.md) | パターンカタログを、重点学習中でない言語にも使う | 2026-12-03 | accepted |
+| [0060](0060-pattern-catalog-for-any-language.md) | パターンカタログを、重点学習中でない言語にも使う | 2026-12-03 | accepted（カタログの用途は0073で、ずれの補足に変更） |
 | [0061](0061-language-conventions-from-primary-sources.md) | 言語の規約を、一次資料に基づく短い rule と出典つき参照資料に分けて入れる | 2026-12-04 | accepted |
-| [0062](0062-code-learning-count-by-form.md) | コード学習を形式ごとに数え、ヒントの数を記録に持たせる | 2026-12-03 | accepted（ヒントの上限と保存前の確認は0068で部分置換） |
+| [0062](0062-code-learning-count-by-form.md) | コード学習を形式ごとに数え、ヒントの数を記録に持たせる | 2026-12-03 | superseded by 0073 |
 | [0063](0063-off-learning-observations.md) | 学習イベントの外で出た観測を、学習store に1件ずつ記録する | 2026-12-05 | accepted（毎ターンの一行・Stopフック・H1は0068で部分置換） |
 | [0064](0064-security-reviewer-cross-model-in-workspace.md) | security-reviewer を、作業リポジトリが同名の定義で別系列のモデルへ上書きできるようにする | 2026-12-05 | accepted |
 | [0065](0065-report-evidence-stop-hook.md) | push・PR作成・コミットの報告を、成功したコマンドで裏付ける Stop フック | 2026-12-05 | accepted |
 | [0066](0066-persona-source-check-record.md) | ペルソナと原作との照合結果を `docs/research/` に残し、違和感が出たら読み直して追記する | 2026-11-03 | accepted（旧番号0047。0047の重複を2026-12-07に解消） |
 | [0067](0067-jp-doc-reviewer-launch-guard.md) | jp-doc-reviewer の起動時に、直せるファイルと差分を確かめて渡す | 2026-12-07 | accepted |
-| [0068](0068-learning-mode-subtraction.md) | 学習モードから測定アーティファクトと過剰な統制を取り除く | 2026-12-09 | accepted |
+| [0068](0068-learning-mode-subtraction.md) | 学習モードから測定アーティファクトと過剰な統制を取り除く | 2026-12-09 | accepted（決定1〜3・5は0073で置換。operationとStopフックの廃止、決定6は継続） |
 | [0069](0069-grilling-three-tier-triage.md) | grilling の問いを、不可逆性と重要度で3段階に仕分ける | 2026-12-09 | accepted |
 | [0070](0070-skill-routing-suggest-hook.md) | 依頼の種類に応じた手順の提案を、rule と UserPromptSubmit フックで促す | 2026-12-09 | accepted |
 | [0071](0071-spec-outside-reader.md) | 設計書を、会話を見ていない読み手役で確かめてから計画と PR に進む | 2026-12-10 | accepted |
 | [0072](0072-plan-mode-as-edit-gate.md) | plan mode を、編集を止めたい段階で使う任意の道具にする | 2026-12-16 | accepted |
+| [0073](0073-learning-by-prediction-gaps.md) | 学習の仕組みを、採点つきの出題から「予想とのずれ」の記録に置き換える | 2026-12-19 | accepted |
 | [0074](0074-pstack-blast-radius-and-verification-routing.md) | pstack の blast-radius と create-verification-skill を、進め方の提案の基準表に足す | 2026-12-20 | accepted |

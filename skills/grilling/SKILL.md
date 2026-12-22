@@ -11,7 +11,7 @@ Work the tree in **rounds**. The **frontier** is every decision whose prerequisi
 - **`[Recommended]` (all other open decisions)**: Reversible, local, or standard engineering choices. Mark one option **(Recommended)** and state the evaluation axis (what it optimizes and what it trades off against the main alternative) in one concise line. The user may bulk-approve recommendations (e.g., `"recommended OK"`) without stating reasons, and only needs to state a reason when overriding one.
 - **`Assumed defaults` (surfaced, not asked)**: Trivial leaves already governed by existing repository patterns or language conventions. Do not turn these into numbered questions; list them briefly in an `Assumed defaults` block at the end of the round so nothing is silently assumed, allowing the user to object if needed.
 
-While a `grilling` session is active, do not fire separate `★ Predict` (`AskUserQuestion`) prompts; `[Core]` questions already cover blind decision practice.
+While a `grilling` session is active, do not ask for separate learning-mode predictions (see `rules/learning-mode.md`); `[Core]` questions already cover blind decision practice.
 
 Format a round like so:
 
