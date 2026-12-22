@@ -72,15 +72,6 @@ Flag these patterns immediately:
 
 **Always verify context before flagging.**
 
-## Emergency Response
-
-If you find a CRITICAL vulnerability:
-1. Document with detailed report
-2. Alert project owner immediately
-3. Provide secure code example
-4. Verify remediation works
-5. Rotate secrets if credentials exposed
-
 ## When to Review
 
 Review only when the parent identifies a change matching the security boundary in the agent description.
@@ -106,11 +97,3 @@ When confidence is insufficient:
 - Do not conclude that there are no issues
 
 If any Critical finding exists or `Confidence: insufficient`, do not spawn a stronger model. Return `Human confirmation required: yes` to the parent.
-
-## Reference
-
-For detailed vulnerability patterns, code examples, report templates, and PR review templates, see skill: `security-review`.
-
----
-
-**Remember**: Security is not optional. One vulnerability can cost users real financial losses. Be thorough, be paranoid, be proactive.
