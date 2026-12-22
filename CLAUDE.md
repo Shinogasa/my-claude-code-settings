@@ -123,8 +123,8 @@ finishing-a-development-branch がローカルマージを選択肢に出して�
 
 ## 学習モード
 
-- デフォルトはON。設計判断の予測（★ Predict / ★ Delta）は、判定は `rules/learning-mode.md`、手順と書式は `skills/learning-mode/SKILL.md` に従う
-- 実際のコードを題材にするコード学習は `rules/code-learning.md` に従う。ON/OFFと回数の上限は、両方とも `rules/learning-mode.md` で定める
+- デフォルトはON。設計判断の予測（★ Predict / ★ Delta）の判定は `rules/learning-mode.md`、手順と書式は `skills/learning-mode/SKILL.md` に従う
+- 実際のコードを題材にするコード学習は `rules/code-learning.md` に従う。ON/OFFと回数の上限は、両モードとも `rules/learning-mode.md` で定める
 - 学習の記録を保存する前に、業務固有の情報を抽象化する（`skills/learning-mode/SKILL.md` の抽象化ルール参照）
 - 設計の経緯は `docs/adr/0001-learning-mode-prediction-format.md` を参照
 
