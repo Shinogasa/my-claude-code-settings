@@ -21,7 +21,8 @@ FRONTMATTER_KEYS = (
 FRONTMATTER_KEYS_V2 = FRONTMATTER_KEYS[:11] + ("axes", "supersedes")
 FRONTMATTER_KEYS_CODE_V2 = FRONTMATTER_KEYS[:11] + ("language", "hints", "supersedes")
 FRONTMATTER_KEYS_BY_VERSION = {1: FRONTMATTER_KEYS, 2: FRONTMATTER_KEYS_V2}
-LANGUAGE_ORDER = ("go", "kotlin", "swift", "other")
+# ruby・typescriptはADR 0073で足した。足すだけなので、保存済みの記録はそのまま読める
+LANGUAGE_ORDER = ("go", "kotlin", "ruby", "typescript", "swift", "other")
 LANGUAGES = set(LANGUAGE_ORDER)
 CODE_MODES = ("investigate", "review", "modify", "write", "read")
 
@@ -31,6 +32,8 @@ def frontmatter_keys(version: int, kind: str) -> Tuple[str, ...]:
         return FRONTMATTER_KEYS_CODE_V2
     if version == 2 and kind == "observation":
         return OBSERVATION_KEYS
+    if version == 2 and kind == "gap":
+        return GAP_KEYS
     return FRONTMATTER_KEYS_BY_VERSION[version]
 AXES = ("tradeoff", "failure_mode", "assumption_check")
 AXIS_VALUES = {"met", "partial", "missing", "not_applicable"}
@@ -53,6 +56,14 @@ WORK_TYPES = ("design", "implementation", "review", "investigation", "operation"
 LAYERS = ("L1", "L2", "L3", "L4", "unknown")
 OBSERVATION_HEADINGS = ("## 本人の発言", "## 覆されたAIの案", "## 本人の基準", "## AIの穴")
 MODES["observation"] = set(OBSERVATION_MODES)
+# 予想とのずれ（ADR 0073）。採点の値も能力IDも持たず、予想と実際の差だけを残す。版2だけ
+GAP_KEYS = (
+    "schema_version", "id", "event_id", "observed_at", "kind", "mode",
+    "language", "supersedes",
+)
+GAP_MODES = ("generate", "read", "review", "handwrite")
+GAP_HEADINGS = ("## 予想", "## 実際", "## ずれ", "## 本人の一言")
+MODES["gap"] = set(GAP_MODES)
 OPERATION_KEYS = {
     "schema_version", "id", "event_id", "observed_at", "kind",
     "capability_id", "end_reason", "wait_count",
@@ -152,6 +163,42 @@ def _validate_observation(value: dict) -> Record:
     return result
 
 
+def _validate_gap(value: dict) -> Record:
+    if value.get("schema_version") != 2 or isinstance(value.get("schema_version"), bool):
+        raise StoreError("INVALID_RECORD", "gapはschema_version 2だけが使えます")
+    expected = set(GAP_KEYS) | {"body"}
+    if set(value) != expected:
+        missing = sorted(expected - set(value))
+        extra = sorted(set(value) - expected)
+        raise StoreError(
+            "INVALID_RECORD",
+            f"gapのキー集合が不正です（足りない: {', '.join(missing) or 'なし'}、"
+            f"余分: {', '.join(extra) or 'なし'}）")
+    if not isinstance(value["mode"], str) or value["mode"] not in GAP_MODES:
+        raise StoreError("INVALID_RECORD", f"modeは{', '.join(GAP_MODES)}のどれかです")
+    language = value["language"]
+    if language is not None and (not isinstance(language, str) or language not in LANGUAGES):
+        raise StoreError("INVALID_RECORD", f"languageは{', '.join(sorted(LANGUAGES))}かnullです")
+    body = value["body"]
+    if not isinstance(body, str) or not body.strip():
+        raise StoreError("INVALID_RECORD", "bodyは空でない文字列である必要があります")
+    lines = body.splitlines()
+    for heading in GAP_HEADINGS:
+        if heading not in lines:
+            raise StoreError("INVALID_RECORD", f"bodyに見出し「{heading}」が必要です")
+    supersedes = value["supersedes"]
+    if not isinstance(supersedes, list):
+        raise StoreError("INVALID_RECORD", "supersedesはUUID配列である必要があります")
+    result = dict(value)
+    result["id"] = _uuid(value["id"], "id")
+    result["event_id"] = _uuid(value["event_id"], "event_id")
+    result["observed_at"] = _observed_at(value["observed_at"])
+    result["supersedes"] = [_uuid(item, "supersedes") for item in supersedes]
+    if len(set(result["supersedes"])) != len(result["supersedes"]):
+        raise StoreError("INVALID_RECORD", "supersedesに重複があります")
+    return result
+
+
 def validate_input(value: dict) -> Record:
     if not isinstance(value, dict):
         raise StoreError("INVALID_RECORD", "能力記録のキー集合が不正です")
@@ -161,6 +208,8 @@ def validate_input(value: dict) -> Record:
     kind = value.get("kind")
     if kind == "observation":
         return _validate_observation(value)
+    if kind == "gap":
+        return _validate_gap(value)
     if version == 2 and kind not in ("decision", "code"):
         raise StoreError("INVALID_RECORD", "schema_version 2はdecisionとcode recordだけが使えます")
     if set(value) != set(frontmatter_keys(version, kind)) | {"body"}:
