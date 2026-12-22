@@ -1960,3 +1960,11 @@ PR #195 で outside-reader の生成物から受信ガードを外す変更（d3
 
 **決めること**: `/pstack:setup-pstack` で予算を `medium` か `small` に下げるか。同じ題材で時間と結果を比べてから決める。
 **着手条件**: 次に pstack で作業して、遅いか検査が多すぎると感じたとき。
+
+### 削除した agent の、Codex での代わりを決める
+
+ADR 0073 で ECC 由来の agent 7件を消し、生成元が同じ `codex/agents/*.toml` も消えた。
+Claude Code では組み込みの機能や superpowers が代わりになるが、Codex で何が代わりになるかは調べていない。
+
+**決めること**: 7件それぞれについて、Codex の組み込み機能か superpowers で足りるか。足りなければ、Codex 用に作り直すか。
+**着手条件**: Codex での開発を再開したとき。
