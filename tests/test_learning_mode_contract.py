@@ -53,7 +53,7 @@ class TestGapRuleContract(unittest.TestCase):
 
     def test_rule_keeps_the_answer_out_of_the_ask(self):
         # 予想を頼む前に方針や答えを見せると、予想にならない
-        for marker in ("答えになる情報", "ターンを終える", "既に方針や関数名を示した後"):
+        for marker in ("答えになる情報", "ターンを終える", "関数名や流れを既に示した後"):
             with self.subTest(marker=marker):
                 self.assertIn(marker, RULE)
 
