@@ -144,3 +144,4 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0070](0070-skill-routing-suggest-hook.md) | 依頼の種類に応じた手順の提案を、rule と UserPromptSubmit フックで促す | 2026-12-09 | accepted |
 | [0071](0071-spec-outside-reader.md) | 設計書を、会話を見ていない読み手役で確かめてから計画と PR に進む | 2026-12-10 | accepted |
 | [0072](0072-plan-mode-as-edit-gate.md) | plan mode を、編集を止めたい段階で使う任意の道具にする | 2026-12-16 | accepted |
+| [0073](0073-no-red-commit.md) | TDDのREDではコミットせず、証拠をGREENのコミットメッセージに残す | 2026-12-22 | accepted |
