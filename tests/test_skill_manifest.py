@@ -111,7 +111,10 @@ class TestSkillManifest(unittest.TestCase):
 
     def test_host_specific_entries_are_fixed(self):
         self.assertEqual(self.manifest["claude"], ["claude-code-best-practice", "work-principles"])
-        self.assertEqual(self.manifest["codex"], ["codex-cli-best-practice"])
+        self.assertEqual(
+            self.manifest["codex"],
+            ["codex-cli-best-practice", "source-command-explain", "source-command-pr-create"],
+        )
 
     def test_shared_entries_are_sorted(self):
         """件数が増えても、sharedの並び順を保つ。完全性は集合比較で検査する。"""

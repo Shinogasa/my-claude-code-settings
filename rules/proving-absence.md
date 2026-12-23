@@ -15,8 +15,7 @@
 
 ## なぜ「順序の指示」ではなく「出力の形式」なのか
 
-`rules/ecc-development-workflow.md` のResearch & Reuseは、
-「GitHub code search first, **library docs second**」をmandatoryと定めている。
+以前の開発ワークフローのruleは、「GitHubのコード検索が先、**ライブラリの文書が次**」という調べる順序を必須と定めていた。
 この順序を守っていれば防げたはずの不在の誤認が、それでも起きた。
 
 原因は文面の弱さではない。**順序の指示は、守ったかどうかが成果物に跡を残さない**ことにある。

@@ -92,7 +92,7 @@ Codexを一度起動してから再実行するようエラーを表示する。
 `~/.agents/` は Codex が自動生成しないため、Codex 検出時に `setup.sh` が作成する。
 
 Codex custom prompts は deprecated のため、`commands/` は `~/.codex/prompts/` へ配布しない。
-commandは `skills/source-command-*` として共有し、Codexのskill discoveryから利用する。
+commandは `skills/source-command-*` としてCodexにだけ配り、Codexのskill discoveryから利用する。
 
 ### Codex CLI の RTK
 
@@ -495,32 +495,23 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 │   └── skills.json              # ホストごとに配布するskillの一覧
 ├── skills/                      # カスタムスキル（配布するものは manifests/skills.json で決める）
 │   ├── aws-*/, signing-in-to-aws/  # AWSスキル（agent-toolkit-for-aws内へのsymlink）
-│   ├── backend-patterns/        #   バックエンドパターン
 │   ├── claude-code-best-practice/  # 設定ベストプラクティス参照（Claude Code）
 │   ├── codex-cli-best-practice/ #   Codex設定の補助資料の参照（Codex CLI）
-│   ├── coding-standards/        #   コーディング規約
 │   ├── grilling                 #   計画や設計を質問で詰める（mattpocock-skills内へのsymlink）
 │   ├── handoff                  #   別のエージェントへの引き継ぎ文書を作る（上流からのフォーク。ADR 0054）
 │   ├── retro, writing-for-agents  # セッションを振り返り、エージェントの環境の改善候補を挙げる（同上）
 │   ├── learning-mode/           #   学習モード（予想とのずれ）の手順と書式、言語のパターン集と規約の根拠
-│   ├── source-command-*/        #   commands/ をCodexのskillとして共有する
+│   ├── source-command-*/        #   commands/ をCodexのskillとして配る（Codex CLIだけ）
 │   ├── work-principles/         #   仕事の原則で助言する（principles.json は生成物）
 │   └── yomiyasu -> ../vendor/yomiyasu/skills/yomiyasu  # 日本語文書の書き直し（submodule内の本体へのsymlink）
 ├── commands/                    # スラッシュコマンド
 │   ├── explain.md               #   プロジェクト説明
 │   └── pr-create.md             #   PR作成
 ├── agents/                      # サブエージェント定義
-│   ├── planner.md               #   実装計画（opus, bite-sized tasks）
-│   ├── code-architect.md        #   アーキテクチャ設計
-│   ├── code-explorer.md         #   コードベース調査
-│   ├── code-simplifier.md       #   コード簡素化
-│   ├── refactor-cleaner.md      #   デッドコード除去
 │   ├── security-reviewer.md     #   セキュリティレビュー
-│   ├── build-error-resolver.md  #   ビルドエラー解決
 │   ├── jp-doc-reviewer.md       #   日本語文書のレビュー（opus、yomiyasu）
 │   ├── principle-reviewer.md    #   仕様書・ADR・計画を仕事の原則に照らす（Readだけ）
-│   ├── outside-reader.md        #   会話を見ていない読み手として設計書だけを読む（Readだけ）
-│   └── silent-failure-hunter.md #   サイレント障害検出
+│   └── outside-reader.md        #   会話を見ていない読み手として設計書だけを読む（Readだけ）
 ├── codex/                       # Codex固有アダプター
 │   ├── RTK.md                   #   RTK公式のCodex向けシェル指示
 │   ├── MODEL_ROUTING.md         #   モデル選択の手順
@@ -538,8 +529,7 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 │   ├── design-docs.md           #   設計書の書き方と読み手確認の手順
 │   ├── design-doc-template.md   #   設計書の節の構成と書き方（設計書を読んだときだけ）
 │   ├── go-conventions.md        #   Go の書き方（*.go を読んだときだけ。根拠は skills/learning-mode/references/）
-│   ├── kotlin-conventions.md    #   Kotlin・Ktor・Kotest の書き方（*.kt・*.kts を読んだときだけ）
-│   └── ecc-development-workflow.md  # 開発ワークフロー
+│   └── kotlin-conventions.md    #   Kotlin・Ktor・Kotest の書き方（*.kt・*.kts を読んだときだけ）
 ├── personas/                    # 応答の口調の版（casual.md が既定、polite.md）
 ├── hooks/                       # hookスクリプト（配線は settings.json.template と codex/hooks.json）
 │   ├── guard-dangerous-bash.sh  #   危険コマンド判定のエントリポイント（実処理は .py）
@@ -892,16 +882,9 @@ python3 -W error::ResourceWarning -m unittest discover -s tests -p 'test_*.py' -
 プラグイン本体が`systematic-debugging`・`subagent-driven-development`等のスキルを提供するため、
 同名で重複する独自skillは置かない。
 
-一方、学習モードやoutput-styleなど本リポジトリ独自の仕組みと組み合わせる形で、以下の要素は独自ファイルに部分的に取り込んでいる。
-
-| 取り入れた要素 | 適用先 | 内容 |
-|---|---|---|
-| Rationalization Prevention Tables | agents/planner.md | エージェントの自己正当化を事前にブロックする対応表 |
-| Bite-Sized Task Granularity | agents/planner.md | 2-5分粒度のタスク分解 + プレースホルダー禁止 |
-
 ## 参考
 
 - https://github.com/obra/superpowers — エージェント向けスキルフレームワーク（Claude/Codexの各公式プラグインとして導入）
 - https://github.com/shanraisshan/claude-code-best-practice — Claude Code設定ベストプラクティス（submodule）
 - https://github.com/shanraisshan/codex-cli-best-practice — Codex CLI設定の補助資料（submodule、公式資料を優先）
-- https://github.com/affaan-m/everything-claude-code — Claude Code設定集
+- https://github.com/affaan-m/everything-claude-code — Claude Code設定集（`agents/security-reviewer.md` の元。ほかは ADR 0076 で削除）

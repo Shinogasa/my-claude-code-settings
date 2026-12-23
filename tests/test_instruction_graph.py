@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """共有指示の入口とCodex固有差分の境界を検証する。"""
+import json
 import unittest
 from pathlib import Path
 
@@ -119,6 +120,31 @@ class TestSharedInstructionIndex(unittest.TestCase):
         self.assertFalse((REPO_ROOT / "rules/ecc-coding-style.md").exists())
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertNotIn("ecc-coding-style", readme)
+
+    def test_ecc_assets_are_removed(self):
+        # ECC由来の一般論と手順は、今のモデルの既定動作や組み込み機能と重なるので削除した（ADR 0076）。
+        # 自前に作り変えた security-reviewer だけを残す
+        removed = [f"skills/{name}" for name in ("backend-patterns", "coding-standards")]
+        removed += ["rules/ecc-development-workflow.md"]
+        for name in ("build-error-resolver", "code-architect", "code-explorer", "code-simplifier",
+                     "planner", "refactor-cleaner", "silent-failure-hunter"):
+            removed += [f"agents/{name}.md", f"codex/agents/{name}.toml"]
+        for path in removed:
+            with self.subTest(path=path):
+                self.assertFalse((REPO_ROOT / path).exists())
+        self.assertTrue((REPO_ROOT / "agents/security-reviewer.md").is_file())
+
+    def test_migrated_commands_are_codex_only(self):
+        # Claude Code には commands/ があるので、写しのskillも配ると同じ項目が二重に並ぶ
+        manifest = json.loads((REPO_ROOT / "manifests/skills.json").read_text(encoding="utf-8"))
+        for name in ("source-command-explain", "source-command-pr-create"):
+            with self.subTest(name=name):
+                self.assertIn(name, manifest["codex"])
+                self.assertNotIn(name, manifest["shared"] + manifest["claude"])
+
+    def test_bug_fix_guidance_defers_to_skill_routing(self):
+        # 「自律的に修正する」は、編集の前に止まって手順を提案する skill-routing.md と矛盾していた
+        self.assertNotIn("自律的に修正する", self.text)
 
     def test_session_rules_exist_as_files(self):
         for rule in SESSION_RULES:

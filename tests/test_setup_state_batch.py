@@ -156,7 +156,7 @@ class CheckLinkTopologyTests(BatchTestCase):
         real.mkdir()
         skills = self.home / "skills"
         skills.symlink_to(real)
-        destination = skills / "backend-patterns"
+        destination = skills / "learning-mode"
 
         result = run_tool("check-link-topology", str(self.source), str(destination))
 
