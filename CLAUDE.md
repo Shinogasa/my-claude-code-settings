@@ -161,7 +161,7 @@ finishing-a-development-branch がローカルマージを選択肢に出して�
 - **バグ修正**: ログ・テスト・再現から原因を特定する。編集に入る前の進め方は `rules/skill-routing.md` に従う
 - **並列作業**: 複数のエージェントが同じリポジトリで動くときは、worktreeで分離する。
   サブエージェント起動時は `isolation: "worktree"` を既定とする。ただし本リポジトリでは、
-  動作中の設定に効くパスを触る作業だけ本体で行う（同ファイル参照）。詳細は `rules/parallel-worktree.md` を参照
+  動作中の設定に効くパスを触る作業だけ本体で行う（`.claude/rules/config-repo-worktree.md`）。詳細は `rules/parallel-worktree.md` を参照
 
 ## タスク管理
 

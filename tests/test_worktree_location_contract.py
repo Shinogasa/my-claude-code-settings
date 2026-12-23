@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RULE = ROOT / "rules" / "parallel-worktree.md"
+CONFIG_REPO_RULE = ROOT / ".claude" / "rules" / "config-repo-worktree.md"
 
 
 class WorktreeLocationContract(unittest.TestCase):
@@ -51,11 +52,20 @@ class WorktreeLocationContract(unittest.TestCase):
     def test_no_unspecified_path(self):
         self.assertNotIn("git worktree add <path> -b <branch>", self.text)
 
-    def test_config_repo_section_has_no_own_location(self):
-        # 置き場所は共通の節だけで宣言する。設定repoの節に別の記述が戻ると食い違う
-        section = self.text.split("## エージェント設定リポジトリ", 1)[1]
-        self.assertNotIn(".claude/worktrees/", section)
-        self.assertNotIn(".codex/worktrees/", section)
+    def test_config_repo_rule_has_no_own_location(self):
+        # 置き場所は共通の節だけで宣言する。設定repoの決まりに別の記述が戻ると食い違う
+        config_repo = CONFIG_REPO_RULE.read_text(encoding="utf-8")
+        self.assertNotIn(".claude/worktrees/", config_repo)
+        self.assertNotIn(".codex/worktrees/", config_repo)
+
+    def test_points_to_config_repo_rule(self):
+        # 別の場所で起動したセッションや Codex には自動で読み込まれないので、読む先を示しておく
+        self.assertIn(".claude/rules/config-repo-worktree.md", self.text)
+
+    def test_config_repo_rule_is_always_loaded(self):
+        # paths: を付けると、対象のファイルを読むまで読み込まれず、作業場所を決める時点で効かない
+        head = CONFIG_REPO_RULE.read_text(encoding="utf-8").split("\n", 1)[0]
+        self.assertNotEqual("---", head)
 
 
 if __name__ == "__main__":

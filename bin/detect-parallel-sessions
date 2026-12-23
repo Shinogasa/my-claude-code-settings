@@ -25,7 +25,7 @@
 #
 #   失敗をどう扱うかは呼び出し元が決める。SessionStart フックは、セッション開始を
 #   妨げないよう 0 以外で黙って抜ける（fail-open）。手で確認する手順では、
-#   「いるかもしれない」として扱う（rules/parallel-worktree.md）。
+#   「いるかもしれない」として扱う（.claude/rules/config-repo-worktree.md）。
 #
 #   --path-format=absolute は git 2.31 以降が必要。これより古いと rev-parse が
 #   失敗し、検出できなかったとして終わる。
