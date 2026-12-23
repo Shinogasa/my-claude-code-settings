@@ -526,6 +526,423 @@ class FinalReviewTests(GuardSecretReadBase):
         self.assert_exit(self.bash("export PATH=\"$HOME/.local/bin:$PATH\""), ALLOW)
 
 
+class CommandFormTests(GuardSecretReadBase):
+    """中身が出ない書き方は通し、その隣にある中身の出る書き方は止める。
+
+    通す形は、2026-12-23 に会話記録から集めた、実際に止まったコマンドの型である。
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.plain = self.make_file(self.home / ".config" / "app" / "plain")
+        self.make_file(self.home / ".zshrc.local")
+        self.make_file(self.home / ".claude" / "hooks" / "x.py", mode=0o644)
+        self.make_file(self.home / ".agents" / "skills" / "a" / "SKILL.md", mode=0o644)
+        self.make_file(self.repo / ".env")
+
+    def check_all(self, expected, *commands):
+        for command in commands:
+            with self.subTest(command=command[:120]):
+                self.assert_exit(self.run_hook("Bash", {"command": command}), expected)
+
+    # --- 通す形を広げたときに、隣で素通りしやすい形 ---
+    def test_names_listed_inside_a_group_and_opened_after_it_blocked(self):
+        self.check_all(
+            BLOCK,
+            "for f in ~/.zshrc.local; do echo $f; done | xargs cat",
+            'for f in ~/.zshrc.local; do printf "%s\\n" "$f"; done | while read x; do cat $x; done',
+            'for f in ~/.zshrc.local; do echo "$f" | xargs cat; done',
+            "for f in ~/.zshrc.local; do p=$(echo $f); cat $p; done",
+            'for d in ~/.config/app; do find "$d" -type f; done | xargs cat',
+            "for f in a; do ls ~/.config/app; done | xargs cat",
+            "if true; then ls ~/.config/app; fi | xargs cat",
+            "{ find ~/.config/app -type f; } | xargs grep KEY",
+        )
+
+    def test_names_listed_inside_a_group_and_only_shown_allowed(self):
+        self.check_all(
+            ALLOW,
+            "for i in 1 2; do ls -l ~/.config/app; done | head -5",
+            "for i in 1 2; do ls ~/.config/app; done; ls | xargs echo",
+        )
+
+    def test_loop_over_unresolved_guarded_words_blocked(self):
+        self.check_all(
+            BLOCK,
+            "for f in ~/.config/$UNSET_APP/token; do cat $f; done",
+            "for d in $HOME/.config/*/; do cat $d/plain; done",
+            'ver=$(cat VERSION); for f in ~/.config/app/$ver/*; do cat "$f"; done',
+        )
+
+    def test_search_option_values_are_not_mistaken_for_the_pattern(self):
+        self.check_all(
+            BLOCK,
+            "rg -g .env TOKEN", "rg --glob .env TOKEN", "grep -r --include .env TOKEN .",
+            "grep --regex=token ~/.zshrc.local", "rg --files ~/.config/app | xargs cat",
+            "grep -n -- --token ~/.zshrc.local", "grep -- '- name:' ~/.config/app/plain",
+        )
+        self.check_all(ALLOW, "grep -rn -- '~/.zshrc.local' README.md", "rg -g '*.md' '~/.zshrc.local' docs")
+
+    def test_env_filters_that_can_print_values_blocked(self):
+        self.check_all(
+            BLOCK,
+            "env | grep -ec TOKEN", "env | rg -rc TOKEN",
+            "env | grep -oE '[^=]+$' | cut -d= -f1",
+        )
+
+    def test_heredoc_that_splits_prose_into_paths_blocked(self):
+        self.check_all(
+            BLOCK,
+            "python3 - <<'EOF'\nimport os\nfor p in 'a ~/.zshrc.local'.split():\n"
+            "    print(open(os.path.expanduser(p)).read())\nEOF",
+        )
+
+    def test_existence_check_that_still_prints_the_value_blocked(self):
+        self.check_all(
+            BLOCK,
+            'echo test -n "$GH_TOKEN"',
+            "bash -xc '[ -n \"$GH_TOKEN\" ] && echo set'",
+        )
+
+    def test_other_ways_out_of_the_allowed_forms_blocked(self):
+        self.check_all(
+            BLOCK,
+            "find ~/.config/app -type f -exec test -x {} \\; ! -name '*.md' -exec cat {} \\;",
+            "bash -c 'cat ~/.claude/hooks/{x.py,../settings.json}'",
+            'echo "$(ls ~/.config/app/*)" > /tmp/l; xargs cat < /tmp/l',
+        )
+
+    def test_option_values_that_look_like_other_options_blocked(self):
+        self.check_all(
+            BLOCK,
+            "rg -tsvg TOKEN ~/.zshrc.local", "rg -g -g TOKEN ~/.zshrc.local",
+            "env | grep -e -c -e TOKEN", "env | rg -r -c TOKEN",
+        )
+        self.check_all(ALLOW, "rg -ig '*.md' '~/.zshrc.local' docs")
+
+    def test_guarded_names_saved_to_a_file_blocked(self):
+        # 後のコマンドが、保存した一覧を xargs などで開ける
+        self.check_all(
+            BLOCK,
+            "for f in ~/.zshrc.local; do echo $f; done > /tmp/l; xargs cat < /tmp/l",
+            "for f in ~/.zshrc.local; do echo $f >> /tmp/l; done; xargs cat < /tmp/l",
+            'echo "$(ls ~/.config/app/*)" &> /tmp/l; xargs cat < /tmp/l',
+        )
+
+    def test_guarded_names_sent_to_the_screen_allowed(self):
+        self.check_all(
+            ALLOW,
+            "for i in 1 2; do ls ~/.config/app 2>/dev/null; done 2>/dev/null",
+            "ls ~/.config/app; for i in 1 2; do echo $i; done > /tmp/n",
+        )
+
+    def test_find_actions_after_a_negated_group_blocked(self):
+        self.check_all(
+            BLOCK,
+            "find ~/.config/app -type f -exec test -x {} \\; ! \\( -name '*.md' \\) -exec cat {} \\;",
+        )
+
+    def test_loop_that_collects_guarded_names_blocked(self):
+        # 集めた変数は、ループの後で grep や cat に渡せる
+        self.check_all(
+            BLOCK,
+            'files=(); for f in ~/.zshrc ~/.zshrc.local; do [ -f "$f" ] && files+=("$f"); done; grep -n PATH "${files[@]}"',
+            'list=""; for f in ~/.zshrc.local; do list="$list $f"; done; cat $list',
+            'for f in ~/.zshrc.local; do files[$((i++))]="$f"; done; cat "${files[@]}"',
+        )
+        self.check_all(ALLOW, 'files=(); for f in README.md; do files+=("$f"); done; cat "${files[@]}"')
+
+    def test_loop_that_carries_a_guarded_name_to_the_next_iteration_blocked(self):
+        self.check_all(
+            BLOCK,
+            'p=README.md; for f in ~/.zshrc.local README.md; do cat "$p"; p="$f"; done',
+            "for d in ~/.config/app /tmp; do cat plain; cd $d; done",
+        )
+
+    def test_relative_guarded_names_piped_from_a_loop_blocked(self):
+        self.check_all(
+            BLOCK,
+            "cd ~/.config/app && for f in plain other; do echo $f; done | xargs cat",
+            "cd ~/.config/app && for f in *; do echo $f; done | xargs cat",
+        )
+
+    def test_loop_that_collects_still_judges_each_value(self):
+        self.check_all(
+            BLOCK,
+            's=""; for n in .zshrc.local; do s+=" $n"; cat ~/$n; done',
+        )
+
+    # --- 例外の場所を、コードの中に書いた形 ---
+    def test_exempt_dir_inside_code_allowed(self):
+        self.check_all(
+            ALLOW,
+            "python3 - <<'PY'\nimport glob\nprint(glob.glob('~/.claude/projects/*/*.jsonl'))\nPY",
+            """python3 -c "print(open('$HOME/.claude/hooks/x.py').read())" """,
+            f"""python3 -c "print(open('{self.home}/.claude/hooks/x.py').read())" """,
+            """for h in x.py; do echo "$(python3 ~/.claude/hooks/$h)"; done""",
+            "grep -rn name ~/.agents/skills",
+        )
+
+    def test_paths_next_to_exempt_dir_inside_code_blocked(self):
+        link = self.home / ".claude" / "skills" / "x" / "link"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(self.plain)
+        self.check_all(
+            BLOCK,
+            """python3 -c "print(open('$HOME/.claude/projects/../settings.json').read())" """,
+            """python3 -c "print(open('$HOME/.claude/skills/x/.env').read())" """,
+            """python3 -c "print(open('$HOME/.claude/skills/x/link').read())" """,
+            """python3 -c "print(open('$HOME/.claude/hooks-old/x').read())" """,
+            """python3 -c "a='$HOME/.claude/hooks/x.py'; print(open('$HOME/.zshrc.local').read())" """,
+        )
+
+    def test_exempt_path_with_spaces_or_japanese_is_judged_to_its_end(self):
+        link = self.home / ".claude" / "skills" / "my skill" / "link"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(self.plain)
+        self.check_all(
+            BLOCK,
+            """python3 -c "print(open('$HOME/.claude/skills/my skill/.env').read())" """,
+            """python3 -c "print(open('$HOME/.claude/skills/日本語/.env').read())" """,
+            """python3 -c "print(open('$HOME/.claude/skills/my skill/link').read())" """,
+            r"""bash -c 'cat ~/.claude/skills/my\ skill/.env | head' """,
+            """bash -c 'cat ~/.claude/skills/"my skill"/.env' """,
+        )
+        self.check_all(
+            ALLOW,
+            """python3 -c "print(open('$HOME/.claude/projects/a b/x.jsonl').read())" """,
+            """bash -c 'cat ~/.claude/hooks/x.py | head -3' """,
+        )
+
+    def test_many_exempt_paths_on_one_line_are_judged_quickly(self):
+        # フックは10秒で打ち切られるので、パスの数に対して時間が急に伸びると検査が抜ける
+        paths = " ".join(f"~/.claude/projects/p/{i:036d}.jsonl" for i in range(300))
+        payload = json.dumps({"tool_name": "Bash", "cwd": str(self.repo), "tool_input": {"command": f"bash -c 'wc -l {paths}'"}})
+        subprocess.run([sys.executable, str(self.guard)], input=payload, capture_output=True, text=True,
+                       env={**os.environ, "HOME": str(self.home)}, timeout=8)
+
+    def test_leaving_an_exempt_dir_by_relative_path_blocked(self):
+        self.check_all(
+            BLOCK,
+            'bash -c "cd ~/.claude/projects && cat ../settings.json"',
+            """bash -c 'cd ~/.claude/projects && cat "../settings.json"' """,
+            'bash -c "cd ~/.claude/projects; cd ..; cat settings.json"',
+            """bash -c 'cat "$(dirname ~/.claude/projects)/settings.json"' """,
+            "python3 - <<'PY'\nfrom pathlib import Path\nr = Path('~/.claude/projects').expanduser()\n"
+            "print((r.parent / 'settings.json').read_text())\nPY",
+            "python3 - <<'PY'\nimport os\nos.chdir(os.path.expanduser('~/.claude/projects'))\n"
+            "print(open('../settings.json').read())\nPY",
+        )
+        self.check_all(ALLOW, 'bash -c "cd ~/.claude/projects && ls"')
+
+    # --- 区切り文字の / ---
+    def test_lone_slash_as_delimiter_allowed(self):
+        self.check_all(ALLOW, "git ls-files | cut -d/ -f1", "git ls-files | awk -F/ '{print $1}'",
+                       "git ls-files | awk -F '/' '{print $1}'", "echo a | tr / _")
+
+    def test_reading_whole_root_blocked(self):
+        self.check_all(BLOCK, "grep -r KEY /", "rg KEY /", "cp -r / /tmp/x", "tar -cf x.tar -C/ .")
+
+    # --- grep の検索語、sed の置き換え、文章 ---
+    def test_search_pattern_allowed(self):
+        self.check_all(ALLOW, "grep -n '/Users/' README.md", "grep -n -x -F -e '.env' -e '/.env' .gitignore",
+                       "grep -rn '.env' --include='*.tf' .", "rg -n '~/.zshrc.local' docs")
+
+    def test_search_target_blocked(self):
+        self.check_all(BLOCK, "grep KEY ~/.zshrc.local", "grep -e KEY ~/.zshrc.local", "grep -ie KEY .env",
+                       "grep -A 3 KEY ~/.zshrc.local", "grep -f ~/.zshrc.local README.md", "grep --regexp=KEY .env",
+                       "grep --regexp KEY .env", "rg --files-with-matches KEY .env", "grep -- KEY .env",
+                       "grep -f pat .env", "grep -eKEY .env", "grep '' .env",
+                       'grep -e"type" ~/.zshrc.local', "grep -fname .env", "rg -nename .env")
+
+    def test_sed_plain_substitution_allowed(self):
+        self.check_all(ALLOW, "sed -i '' 's#~/.config/a#~/.config/b#' README.md")
+
+    def test_sed_reading_target_blocked(self):
+        self.check_all(BLOCK, "sed 's#a#b#' ~/.zshrc.local", "sed 'r ~/.zshrc.local' README.md",
+                       "sed 's#a#b#;r ~/.zshrc.local' README.md")
+
+    def test_script_with_many_backslashes_is_judged_quickly(self):
+        # PreToolUse で毎回動くので、入力の長さに対して時間が爆発すると作業が止まる
+        payload = json.dumps({"tool_name": "Bash", "cwd": str(self.repo),
+                              "tool_input": {"command": "sed 's/" + "\\\\x" * 200 + "' README.md"}})
+        subprocess.run([sys.executable, str(self.guard)], input=payload, capture_output=True, text=True,
+                       env={**os.environ, "HOME": str(self.home)}, timeout=10)
+
+    def test_prose_starting_with_tilde_allowed(self):
+        self.check_all(ALLOW, "git commit -m 'a' -m '~ で始まる文'")
+
+    # --- heredoc に書いた文章 ---
+    def test_commit_message_heredoc_allowed_without_interpreter(self):
+        self.check_all(ALLOW, "git commit -q -F - <<'EOF'\n~/.zshrc.local を足す\nEOF")
+
+    def test_heredoc_run_inside_a_commit_message_blocked(self):
+        self.check_all(
+            BLOCK,
+            "git commit -m \"$(python3 - <<'EOF'\nprint(open('$HOME/.zshrc.local').read())\nEOF\n)\"",
+            "git commit -m \"$(bash <<'EOF'\ncat ~/.zshrc.local\nEOF\n)\"",
+        )
+
+    def test_python_heredoc_mentioning_path_in_prose_allowed(self):
+        self.check_all(ALLOW, "python3 - <<'PY'\n# ~/.zshrc.local の件\np='a.md'\ns=open(p).read()\n"
+                              "open(p,'w').write(s + '`~/.config/app/plain` は読まない')\nPY")
+
+    def test_python_heredoc_reading_path_blocked(self):
+        for body in (
+                "import os\nprint(open(os.path.expanduser('~/.zshrc.local')).read())",
+                "print(open(' ~/.zshrc.local'.strip()).read())",
+                "import subprocess\nsubprocess.run('cat ~/.zshrc.local', shell=True)",
+                "import os\nos.system('cat ~/.zshrc.local')",
+                "from os import system as s\ns('cat ~/.zshrc.local')",
+                "import os\nn='x'\nprint(open(os.path.expanduser(f'~/.config/{n}')).read())",
+                "print(open(b'~/.zshrc.local').read())",
+                "これは python ではない ~/.zshrc.local を"):
+            self.check_all(BLOCK, f"python3 - <<'PY'\n{body}\nPY")
+        self.check_all(BLOCK, "python3 - <<PY\nprint(open('$HOME/.zshrc.local').read())\nPY")
+
+    def test_shell_heredoc_reading_path_blocked(self):
+        self.check_all(BLOCK, "cat <<'EOF' | bash\ncat ~/.zshrc.local\nEOF", "bash <<'EOF'\ncat ~/.zshrc.local\nEOF",
+                       "git commit -F - <<'EOF' | bash\ncat ~/.zshrc.local\nEOF")
+
+    # --- for の語の並び ---
+    def test_for_loop_over_harmless_words_allowed(self):
+        self.check_all(
+            ALLOW,
+            """for f in a.md README.md; do cat "$f"; done""",
+            "for s in a b; do cat ~/.agents/skills/$s/SKILL.md; done",
+        )
+
+    def test_for_loop_over_guarded_words_blocked_even_if_only_names_are_shown(self):
+        # 本体で変数がどう動くかは追いきれないので、語の並びに対象範囲があれば止める（ADR 0043）
+        self.check_all(
+            BLOCK,
+            """for f in .env README.md; do ls -l "$f"; done""",
+            """for f in ~/.zshrc.local; do echo "== $f"; done""",
+            "for a in if=$HOME/.zshrc.local; do dd $a; done",
+        )
+
+    def test_for_loop_body_reading_blocked(self):
+        self.check_all(
+            BLOCK,
+            """for f in README.md ~/.zshrc.local; do cat "$f"; done""",
+            """for f in ~/.zshrc.local README.md; do cat "$f"; done""",
+            "for f in ~/.zshrc.local\ndo\n  cat ${f}\ndone",
+            "for f in ~/.zshrc.local; do cat ${f%x}; done",
+            "for f in ~/.zshrc.local; do g=$f; cat $g; done",
+            """for f in ~/.zshrc.local; do echo "$(cat $f)"; done""",
+            "for f in ~/.zshrc.local; do cat < $f; done",
+            "for d in ~/.config/app; do cd $d; cat plain; done",
+            "for d in app; do for f in plain; do cat ~/.config/$d/$f; done; done",
+            "for n in .zshrc.local; do cat ~/$n; done",
+            """for f in ~/.config/app/*; do cat "$f"; done""",
+            "for f in $(ls ~/.config/app); do cat $f; done",
+            "for f in ~/.zshrc.local; do if true; then cat $f; fi; done",
+            "for f in ~/.zshrc.local; do python3 - <<EOF\nprint(open('$f').read())\nEOF\ndone",
+            """for f in ~/.zshrc.local; do bash -c "cat $f"; done""",
+            "for f in ~/.config/app; do ls $f | xargs cat; done",
+            "for f in " + " ".join(f"a{i}" for i in range(200)) + " ~/.zshrc.local; do cat $f; done",
+        )
+
+    def test_for_loop_over_words_held_in_a_variable_blocked(self):
+        self.check_all(BLOCK, "a=.zshrc.local; for n in $a; do cat ~/$n; done")
+
+    def test_nested_loops_over_unresolved_words_are_judged_quickly(self):
+        words = " ".join(f"$X{i}" for i in range(10))
+        command = "".join(f"for v{i} in {words}; do " for i in range(7)) + "echo a" + "; done" * 7
+        payload = json.dumps({"tool_name": "Bash", "cwd": str(self.repo), "tool_input": {"command": command}})
+        subprocess.run([sys.executable, str(self.guard)], input=payload, capture_output=True, text=True,
+                       env={**os.environ, "HOME": str(self.home)}, timeout=10)
+
+    # --- 変数の有無の確認 ---
+    def test_variable_existence_check_allowed(self):
+        self.check_all(
+            ALLOW,
+            '[ -n "$OPENAI_API_KEY" ] && echo set || echo unset',
+            '[ -n "${ASANA_TOKEN:-}" ] && echo set',
+            'test -z "${ASANA_TOKEN}" && echo unset',
+            'if [ -n "${ANTHROPIC_AUTH_TOKEN+x}" ]; then echo set; fi',
+            "echo ${ASANA_TOKEN:+set}",
+            """pat='trista|coin'; git diff | grep -Eic "$pat" """,
+        )
+
+    def test_variable_value_blocked(self):
+        self.check_all(
+            BLOCK,
+            '[ -n "$OPENAI_API_KEY" ] && echo $OPENAI_API_KEY',
+            "echo ${ASANA_TOKEN:-unset}",
+            "echo ${ASANA_TOKEN:+$ASANA_TOKEN}",
+            'set -x; [ -n "$OPENAI_API_KEY" ]',
+            "GH_TOKEN=dummy echo $GH_TOKEN",
+            "pat=$(cat x); echo $pat",
+            "pat='a'; pat=$(cat x); echo $pat",
+            "pat='a'; read pat < x; echo $pat",
+        )
+
+    # --- 名前や件数だけを出す形 ---
+    def test_env_names_filtered_after_cut_allowed(self):
+        self.check_all(ALLOW, "env | cut -d= -f1", "env | cut -d= -f1 | grep '^CMUX'", "env | cut -d= -f1 | grep -c '^UV_'")
+
+    def test_env_filtered_before_the_names_are_cut_out_blocked(self):
+        # 検索のオプションや書き出し先しだいで値が出るので、絞り込みは cut の後ろだけに許す
+        self.check_all(
+            BLOCK,
+            "env | grep '^CMUX' | cut -d= -f1", "env | grep -c '^UV_'", "env | rg -c TOKEN --json",
+            "env > /tmp/e | grep -c TOKEN; cat /tmp/e", "env | grep TOKEN > /tmp/e | cut -d= -f1; cat /tmp/e",
+        )
+
+    def test_env_filtered_but_values_shown_blocked(self):
+        self.check_all(BLOCK, "env | grep '^CMUX'", "env | grep CMUX | cut -d= -f2",
+                       "env | grep CMUX | tee x | cut -d= -f1", "env | grep -c x; env")
+
+    def test_commands_without_content_allowed(self):
+        self.check_all(
+            ALLOW,
+            "git check-ignore -v .env",
+            "cmp -s .env README.md && echo same",
+            "rm ~/.config/app/plain",
+            "find ~/.config -type l ! -exec test -e {} \\; -print",
+            "find ~/.config/app -type f -exec file {} +",
+            "find ~/.config/app -type f -exec wc -l {} +",
+            "ls -la ~/.config | awk '{print $9,$10}'",
+            "find ~ -name x.md | sed 's/^/P:/'",
+            'echo "link -> $(readlink ~/.config/app)"',
+        )
+
+    def test_neighbouring_commands_with_content_blocked(self):
+        self.check_all(
+            BLOCK,
+            "cmp .env README.md",
+            "cmp -l .env README.md",
+            "cmp -l -- .env -s",
+            "find ~/.config/app -type f -exec file -f {} +",
+            "find ~/.config/app -type f -exec file -bf {} +",
+            "find ~/.config/app -type f -exec wc --files0-from={} \\;",
+            "file -f ~/.config/app/plain",
+            "git diff --no-index .env README.md",
+            "find ~/.config -exec test -e {} \\; -exec cat {} \\;",
+            "find ~/.config -exec test -e {} \\; -print | xargs cat",
+            "ls ~/.config/app/* | awk '{while((getline l < $0)>0) print l}'",
+            """ls ~/.config/app/* | awk '{system("cat " $0)}'""",
+            "ls ~/.config/app/* | sed 's/^/cat /e'",
+            'echo "$(ls ~/.config/app/*)" | xargs cat',
+            'cat "$(readlink ~/.config/app)"',
+        )
+
+    # --- HOME の差し替え ---
+    def test_home_to_scratch_variable_allowed(self):
+        self.check_all(
+            ALLOW,
+            "H=$(mktemp -d); HOME=$H bash setup.sh",
+            'S=/tmp/probe; H=$S/home; mkdir -p $H; HOME="$H" bash setup.sh',
+            """env -i HOME="$HOME" zsh -lic 'print -l $path'""",
+            "grep -c 'HOME=' out.txt",
+        )
+
+    def test_home_to_other_variable_blocked(self):
+        self.check_all(BLOCK, "H=/opt/x; HOME=$H bash setup.sh", "H=$(pwd); HOME=$H bash setup.sh",
+                       "H=/tmp; HOME=$H/.. bash setup.sh", "HOME=$UNKNOWN bash setup.sh")
+
+
 class UndeterminedMessageTests(GuardSecretReadBase):
     """判定できずに止めるとき、原因の対象をメッセージに出す。"""
 

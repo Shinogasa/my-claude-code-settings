@@ -868,11 +868,23 @@ external callを毎回のtestへ入れない。
 出典: CW ワークスペースのコンテナ内セッションの引き継ぎ資料（`tasks/handoff/learning-mode-predict-without-context.md`）。
 本題（問いを文脈なしに出す件）は `fix/learning-predict-context` で直した。付随の3件のうち、残るのはこの1件だけ。ほかの2件は、ADR 0068 で operation の保存と Stop フックが無くなり、前提が消えた。
 
-- **`guard-secret-read.py` の誤検知。** `python3 -c` 内の `int(u, 16)` やシェルの `16#$u` を「`/` を読む」と判定した。
-  運用文書 `~/.claude/learning/code/README.md` も secret を含みうる場所として止めた。
-  2026-12-05 の棚卸しでも、`cut -d/`・`awk -F'/'`・`~/.claude/projects` を glob するスクリプトを heredoc で渡す形が止められた。
-  再現入力に使える。`int(u, 16)` は再現できなかった。`cat ~/.claude/learning/code/README.md` は今も exit 2 で止まる。
-  **決めること**: 判定式を直すか、運用文書を許可リストに入れるか（再現入力を先に作る）
+- **`guard-secret-read.py` の、残る誤検知。** 2026-12-23 に、会話記録の誤検知205件のうち155件が通るように直した（ADR 0043 の追記）。
+  残る50件は、secret を読む形と文字列では見分けにくいので、止めたままにした。主な形は次のとおり。
+  - `for f in ~/.zshrc.local; do ls -l "$f"; done` のように、`for` の語に対象範囲があるもの（15件）と、`env | grep X | cut -d= -f1` の形（2件）。
+    いったん通したが、穴が多いので外した。1つずつ実行するか、`env | cut -d= -f1 | grep X` の順に書けば通る
+  - 運用文書 `~/.claude/learning/code/README.md` と、mod の置き場所 `~/.claude/dev-mods` の読み取り。例外の一覧に無い
+  - `rex` の設定とソケット、`docker context`、`git ls-files` など、引数がパスかどうかをコマンドごとに知らないと分からないもの
+  - `cut -d= -f1 .env` のように、キー名だけを出すもの。区切り文字の指定を誤ると値が出る
+  - `bash -c` の中でダミーのトークンを変数に入れる形と、Python の heredoc で実行系の名前（`subprocess` など）を使う形
+
+  **決めること**: 止まる回数が負担かどうか（しばらく運用し、四半期の棚卸しで数える）。運用文書と `dev-mods` を例外の一覧に入れるか。
+  入れると、そこに置いた権限600のファイルも読めるようになる
+- **`guard-secret-read.py` が案内する `env | cut -d= -f1` で、値の一部が出る。** 値が複数行の環境変数（秘密鍵など）があると、
+  `=` の無い2行目以降を `cut` がそのまま出す。フックを直す前からある。値を出さない書き方に案内を替え、今の書き方は止める
+- **secret の読み取りを、OS のレベルで止める sandbox に替えるか。** `guard-secret-read.py` はコマンドの文字列から推定するので、書き方を変えた素通りは無くせない。
+  どの形が通るかは、ここに書き足さない（ADR 0043 の既知の限界）。
+
+  **決めること**: sandbox を試すか。普段の作業で実際に中身が出たときか、止まる回数が負担になったときに検討する
 
 ### defer の場面で理由を促すか → 着手条件待ち
 
