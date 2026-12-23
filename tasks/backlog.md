@@ -874,34 +874,10 @@ external callを毎回のtestへ入れない。
 
   **決めること**: 止まる回数が負担かどうか（しばらく運用し、四半期の棚卸しで数える）。運用文書と `dev-mods` を例外の一覧に入れるか。
   入れると、そこに置いた権限600のファイルも読めるようになる
-- **`guard-secret-read.py` の、残っている素通り。** 名前の一覧をファイルに書き、後のコマンドで開くと通る。
-  例: `ls ~/.config/app/* > /tmp/l; xargs cat < /tmp/l`。2026-12-23 の修正の前から通る。
-  次の書き方は、同じ日の修正で新しく通るようになったまま残っている。どれも普段の作業で書く形ではないと判定した。
-  - 複合コマンドの中で出した一覧を書き出す: `for i in 1; do ls ~/.config/app; done | sort > /tmp/l`、`for i in 1; do find ~/.config/app > /tmp/l; done`
-  - `find` の `-exec test` の後ろで書き出す: `find ~/.config/app -type f -exec test -s {} \; -print > /tmp/l`
-  - `find` の動作を `,` でつなぐ: `find ~/.config/app -exec test -f {} \; , -exec cat {} \;`
-  - 一覧を `printf -v` で変数に入れる: `printf -v l '%s ' "$(ls -d ~/.config/app/*)"; cat $l`
-  - 例外の場所へ入ってから、行き先の無い `cd` でホームへ戻る: `bash -c 'cd ~/.claude/plans && cd && cat .zshrc.local'`
-  - Python の heredoc で、中身を読むスクリプトを文字列として書き出し、後で実行する
-  - `eval` の中で変数を代入し直す: `pat=''; eval "pat=\$(cat x)"; echo $pat`
-  - `rg` で検索語の後ろに `-re` を置く: `rg KEY -re ~/.zshrc.local`（`rg` の `-r` は置き換える文字列を受け取るので、`e` がその値になる）
-  - `..`・`dirname`・`.parent` 以外の書き方で、例外の場所から外へ出る: `bash -c 'd=~/.claude/projects; cat ${d%/*}/settings.json'`、Python の `with_name` や `os.pardir`
-  - 例外のフォルダ名に空白が続く、別のフォルダを読む: `python3 -c "print(open('$HOME/.claude/skills archive/.env').read())"`。
-    `cd ~/.claude/projects && ls` を通すため、例外のフォルダ名の直後の空白を語の区切りとみなしている
-  - `for` の値に、パスをくっつけたオプションを並べる: `for a in -vf$HOME/.zshrc.local; do grep x $a; done`
+- **secret の読み取りを、OS のレベルで止める sandbox に替えるか。** `guard-secret-read.py` はコマンドの文字列から推定するので、書き方を変えた素通りは無くせない。
+  どの形が通るかは、ここに書き足さない（ADR 0043 の既知の限界）。
 
-  次の形は、修正の前から通る。
-  - ループの本体で変数を書き換え、次の周で読む: `p=README.md; for f in 1 2; do cat "$p"; p=~/.zshrc.local; done`
-  - 例外の場所から `dirname` で外へ出る: `cat $(dirname ~/.claude/projects)/settings.json`。`bash -c` や Python の中に書いた形は止まる
-  - 空白で区切った複数のパスを変数に入れる: `a="$HOME/.zshrc.local README.md"; for f in $a; do cat $f; done`
-  - `for` に65個以上の名前を並べ、本体でパスを組み立てる: `for n in a1 a2 … .zshrc.local; do cat ~/$n; done`
-  - 名前の一覧を読ませるオプションで中身を出す: `du --files0-from=~/.zshrc.local`
-  - ファイル名だけを回し、パスを組み立てながら集める: `for n in .zshrc.local; do files+=("$HOME/$n"); done; cat "${files[@]}"`
-  - `env` の出力をファイルに書き、後で開く: `env > /tmp/e | cut -d= -f1; cat /tmp/e`
-  - 値が複数行の環境変数を、案内している `env | cut -d= -f1` で見る。`=` の無い行は `cut` がそのまま出すので、2行目以降が出る
-
-  **決めること**: 書き出した時点で止めるか（一覧を保存するだけのコマンドも止まる）、守る範囲の外として閉じるか。
-  規則を足すたびに隣の形で穴が見つかり、直したことで別の穴が開いたこともあった。規則を足し続けるより、OS のレベルで止める sandbox を先に検討する
+  **決めること**: sandbox を試すか。普段の作業で実際に中身が出たときか、止まる回数が負担になったときに検討する
 
 ### defer の場面で理由を促すか → 着手条件待ち
 
