@@ -81,16 +81,34 @@ class TestSkillRoutingRule(unittest.TestCase):
         row = self.table_row("pstack create-verification-skill")
         self.assertIn("手順書（`verify-*` スキルなど）がプロジェクトに無い", row)
         self.assertIn("範囲を絞って提案する", row)
-        self.assertNotIn("（仮", row)
+        self.assertNotIn("仮", row)
 
     def test_rule_investigates_before_proposing_verification_skill(self):
         # 原因が未特定の不具合は両方の行に当たる。動かさずに原因が分かるなら、手順書は要らない
+        self.assertIn("手順書の無いリポジトリでも調査を先にする", self.rule)
         self.assertIn("アプリを動かさないと再現できないと分かった時点で create-verification-skill を提案し", self.rule)
         self.assertIn("作り終えたら bug-fix を提案し直す", self.rule)
 
+    def stated_cause_item(self):
+        self.assertIn("- **利用者が原因を挙げた不具合**", self.rule)
+        return self.rule.split("- **利用者が原因を挙げた不具合**", 1)[1].split("\n- **", 1)[0]
+
     def test_rule_treats_user_stated_cause_as_identified(self):
         # 2026-12-22 の実機確認: 利用者が原因を挙げたのに、裏取りを先に始めて bug-fix の提案が出なかった
-        self.assertIn("利用者が原因を挙げたら、特定済みとして扱い、確かめる前に bug-fix を提案する", self.rule)
+        item = self.stated_cause_item()
+        self.assertIn("直すよう頼んだら（「〜かも」という推測でも）、特定済みとして扱い、確かめる前に bug-fix", item)
+        self.assertIn("Codex は `systematic-debugging`", item)
+        self.assertIn("原因の裏取りは bug-fix の手順の中で行う", item)
+
+    def test_rule_limits_stated_cause_to_fix_requests(self):
+        # 原因が書いてあるだけで bug-fix に寄せると、作り直し・性能・調査だけの行とぶつかる
+        item = self.stated_cause_item()
+        for phrase in ("作り直しを求めていれば brainstorming", "遅さの問題なら perf-issue", "調べるだけの依頼なら調査を優先する"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, item)
+
+    def test_rule_proposes_bug_fix_before_verification_skill_for_stated_cause(self):
+        self.assertIn("手順書が無くても bug-fix を先に提案し", self.stated_cause_item())
 
     def test_rule_does_not_route_new_pstack_rows_to_codex(self):
         # Codex に pstack は無い。代わりの手順は Codex を再び使うときに調べる（backlog）
