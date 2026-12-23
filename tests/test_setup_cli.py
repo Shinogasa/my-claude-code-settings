@@ -87,7 +87,7 @@ def make_stub_commands(base: Path) -> Path:
         "printf '%s\\n' \"$*\" >> \"$SETUP_COMMAND_LOG\"\n"
         "if [ \"${SETUP_GIT_EXIT:-0}\" != 0 ]; then exit \"$SETUP_GIT_EXIT\"; fi\n"
         # submodule初期化の代わりに、skills/ のsymlinkが指す先（submodule内のスキル）も作る
-        "if [ \"$*\" = \"-C $SETUP_SUBMODULE_REPOSITORY submodule update --init --recursive\" ]; then mkdir -p \"$SETUP_SUBMODULE_ROOT/claude-code-best-practice\" \"$SETUP_SUBMODULE_ROOT/codex-cli-best-practice\"; for l in \"$SETUP_SUBMODULE_ROOT\"/skills/*; do if [ -L \"$l\" ] && [ ! -e \"$l\" ]; then mkdir -p \"$SETUP_SUBMODULE_ROOT/skills/$(readlink \"$l\")\" && : > \"$l/SKILL.md\"; fi; done; fi\n"
+        "if [ \"$*\" = \"-C $SETUP_SUBMODULE_REPOSITORY submodule update --init --recursive\" ]; then mkdir -p \"$SETUP_SUBMODULE_ROOT/codex-cli-best-practice\"; for l in \"$SETUP_SUBMODULE_ROOT\"/skills/*; do if [ -L \"$l\" ] && [ ! -e \"$l\" ]; then mkdir -p \"$SETUP_SUBMODULE_ROOT/skills/$(readlink \"$l\")\" && : > \"$l/SKILL.md\"; fi; done; fi\n"
         "exit 0\n",
         encoding="utf-8",
     )
@@ -203,7 +203,6 @@ class SetupCliTests(unittest.TestCase):
 
     def test_fixture_excludes_submodule_contents(self):
         self.assertTrue((self.repository / "setup.sh").is_file())
-        self.assertFalse((self.repository / "claude-code-best-practice").exists())
         self.assertFalse((self.repository / "codex-cli-best-practice").exists())
 
     def test_unknown_or_multiple_selectors_fail_before_mutation(self):
@@ -894,15 +893,15 @@ class SetupCliTests(unittest.TestCase):
         self.assertEqual(list((self.home / ".codex").iterdir()), [])
 
     def test_declared_missing_submodule_is_initialized_after_preflight(self):
-        (self.home / ".claude").mkdir()
-        missing = self.repository / "claude-code-best-practice"
+        (self.home / ".codex").mkdir()
+        missing = self.repository / "codex-cli-best-practice"
         self.assertFalse(missing.exists())
         result = run_setup(
-            self.repository, self.home, "--claude",
+            self.repository, self.home, "--codex",
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(missing.is_dir())
-        self.assertTrue((self.home / ".claude" / "claude-code-best-practice").is_symlink())
+        self.assertTrue((self.home / ".codex" / "codex-cli-best-practice").is_symlink())
 
     def test_git_failure_is_reported_before_home_apply(self):
         (self.home / ".claude").mkdir()

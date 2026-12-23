@@ -110,7 +110,7 @@ class TestSkillManifest(unittest.TestCase):
             self.assertEqual(managed_skill_directories(root), {"learning-mode", "ext-skill"})
 
     def test_host_specific_entries_are_fixed(self):
-        self.assertEqual(self.manifest["claude"], ["claude-code-best-practice", "work-principles"])
+        self.assertEqual(self.manifest["claude"], ["work-principles"])
         self.assertEqual(
             self.manifest["codex"],
             ["codex-cli-best-practice", "source-command-explain", "source-command-pr-create"],

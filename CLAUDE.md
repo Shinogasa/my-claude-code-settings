@@ -1,8 +1,10 @@
 # 個人設定
 
-## ベストプラクティス
+## Claude Code設定の仕様
 
-Claude Code設定の作業時は `/claude-code-best-practice` スキルが自動参照される（git submodule）
+Claude Codeの設定（settings.json、フック、skill、サブエージェントなど）を書く前に、仕様を公式ドキュメントで確かめる。
+Context7では `/websites/code_claude` を引く。Context7は写しなので、新しい機能や結果に疑いがあるときは
+https://code.claude.com/docs/en/ のページを直接読む。
 
 ## リポジトリ概要
 

@@ -148,3 +148,4 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0074](0074-pstack-blast-radius-and-verification-routing.md) | pstack の blast-radius と create-verification-skill を、進め方の提案の基準表に足す | 2026-12-20 | accepted |
 | [0075](0075-no-red-commit.md) | TDDのREDではコミットせず、証拠をGREENのコミットメッセージに残す | 2026-12-22 | accepted |
 | [0076](0076-retire-ecc-assets-for-opus-5-6.md) | ECC由来の資産を `security-reviewer` だけにし、指示を Opus 5.6 の挙動に合わせる | 2026-12-22 | accepted |
+| [0077](0077-remove-claude-code-best-practice.md) | submodule `claude-code-best-practice` を外し、Claude Code の仕様は公式ドキュメントで確かめる | 2026-12-23 | accepted |

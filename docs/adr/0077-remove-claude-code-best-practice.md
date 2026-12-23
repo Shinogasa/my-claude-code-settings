@@ -1,0 +1,56 @@
+---
+adr: 77
+date: 2026-12-23
+status: accepted
+---
+
+# submodule `claude-code-best-practice` を外し、Claude Code の仕様は公式ドキュメントで確かめる
+
+## 背景
+
+2026-04-06 から、Claude Code の設定を書くときの参考として `shanraisshan/claude-code-best-practice` を submodule で固定し、
+同名の skill から読ませていた。内容が古くないか、superpowers と食い違わないかをユーザーが尋ねたので、2026-12-23 に実態を調べた。
+
+- **ほとんど使われていない。** 会話記録（2026-08-20 以降の622セッション）で、skill の起動は1回、submodule の中身を参照したのは15セッションだった。
+  参照の多くは、フックの入出力と設定キーを Bash で検索したものだった
+- **古い。** 固定した版は v2.1.308 相当で、手元の Claude Code は 2.1.356 だった。
+  上流の最新版でも、サブエージェントの表は `Explore` のモデルを haiku とし、`omitClaudeMd` と `autoCompactWindow` を載せていない。
+  どちらも公式の記述と違う
+- **指示がぶつかりうる。** submodule 直下の `CLAUDE.md` は、1ファイルごとのコミットや、公式より先にこのリポジトリを調べることを求める。
+  ただし、会話記録の `nested_memory` を数えた範囲では、自動で読み込まれた例は無かった
+
+## 決定
+
+submodule と skill `claude-code-best-practice` を削除する。Claude Code の仕様は公式ドキュメントで確かめ、
+Context7 の `/websites/code_claude` を検索の入口にする。決めたのは Shinonome（AIとの会話、2026-12-23）。
+
+`codex-cli-best-practice` は対象にしない。Codex 側の skill とテストが参照していて、代わりになる手段もまだ試していない。
+
+## 検討した代替案
+
+### フックと設定キーの早見表として残す
+
+AIの当初の案。手元で検索でき、キー名を知らなくても探しやすい。
+しかし、過去に調べた内容を中心に3件（`stop_hook_active`、`modelPicker`、`worktree.baseRef`）を Context7 で引くと、
+すべて公式ページを出典に答えが出た。公式で確かめ直す前提なら、更新の手間と、古い情報を信じる危険だけが残る。
+
+### 最新版に更新して使い続ける
+
+サブエージェントの表のように、上流の最新版でも古い箇所があるので、更新では解決しない。
+
+## 結果
+
+- submodule を更新する手間と、古い記述を信じる危険が無くなる
+- Context7 と公式サイトの両方に届かない環境では、仕様を調べられない
+- Context7 は公式の写しで、反映の遅れは測っていない。疑わしいときは公式ページを直接読む
+- 過去の ADR や設計書が挙げる submodule のパスは、当時の出典として残す。
+  最後に固定していた版は `cd8e296b06dd1dea732ec15e39645b4edba09bcf` で、上流のリポジトリで読める
+- `setup.sh` は skill のリンクを片付けるが、`~/.claude/claude-code-best-practice` のリンクは消さない。導入済みの環境では手で消す
+
+## 根拠
+
+- https://code.claude.com/docs/en/sub-agents （2026-12-23取得）
+- https://code.claude.com/docs/en/memory （2026-12-23取得）
+- https://code.claude.com/docs/en/settings-reference （2026-12-23、Context7 経由で取得）
+- https://github.com/shanraisshan/claude-code-best-practice （`1e4fd2a`、2026-12-22 の版）
+- ADR 0040、ADR 0076
