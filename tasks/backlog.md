@@ -884,8 +884,11 @@ external callを毎回のtestへ入れない。
   - 例外の場所へ入ってから、行き先の無い `cd` でホームへ戻る: `bash -c 'cd ~/.claude/plans && cd && cat .zshrc.local'`
   - Python の heredoc で、中身を読むスクリプトを文字列として書き出し、後で実行する
   - `eval` の中で変数を代入し直す: `pat=''; eval "pat=\$(cat x)"; echo $pat`
+  - `rg` で検索語の後ろに `-re` を置く: `rg KEY -re ~/.zshrc.local`（`rg` の `-r` は置き換える文字列を受け取るので、`e` がその値になる）
+  - `for` の値に、パスをくっつけたオプションを並べる: `for a in -vf$HOME/.zshrc.local; do grep x $a; done`
 
   次の形は、修正の前から通る。
+  - 例外の場所から `dirname` で外へ出る: `cat $(dirname ~/.claude/projects)/settings.json`。`bash -c` や Python の中に書いた形は止まる
   - 空白で区切った複数のパスを変数に入れる: `a="$HOME/.zshrc.local README.md"; for f in $a; do cat $f; done`
   - `for` に65個以上の名前を並べ、本体でパスを組み立てる: `for n in a1 a2 … .zshrc.local; do cat ~/$n; done`
   - 名前の一覧を読ませるオプションで中身を出す: `du --files0-from=~/.zshrc.local`
