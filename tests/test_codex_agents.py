@@ -26,17 +26,10 @@ REQUIRED_FIELDS = ("name", "description", "developer_instructions")
 VALID_SANDBOX = {"read-only", "workspace-write"}
 VALID_REASONING_EFFORTS = {"low", "medium", "high", "max"}
 EXPECTED_PROFILES = {
-    "build-error-resolver": ("gpt-6-luna", "low"),
-    "code-architect": ("gpt-6-sol", "high"),
-    "code-explorer": ("gpt-6-sol", "medium"),
-    "code-simplifier": ("gpt-6-luna", "medium"),
     "jp-doc-reviewer": ("gpt-6-sol", "high"),
     "outside-reader": ("gpt-6-sol", "high"),
-    "planner": ("gpt-6-sol", "high"),
     "principle-reviewer": ("gpt-6-sol", "high"),
-    "refactor-cleaner": ("gpt-6-luna", "high"),
     "security-reviewer": ("gpt-6-sol", "high"),
-    "silent-failure-hunter": ("gpt-6-luna", "high"),
 }
 EXPECTED_SECURITY_BOUNDARIES = {
     "authentication",
