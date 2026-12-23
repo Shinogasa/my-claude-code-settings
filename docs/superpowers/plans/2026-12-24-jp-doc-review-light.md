@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** `gh pr create` の前の日本語レビューを、規範を埋め込んだ軽いレビュワー `jp-tech-reviewer` に替え、PR本文も対象に入れる。
+**Goal:** `gh pr create` の前の日本語レビューを、規範を埋め込んだ軽いレビュワー `jp-tech-reviewer` に替え、PR本文も対象に入れる。レビューを通らないコミットメッセージとレビュー後の直しは、`CLAUDE.md` の短い決まりで補う。
 
 **Architecture:** 新しいサブエージェントの定義に、gist「japanese-tech-writing」の調整版を埋め込む。`hooks/jp-doc-review.py` は、PR作成の段だけが新しいレビュワーを求め、Confluence の段は `jp-doc-reviewer` のまま残す。Edit の許可リストの仕組みは、2つのレビュワーで共有する。
 
@@ -319,6 +319,7 @@ Expected: FAIL、3つの subTest とも `not found in`
 - [ ] **Step 4: ADR 0078 を書く**
 
 書式と分量（40行以内が目安）は `docs/adr/README.md` に従う。設計書の設計判断1〜5から、決定、却下した案と理由、判断を左右した測定値（1回あたりの費用の中央値約1.0ドルと、試作4本の結果）、見直す条件（成功の条件の7）を写す。
+次の2つも書く。リンターなら見つかり、軽いレビュワーでは見落としうる問題（記号・構文・語彙）を受け入れること。PR本文をファイルで渡す方法と、比べて採らなかった方法（設計判断3）。
 0025 の `status` と一覧の状態の欄は `accepted（レビュワーと対象は0078で部分置換）` にする。0032 は変えない。
 
 - [ ] **Step 5: README と backlog を直す**
