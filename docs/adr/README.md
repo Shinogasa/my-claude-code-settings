@@ -135,7 +135,7 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0041](0041-setup-removes-dropped-template-keys.md) | テンプレートから消したキーを、前回の記録との3-wayで settings.json から消す | 2026-10-27 | accepted |
 | [0042](0042-retire-review-and-design-style.md) | ReviewAndDesignスタイルを廃止し、完了報告の3点をruleへ移す | 2026-10-28 | accepted |
 | [0043](0043-secret-read-guard.md) | secret を含むファイルの読み取りを、deny・場所と権限のフック・構造だけの読み口で止める | 2026-10-30 | accepted |
-| [0044](0044-security-finding-triage.md) | セキュリティレビューの指摘を、レビュワーの重さではなく2つの条件で仕分ける | 2026-10-30 | accepted |
+| [0044](0044-security-finding-triage.md) | セキュリティレビューの指摘を、レビュワーの重さではなく2つの条件で仕分ける | 2026-10-30 | accepted（backlog に積む範囲と報告の書式は `rules/security-review-policy.md` で変更） |
 | [0045](0045-allow-model-invocation-of-pr-create.md) | `pr-create` をモデルから呼べるように戻す | 2026-10-30 | accepted |
 | [0046](0046-confluence-markdown-overwrite-guard.md) | 既存の Confluence ページを Markdown で上書きする呼び出しを、フックで送る前に止める | 2026-11-02 | accepted |
 | [0047](0047-unmerged-branch-delete-guard.md) | origin/main に取り込まれていないローカルブランチの削除を、フックで止める | 2026-11-03 | accepted |
