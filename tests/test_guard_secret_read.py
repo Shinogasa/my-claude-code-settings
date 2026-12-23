@@ -613,6 +613,38 @@ class CommandFormTests(GuardSecretReadBase):
             'echo "$(ls ~/.config/app/*)" > /tmp/l; xargs cat < /tmp/l',
         )
 
+    def test_option_values_that_look_like_other_options_blocked(self):
+        self.check_all(
+            BLOCK,
+            "rg -tsvg TOKEN ~/.zshrc.local", "rg -g -g TOKEN ~/.zshrc.local",
+            "env | grep -e -c -e TOKEN", "env | rg -r -c TOKEN",
+        )
+        self.check_all(ALLOW, "rg -ig '*.md' '~/.zshrc.local' docs", "env | grep -i TOKEN -c")
+
+    def test_guarded_names_saved_to_a_file_blocked(self):
+        # 後のコマンドが、保存した一覧を xargs などで開ける
+        self.check_all(
+            BLOCK,
+            "for f in ~/.zshrc.local; do echo $f; done > /tmp/l; xargs cat < /tmp/l",
+            "for f in ~/.zshrc.local; do echo $f >> /tmp/l; done; xargs cat < /tmp/l",
+            'echo "$(ls ~/.config/app/*)" &> /tmp/l; xargs cat < /tmp/l',
+        )
+
+    def test_guarded_names_sent_to_the_screen_allowed(self):
+        self.check_all(
+            ALLOW,
+            'for f in ~/.zshrc.local; do echo "$f" >&2; ls -l "$f" 2>/dev/null; done',
+            'for f in ~/.zshrc.local; do echo "$f"; done 2>/dev/null',
+            'for f in ~/.zshrc.local; do test -e "$f" && echo "$f" > /dev/null; done 2>&1',
+            "ls ~/.config/app; for i in 1 2; do echo $i; done > /tmp/n",
+        )
+
+    def test_find_actions_after_a_negated_group_blocked(self):
+        self.check_all(
+            BLOCK,
+            "find ~/.config/app -type f -exec test -x {} \\; ! \\( -name '*.md' \\) -exec cat {} \\;",
+        )
+
     # --- 例外の場所を、コードの中に書いた形 ---
     def test_exempt_dir_inside_code_allowed(self):
         self.check_all(

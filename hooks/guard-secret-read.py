@@ -124,12 +124,17 @@ SEARCH_COMMANDS = frozenset({"grep", "egrep", "fgrep", "rg"})
 SHELL_KEYWORDS = frozenset({"do", "then", "else", "elif", "if", "while", "until", "!", "{"})
 # 複合コマンドの終わり。直後のパイプには、中で出した一覧がまとめて流れる
 GROUP_ENDS = frozenset({"done", "fi", "}", "esac"})
+GROUP_STARTS = frozenset({"for", "while", "until", "if", "{", "case"})
 # 次の語を、検索語ではなく読む対象の指定として受け取るオプション
-GLOB_OPTION = re.compile(r"-[A-Za-z0-9]*g|--(?:i?glob|incl?u?d?e?)")
+# g の前に置けるのは、値を取らない文字だけ（-tsvg は -t に svg を渡す形）
+GLOB_OPTION = re.compile(r"-[abcFHhIiLlNnoPpqSsUuvwxz0]*g|--(?:i?glob|incl?u?d?e?)")
 # grep のオプションのうち、値を取らず、件数だけを出すもの
 COUNT_OPTION = re.compile(r"-[EFGPivwxnhHsa]*c[EFGPivwxnhHsa]*|--count")
+# grep のオプションのうち、値を取らないもの。これ以外の後ろの -c は、オプションの値かもしれない
+VALUELESS_OPTION = re.compile(r"-[EFGPivwxnhHsaq]+")
 # grep・rg が、一致した部分だけを出すか、置き換えて出すオプション。変数名が落ちて値だけが残りうる
 PARTIAL_OPTION = re.compile(r"-[A-Za-z0-9]*[or].*|--(?:only|repl).*")
+SAVED_LIST_REASON = "secret を含みうる場所の一覧を、後で開きうるファイルへ書き出しています"
 # for の値を1つずつ代入して判定する組み合わせの上限。超えたら、語の並びそのものをパスとして判定する
 MAX_LOOP_COMBINATIONS = 64
 # s#a#b#g の形だけの sed スクリプト。e・w・r など、実行や読み書きをする指定は含まない
@@ -584,6 +589,12 @@ def split_redirects(tokens: list):
     return args, sources
 
 
+def saves_to_file(tokens: list) -> bool:
+    """標準出力をファイルへ書き出すか。/dev 配下、ほかの出力への複製（>&2）、標準エラーだけの書き出し（2>）は除く。"""
+    return any(token in OUTPUT_REDIRECTS and before != "2" and not target.startswith("/dev/") and not target.isdigit()
+               for before, token, target in zip([""] + tokens, tokens, tokens[1:] + [""]))
+
+
 def path_candidates(arg: str) -> list:
     """引数から、パスとして読まれうる部分を取り出す（--opt=x、KEY=x、@x、-fx の x）。"""
     candidates = [] if arg.startswith("-") else [arg]
@@ -598,14 +609,18 @@ def without_search_patterns(args: list) -> list:
     """grep・rg の引数から、検索語を除く。残りは読む対象になりうる。"""
     # 検索語を -e や -f で渡すと、オプションでない引数はすべて読む対象になる
     explicit = any(re.match(r"^-[A-Za-z]*[ef]", a) or a.startswith(("--reg", "--fil")) for a in args)
-    kept, pattern_next, pattern_seen = [], False, explicit
+    kept, pattern_next, glob_next, pattern_seen = [], False, False, explicit
     for index, arg in enumerate(args):
         if pattern_next:
             pattern_next = False
+        elif glob_next:
+            glob_next = False
+            kept.append(arg)
         elif arg == "--":
             # ここから先はオプションではない。検索語がまだなら、次の1語が検索語になる
             return kept + args[index + (1 if pattern_seen else 2):]
-        elif index and GLOB_OPTION.fullmatch(args[index - 1]):
+        elif GLOB_OPTION.fullmatch(arg):
+            glob_next = True
             kept.append(arg)
         elif arg == "--regexp" or re.match(r"^-[A-Za-z]*e$", arg):
             pattern_next = True
@@ -694,6 +709,16 @@ def is_names_only_view(tokens: list) -> bool:
     return joined in ("-d= -f1", "-f1 -d=", "-d = -f 1", "-f 1 -d =", "-d= -f 1", "-f 1 -d=", "-d = -f1", "-f1 -d =")
 
 
+def counts_only(args: list) -> bool:
+    """grep の引数に、件数だけを出すオプションがあるか。ほかのオプションの値かもしれなければ False。"""
+    for arg in args:
+        if COUNT_OPTION.fullmatch(arg):
+            return True
+        if arg.startswith("-") and not VALUELESS_OPTION.fullmatch(arg):
+            return False
+    return False
+
+
 def shows_names_or_count(commands: list) -> bool:
     """env の出力を受け取る後段が、grep で絞ったうえで、変数名か件数だけを出すか。"""
     for separator, tokens in commands:
@@ -704,7 +729,7 @@ def shows_names_or_count(commands: list) -> bool:
         stripped = strip_prefixes(tokens)
         if not stripped or os.path.basename(stripped[0]) not in SEARCH_COMMANDS:
             return False
-        if any(COUNT_OPTION.fullmatch(a) for a in stripped[1:]):
+        if counts_only(stripped[1:]):
             return True
         if any(PARTIAL_OPTION.fullmatch(a) for a in stripped[1:]):
             return False
@@ -781,8 +806,9 @@ class BashChecker:
         self.cwd = cwd
         self.cwd_guarded = False
         self.listed_guarded = False
-        # これまでのどこかで一覧を出したか。複合コマンドの後ろのパイプの判定に使う
-        self.ever_listed = False
+        # いる複合コマンドの深さと、いちばん外側に入ってから一覧を出したか。終わりの後ろのパイプと書き出しの判定に使う
+        self.depth = 0
+        self.group_listed = False
         # 直前の find が対象範囲を走査したか。\\; で区切られた続きの動作（-exec・-print など）の判定に使う
         self.find_guarded = False
         self.has_heredoc = False
@@ -845,6 +871,7 @@ class BashChecker:
     def check_commands(self, commands: list):
         for index, (separator, tokens) in enumerate(commands):
             rest = commands[index + 1:]
+            self.enter_groups(tokens)
             stripped = tokens
             while stripped and stripped[0] in SHELL_KEYWORDS:
                 stripped = stripped[1:]
@@ -853,8 +880,19 @@ class BashChecker:
             reason = self.check_simple(separator, tokens, rest)
             if reason:
                 return reason
-            self.ever_listed = self.ever_listed or self.listed_guarded
+            self.group_listed = self.group_listed or self.listed_guarded
+            if tokens[0] in GROUP_ENDS:
+                self.depth = max(0, self.depth - 1)
         return None
+
+    def enter_groups(self, tokens: list):
+        for token in tokens:
+            if token in GROUP_STARTS:
+                if self.depth == 0:
+                    self.group_listed = False
+                self.depth += 1
+            if token not in SHELL_KEYWORDS:
+                return
 
     def check_loop(self, separator: str, tokens: list, rest: list):
         """for の語の並びは読み取りではない。値を1つずつ変数に入れて、後ろのコマンドを判定する。"""
@@ -894,7 +932,7 @@ class BashChecker:
         stripped = strip_prefixes(tokens)
         # ファイルへ書き出すと、後のコマンドがその一覧を開けるので、出すだけとはみなさない
         prints = (bool(stripped) and os.path.basename(stripped[0]) in ("echo", "printf")
-                  and not any(re.match(r"\d*>", t) for t in tokens))
+                  and not saves_to_file(tokens))
         for token in tokens:
             for mark in SUBSTITUTION_MARK.finditer(token):
                 body = self.substitutions[int(mark.group(1))]
@@ -910,7 +948,7 @@ class BashChecker:
         return None
 
     def check_simple(self, separator: str, tokens: list, rest: list):
-        if self.find_guarded and " ".join(tokens).startswith(("-", "! -")):
+        if self.find_guarded and (tokens == ["!"] or " ".join(tokens).startswith(("-", "! -"))):
             # find の \\; の後ろに続く動作
             self.listed_guarded = True
             return None if find_hides_content(tokens) else "find が、secret を含みうる場所のファイルを読みうるコマンドを動かします"
@@ -921,7 +959,9 @@ class BashChecker:
             if name not in SAFE_CONSUMERS and not filters_names_only(consumer):
                 return "secret を含みうる場所の一覧を、パイプの後段で開きうるコマンドへ渡しています"
         elif not is_pipe(separator):
-            self.listed_guarded = tokens[0] in GROUP_ENDS and self.ever_listed
+            self.listed_guarded = tokens[0] in GROUP_ENDS and self.group_listed
+            if self.listed_guarded and saves_to_file(tokens):
+                return SAVED_LIST_REASON
         while tokens and tokens[0] in SHELL_KEYWORDS:
             tokens = tokens[1:]
         if dumps_environment(tokens) or dumps_environment(strip_prefixes(tokens)):
@@ -958,6 +998,8 @@ class BashChecker:
                looks_guarded(expand_variables(a, self.home, self.variables), self.home) for a in args):
             return f"{name} のオプションが、secret を含みうる場所を指しています"
         if name in ("echo", "printf") and any(self.names_guarded_by_variable(a) for a in args):
+            if self.depth and saves_to_file(tokens):
+                return SAVED_LIST_REASON
             self.listed_guarded = True
         targets = without_search_patterns(args) if name in SEARCH_COMMANDS else args
         if name == "sed":
