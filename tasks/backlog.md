@@ -863,8 +863,8 @@ external callを毎回のtestへ入れない。
 出典: CW ワークスペースのコンテナ内セッションの引き継ぎ資料（`tasks/handoff/learning-mode-predict-without-context.md`）。
 本題（問いを文脈なしに出す件）は `fix/learning-predict-context` で直した。付随の3件のうち、残るのはこの1件だけ。ほかの2件は、ADR 0068 で operation の保存と Stop フックが無くなり、前提が消えた。
 
-- **`guard-secret-read.py` の、残る誤検知。** 2026-12-23 に、会話記録の誤検知205件のうち158件が通るように直した（ADR 0043 の追記）。
-  残る47件は、secret を読む形と文字列では見分けにくいので、止めたままにした。主な形は次のとおり。
+- **`guard-secret-read.py` の、残る誤検知。** 2026-12-23 に、会話記録の誤検知205件のうち155件が通るように直した（ADR 0043 の追記）。
+  残る50件は、secret を読む形と文字列では見分けにくいので、止めたままにした。主な形は次のとおり。
   - `for f in ~/.zshrc.local; do ls -l "$f"; done` のように、`for` の語に対象範囲があるもの（15件）と、`env | grep X | cut -d= -f1` の形（2件）。
     いったん通したが、穴が多いので外した。1つずつ実行するか、`env | cut -d= -f1 | grep X` の順に書けば通る
   - 運用文書 `~/.claude/learning/code/README.md` と、mod の置き場所 `~/.claude/dev-mods` の読み取り。例外の一覧に無い
@@ -880,8 +880,15 @@ external callを毎回のtestへ入れない。
   - 複合コマンドの中で出した一覧を書き出す: `for i in 1; do ls ~/.config/app; done | sort > /tmp/l`、`for i in 1; do find ~/.config/app > /tmp/l; done`
   - `find` の `-exec test` の後ろで書き出す: `find ~/.config/app -type f -exec test -s {} \; -print > /tmp/l`
   - `find` の動作を `,` でつなぐ: `find ~/.config/app -exec test -f {} \; , -exec cat {} \;`
+  - 一覧を `printf -v` で変数に入れる: `printf -v l '%s ' "$(ls -d ~/.config/app/*)"; cat $l`
+  - 例外の場所へ入ってから、行き先の無い `cd` でホームへ戻る: `bash -c 'cd ~/.claude/plans && cd && cat .zshrc.local'`
+  - Python の heredoc で、中身を読むスクリプトを文字列として書き出し、後で実行する
+  - `eval` の中で変数を代入し直す: `pat=''; eval "pat=\$(cat x)"; echo $pat`
 
   次の形は、修正の前から通る。
+  - 空白で区切った複数のパスを変数に入れる: `a="$HOME/.zshrc.local README.md"; for f in $a; do cat $f; done`
+  - `for` に65個以上の名前を並べ、本体でパスを組み立てる: `for n in a1 a2 … .zshrc.local; do cat ~/$n; done`
+  - 名前の一覧を読ませるオプションで中身を出す: `du --files0-from=~/.zshrc.local`
   - ファイル名だけを回し、パスを組み立てながら集める: `for n in .zshrc.local; do files+=("$HOME/$n"); done; cat "${files[@]}"`
   - `env` の出力をファイルに書き、後で開く: `env > /tmp/e | cut -d= -f1; cat /tmp/e`
   - 値が複数行の環境変数を、案内している `env | cut -d= -f1` で見る。`=` の無い行は `cut` がそのまま出すので、2行目以降が出る
