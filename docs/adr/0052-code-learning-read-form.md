@@ -1,7 +1,7 @@
 ---
 adr: 52
 date: 2026-11-17
-status: accepted
+status: superseded by 0073
 ---
 
 # AIが書いた正しいコードの読解を、コード学習の形式「Read」として切り出す

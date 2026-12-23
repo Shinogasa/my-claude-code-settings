@@ -1580,6 +1580,158 @@ class FormsTests(StoreFixture):
         self.assertEqual(output["unassessed"], 0)
 
 
+
+class GapSchemaTests(StoreFixture):
+    """予想とのずれ gap の schema を検証する（ADR 0073）。"""
+
+    def gap_payload(self, **overrides):
+        value = {
+            "schema_version": 2,
+            "id": str(uuid.uuid4()),
+            "event_id": str(uuid.uuid4()),
+            "observed_at": "2026-12-19T00:00:00+00:00",
+            "kind": "gap",
+            "mode": "generate",
+            "language": "kotlin",
+            "supersedes": [],
+            "body": "## 予想\n関数を2つに分ける\n\n## 実際\n1つの関数で拡張関数を使った\n\n"
+                    "## ずれ\n拡張関数を候補に入れていなかった\n\n## 本人の一言\n知らなかった",
+        }
+        value.update(overrides)
+        return value
+
+    def test_gap_round_trips_fields(self):
+        self.make_active_store()
+        saved = self.cli_with_json(self.gap_payload())
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+        path = json.loads(saved.stdout)["path"]
+        self.assertTrue(path.startswith("records/gap/2026/"), path)
+        lines = (self.store / path).read_text(encoding="utf-8").splitlines()
+        keys = [line.split(": ", 1)[0] for line in lines[1:lines.index("---", 1)]]
+        self.assertEqual(tuple(keys), schema.GAP_KEYS)
+        self.assertIn('mode: "generate"', lines)
+
+    def test_gap_accepts_every_mode_and_new_languages(self):
+        self.make_active_store()
+        for mode in schema.GAP_MODES:
+            for language in ("ruby", "typescript", "go", None):
+                with self.subTest(mode=mode, language=language):
+                    saved = self.cli_with_json(self.gap_payload(mode=mode, language=language))
+                    self.assertEqual(saved.returncode, 0, saved.stderr)
+
+    def test_gap_accepts_pass_in_reason(self):
+        """本人の一言はパスしてよいので、見出しの中身が「（パス）」でも保存できる。"""
+        self.make_active_store()
+        body = "## 予想\nx\n\n## 実際\ny\n\n## ずれ\nz\n\n## 本人の一言\n（パス）"
+        self.assertEqual(self.cli_with_json(self.gap_payload(body=body)).returncode, 0)
+
+    def test_gap_rejects_invalid_fields(self):
+        self.make_active_store()
+        missing = self.gap_payload(body="## 予想\nx\n\n## 実際\ny\n\n## 本人の一言\nz")
+        cases = {
+            "unknown_mode": self.gap_payload(mode="predict"),
+            "language": self.gap_payload(language="cobol"),
+            "schema_version_1": self.gap_payload(schema_version=1),
+            "missing_heading": missing,
+            "empty_body": self.gap_payload(body=" "),
+            "extra_hints": self.gap_payload(hints=0),
+            "extra_capability_id": self.gap_payload(capability_id="x.y"),
+        }
+        for name, value in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(self.error_code(self.cli_with_json(value)), "INVALID_RECORD")
+
+    def test_gap_correction_replaces_head(self):
+        self.make_active_store()
+        first = self.gap_payload()
+        self.assertEqual(self.cli_with_json(first).returncode, 0)
+        fix = self.gap_payload(event_id=first["event_id"], supersedes=[first["id"]], mode="read")
+        self.assertEqual(self.cli_with_json(fix).returncode, 0)
+        stale = self.gap_payload(event_id=first["event_id"], supersedes=[first["id"]])
+        self.assertEqual(self.error_code(self.cli_with_json(stale)), "INVALID_SUPERSEDES")
+
+    def test_code_record_accepts_ruby_and_typescript(self):
+        """言語を足しても、版2のcode recordの書式は変わらない（追加だけ）。"""
+        self.make_active_store()
+        for language in ("ruby", "typescript"):
+            with self.subTest(language=language):
+                value = self.record_payload(event_id=str(uuid.uuid4()), language=language)
+                saved = self.cli_with_json(value)
+                self.assertEqual(saved.returncode, 0, saved.stderr)
+
+
+class GapsListTests(StoreFixture):
+    """gaps: 予想とのずれの一覧と、月・mode・言語ごとの件数（ADR 0073）。"""
+
+    gap_payload = GapSchemaTests.gap_payload
+
+    def save_gap(self, **overrides):
+        saved = self.cli_with_json(self.gap_payload(**overrides))
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+
+    def gaps_output(self, *arguments):
+        result = self.cli("gaps", *arguments)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def seed(self):
+        self.make_active_store()
+        self.save_gap(mode="generate", language="kotlin", observed_at="2026-11-30T00:00:00+00:00")
+        self.save_gap(mode="read", language="go", observed_at="2026-12-01T00:00:00+00:00")
+        self.save_gap(mode="handwrite", language="ruby", observed_at="2026-12-05T00:00:00+00:00")
+
+    def test_gaps_lists_heads_and_counts(self):
+        self.seed()
+        output = self.gaps_output()
+        self.assertEqual(output["count"], 3)
+        zero = {name: 0 for name in schema.GAP_MODES}
+        self.assertEqual(output["by_month"], {
+            "2026-11": dict(zero, generate=1),
+            "2026-12": dict(zero, read=1, handwrite=1),
+        })
+        self.assertEqual(output["by_language"], {"kotlin": 1, "go": 1, "ruby": 1})
+        self.assertEqual({item["kind"] for item in output["records"]}, {"gap"})
+
+    def test_gaps_filters_by_mode_language_and_period(self):
+        self.seed()
+        self.assertEqual(self.gaps_output("--mode", "read")["count"], 1)
+        self.assertEqual(self.gaps_output("--language", "ruby")["count"], 1)
+        period = self.gaps_output("--since", "2026-12-01", "--until", "2026-12-05")
+        self.assertEqual(period["count"], 2)
+        self.assertEqual(self.gaps_output("--since", "2026-11-30", "--until", "2026-11-30")["count"], 1)
+
+    def test_gaps_counts_correction_once(self):
+        self.make_active_store()
+        first = self.gap_payload(observed_at="2026-11-30T00:00:00+00:00")
+        self.assertEqual(self.cli_with_json(first).returncode, 0)
+        fix = self.gap_payload(event_id=first["event_id"], supersedes=[first["id"]],
+                               mode="review", observed_at="2026-12-03T00:00:00+00:00")
+        self.assertEqual(self.cli_with_json(fix).returncode, 0)
+        output = self.gaps_output()
+        self.assertEqual(output["count"], 1)
+        self.assertEqual(list(output["by_month"]), ["2026-11"])
+        self.assertEqual(output["records"][0]["mode"], "review")
+
+    def test_other_listings_ignore_gaps(self):
+        """list・axes・forms・observations は gap を数えない（能力IDも採点の値も持たない）。"""
+        self.seed()
+        self.write_record_fixture(self.record_payload())
+        listing = self.cli("list")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertEqual(json.loads(listing.stdout)["count"], 1)
+        self.assertEqual(self.cli("list", "--capability", "x.y").returncode, 0)
+        forms = json.loads(self.cli("forms").stdout)
+        self.assertEqual([g["language"] for g in forms["languages"]], ["go"])
+        self.assertEqual(json.loads(self.cli("axes").stdout)["unassessed"], 0)
+        self.assertEqual(json.loads(self.cli("observations").stdout)["count"], 0)
+
+    def test_gaps_rejects_bad_arguments(self):
+        self.seed()
+        for arguments in (("--mode", "predict"), ("--language", "cobol"),
+                          ("--since", "2026-13-01"), ("--since", "2026-12-05", "--until", "2026-12-01")):
+            with self.subTest(arguments=arguments):
+                self.assertEqual(self.error_code(self.cli("gaps", *arguments)), "INVALID_INPUT")
+
 ObservationsListTests.forms_output = FormsTests.forms_output
 
 

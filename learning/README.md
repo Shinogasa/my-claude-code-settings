@@ -1,9 +1,10 @@
 # 学習記録
 
 新規記録の正本は、この設定リポジトリとは別の**専用学習store**である。
-設計Predictとコード学習は同じstoreへ保存し、schemaと証拠の解釈だけを分ける。
-設計Predictの発火とフィードバックは `rules/learning-mode.md`、コード学習の記録契約は
-`learning/code/README.md` を参照する。
+今の学習モードは、予想とのずれだけを `kind: "gap"` のrecordで保存する（ADR 0073）。
+場面と手順は `rules/learning-mode.md` と `skills/learning-mode/SKILL.md` を参照する。
+ADR 0073 より前の設計Predict（`decision`）とコード学習（`code`）の記録は、同じstoreに残り、そのまま読める。
+新規には保存しない。コード学習の記録契約は、旧記録を読むために `learning/code/README.md` に残す。
 
 このリポジトリの `learning/entries/` と旧 `learning/code/entries/` は、既存ADRからの参照を
 保つための**読み取り専用履歴**である。新規記録を追加せず、専用storeとの双方向同期もしない。
@@ -68,12 +69,30 @@ storeを `active` にする。中断後は同じ `import --source` を再実行�
 ## 日常操作
 
 保存前に `status` でbinding、marker、Git root、`store_id`、state、書込可否を確認する。
+
+gap を初めて記録する前に、store を使うすべてのマシンでこのリポジトリを pull し、`setup.sh` が配る CLI を新しくする。旧CLI（gap に対応する前の CLI）は読み込むたびに全記録の形式を検査し、知らない kind の gap が1件でもあると `INVALID_RECORD` で止まる（`list`・`axes`・`forms`・`observations` も止まる）。記録そのものは変わらないので、pull すれば直る。
+
+予想とのずれは `kind: "gap"`（`schema_version: 2`）で保存する。キーは `schema_version`・`id`・`event_id`・
+`observed_at`・`kind`・`mode`・`language`・`supersedes` と本文で、採点の値も能力IDも持たない。
+`mode` は `generate`・`read`・`review`・`handwrite`、本文の見出しは `## 予想`・`## 実際`・`## ずれ`・`## 本人の一言` に固定する。
+`gaps` は、ずれを末尾のrecordで一覧し、月×mode と言語ごとの件数を返す。`list`・`axes`・`forms` には出ない。
+
+```bash
+python3 "$LEARNING_STORE" gaps
+python3 "$LEARNING_STORE" gaps --mode handwrite --since 2027-01-01
+python3 "$LEARNING_STORE" gaps --language kotlin --since 2027-01-01 --until 2027-01-31
+```
+
+`--mode` は上の4つ、`--language` は `go`・`kotlin`・`ruby`・`typescript`・`swift`・`other` のどれか。`--since`・`--until` は `YYYY-MM-DD` で、両端を含む。
+
+以下の `list`・`axes`・`forms` は、ADR 0073 より前の `decision`・`code` を読むためのものである。
 能力IDを知らない場合は引数なしの `list`、既知の能力を調べる場合は `list --capability` を使う。
 0件と読取失敗は異なる結果であり、失敗を「記録なし」に読み替えない。
 設計Predictのdecision recordは `schema_version: 2` で、`axes` に固定3軸の値を持つ。
-`axes` は軸ごとの独立した成功と再挑戦待ちを返す。値と使い方は `skills/learning-mode/references/axes.md`（ADR 0058）。
+`axes` は軸ごとの独立した成功と再挑戦待ちを返す（ADR 0058）。
 コード学習のcode recordは `schema_version: 2` で、`language` と `hints` を持つ。
-`forms` は言語×形式ごとの独立した成功と直近のヒント数を返す。数え方と使い方は `skills/code-learning/references/forms.md`（ADR 0062）。
+`forms` は言語×形式ごとの独立した成功と直近のヒント数を返す（ADR 0062）。
+どちらも数え方を書いた補助資料は ADR 0073 で消した。当時の定義はADRとgitの履歴で読む。
 
 ```bash
 python3 "$LEARNING_STORE" status

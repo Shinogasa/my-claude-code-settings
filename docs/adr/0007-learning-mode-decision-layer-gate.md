@@ -1,7 +1,7 @@
 ---
 adr: 7
 date: 2026-08-21
-status: accepted
+status: superseded by 0073
 ---
 
 # 判断点を層で選別し、実装レベルの経験は定石欄で供給する
