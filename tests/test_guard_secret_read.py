@@ -645,6 +645,30 @@ class CommandFormTests(GuardSecretReadBase):
             "find ~/.config/app -type f -exec test -x {} \\; ! \\( -name '*.md' \\) -exec cat {} \\;",
         )
 
+    def test_loop_that_collects_guarded_names_blocked(self):
+        # 集めた変数は、ループの後で grep や cat に渡せる
+        self.check_all(
+            BLOCK,
+            'files=(); for f in ~/.zshrc ~/.zshrc.local; do [ -f "$f" ] && files+=("$f"); done; grep -n PATH "${files[@]}"',
+            'for f in ~/.zshrc.local; do files=("$f"); done; cat "${files[@]}"',
+            'list=""; for f in ~/.zshrc.local; do list="$list $f"; done; cat $list',
+            'list=""; for f in ~/.zshrc.local; do list+=" $f"; done; cat $list',
+        )
+        self.check_all(
+            ALLOW,
+            'n=0; for f in ~/.zshrc.local; do n=$((n+1)); ls -l "$f"; done; echo $n',
+            'n=0; for f in ~/.zshrc.local; do n+=1; ls -l "$f"; done; echo $n',
+            'for f in ~/.zshrc.local; do msg="== $f"; echo "$msg"; done',
+            'files=(); for f in README.md; do files+=("$f"); done; cat "${files[@]}"',
+        )
+
+    def test_relative_guarded_names_piped_from_a_loop_blocked(self):
+        self.check_all(
+            BLOCK,
+            "cd ~/.config/app && for f in plain other; do echo $f; done | xargs cat",
+            "cd ~/.config/app && for f in *; do echo $f; done | xargs cat",
+        )
+
     # --- 例外の場所を、コードの中に書いた形 ---
     def test_exempt_dir_inside_code_allowed(self):
         self.check_all(
