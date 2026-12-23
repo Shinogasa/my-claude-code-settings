@@ -122,6 +122,14 @@ DELIMITER_COMMANDS = frozenset({"cut", "awk", "gawk", "tr", "sed"})
 SEARCH_COMMANDS = frozenset({"grep", "egrep", "fgrep", "rg"})
 # 直後の語から本体のコマンドが始まる、シェルの予約語
 SHELL_KEYWORDS = frozenset({"do", "then", "else", "elif", "if", "while", "until", "!", "{"})
+# 複合コマンドの終わり。直後のパイプには、中で出した一覧がまとめて流れる
+GROUP_ENDS = frozenset({"done", "fi", "}", "esac"})
+# 次の語を、検索語ではなく読む対象の指定として受け取るオプション
+GLOB_OPTION = re.compile(r"-[A-Za-z0-9]*g|--(?:i?glob|incl?u?d?e?)")
+# grep のオプションのうち、値を取らず、件数だけを出すもの
+COUNT_OPTION = re.compile(r"-[EFGPivwxnhHsa]*c[EFGPivwxnhHsa]*|--count")
+# grep・rg が、一致した部分だけを出すか、置き換えて出すオプション。変数名が落ちて値だけが残りうる
+PARTIAL_OPTION = re.compile(r"-[A-Za-z0-9]*[or].*|--(?:only|repl).*")
 # for の値を1つずつ代入して判定する組み合わせの上限。超えたら、語の並びそのものをパスとして判定する
 MAX_LOOP_COMBINATIONS = 64
 # s#a#b#g の形だけの sed スクリプト。e・w・r など、実行や読み書きをする指定は含まない
@@ -130,13 +138,13 @@ SED_SUBSTITUTION = re.compile(r"\s*s([^\w\s\\])(?:\\.|(?!\1)[^\\])*\1(?:\\.|(?!\
 AWK_READS = re.compile(r"getline|system|\||<|ARGV|@")
 # 変数が空かどうかだけを見る書き方。値は出ない
 EXISTENCE_CHECK = re.compile(
-    r"(?:\[\[?|\btest)\s+(?:!\s+)?-[nz]\s+\"\$(?:[A-Za-z_]\w*|\{[A-Za-z_]\w*(?::?[-+]\w*)?\})\""
+    r"(?:^|[;&|(\n]|\b(?:if|while|until|then|do|else|elif)\s|!\s|-c\s+['\"])\s*(?:\[\[?|test)\s+(?:!\s+)?-[nz]\s+\"\$(?:[A-Za-z_]\w*|\{[A-Za-z_]\w*(?::?[-+]\w*)?\})\""
     r"|\$\{[A-Za-z_]\w*:?\+\w*\}")
 # 実行するコマンドを、値を展開した形で出すシェルの設定
-SHELL_TRACE = re.compile(r"\bset\s+-\w*x|xtrace|(?:^|\s)-\w*x\b")
+SHELL_TRACE = re.compile(r"\bset\s+-\w*x|xtrace|(?:^|\s)-\w*x\b|\b(?:ba|z|da)?sh\s+(?:-\S+\s+)*-\w*x")
 # 文字列をコードとして実行しうる Python の名前。heredoc の中にあれば、文字列の中のパスも読みうる
 PYTHON_RUNNERS = re.compile(r"^(?:subprocess|popen\w*|system|exec\w*|eval|compile|spawn\w*|posix_spawn\w*|pty|runpy|importlib"
-                            r"|__import__|getattr|globals|locals|vars|__builtins__|builtins|asyncio|pexpect|paramiko|sh)$", re.IGNORECASE)
+                            r"|__import__|split|splitlines|rsplit|getattr|globals|locals|vars|__builtins__|builtins|asyncio|pexpect|paramiko|sh)$", re.IGNORECASE)
 # heredoc の直前にあるコマンドの形
 GIT_COMMIT_HEAD = re.compile(r"^\s*git\s+(?:-C\s+\S+\s+)?commit\b")
 PYTHON_HEAD = re.compile(r"^\s*(?:\S*/)?python[0-9.]*(?:\s+-[IuBE]+)*(?:\s+-(?:\s+[^<>]*)?)?\s*$")
@@ -260,7 +268,7 @@ def guarded_prefixes(home: str) -> tuple:
 def is_exempt_reference(path: str, home: str) -> bool:
     """文字列の中に書かれたパスが、例外の場所の中だけを指すと言い切れるか。"""
     path = expand(HOME_VARIABLE.sub(lambda _: home, path), home, "/")
-    if ".." in path.split(os.sep) or is_denied(path, home):
+    if ".." in path or is_denied(path, home):
         return False
     rel = next((os.path.relpath(path, h) for h in (home, os.path.realpath(home)) if path.startswith(h + os.sep)), "")
     # 例外の場所からほかへ張った symlink は、実体で判定する
@@ -269,7 +277,7 @@ def is_exempt_reference(path: str, home: str) -> bool:
 
 def looks_guarded(text: str, home: str) -> bool:
     """解決前の文字列が対象範囲に見えるか。解析できないときの最後の判定に使う。"""
-    pattern = "(?:" + "|".join(re.escape(p) for p in guarded_prefixes(home)) + r")[\w./*?\[\]{}$@%+~-]*"
+    pattern = "(?:" + "|".join(re.escape(p) for p in guarded_prefixes(home)) + r")(?:[\w./*?\[\]$@%+~-]|\{[^{}\s]*\}|[{}])*"
     return any(not is_exempt_reference(m.group(0), home) for m in re.finditer(pattern, text, re.ASCII))
 
 
@@ -589,11 +597,16 @@ def path_candidates(arg: str) -> list:
 def without_search_patterns(args: list) -> list:
     """grep・rg の引数から、検索語を除く。残りは読む対象になりうる。"""
     # 検索語を -e や -f で渡すと、オプションでない引数はすべて読む対象になる
-    explicit = any(re.match(r"^-[A-Za-z]*[ef]", a) or a.startswith(("--regexp", "--file")) for a in args)
+    explicit = any(re.match(r"^-[A-Za-z]*[ef]", a) or a.startswith(("--reg", "--fil")) for a in args)
     kept, pattern_next, pattern_seen = [], False, explicit
-    for arg in args:
+    for index, arg in enumerate(args):
         if pattern_next:
             pattern_next = False
+        elif arg == "--":
+            # ここから先はオプションではない。検索語がまだなら、次の1語が検索語になる
+            return kept + args[index + (1 if pattern_seen else 2):]
+        elif index and GLOB_OPTION.fullmatch(args[index - 1]):
+            kept.append(arg)
         elif arg == "--regexp" or re.match(r"^-[A-Za-z]*e$", arg):
             pattern_next = True
         elif not pattern_seen and not arg.startswith("-"):
@@ -691,8 +704,10 @@ def shows_names_or_count(commands: list) -> bool:
         stripped = strip_prefixes(tokens)
         if not stripped or os.path.basename(stripped[0]) not in SEARCH_COMMANDS:
             return False
-        if any(re.match(r"^-[A-Za-z]*c[A-Za-z]*$", a) or a == "--count" for a in stripped[1:]):
+        if any(COUNT_OPTION.fullmatch(a) for a in stripped[1:]):
             return True
+        if any(PARTIAL_OPTION.fullmatch(a) for a in stripped[1:]):
+            return False
     return False
 
 
@@ -766,6 +781,8 @@ class BashChecker:
         self.cwd = cwd
         self.cwd_guarded = False
         self.listed_guarded = False
+        # これまでのどこかで一覧を出したか。複合コマンドの後ろのパイプの判定に使う
+        self.ever_listed = False
         # 直前の find が対象範囲を走査したか。\\; で区切られた続きの動作（-exec・-print など）の判定に使う
         self.find_guarded = False
         self.has_heredoc = False
@@ -836,6 +853,7 @@ class BashChecker:
             reason = self.check_simple(separator, tokens, rest)
             if reason:
                 return reason
+            self.ever_listed = self.ever_listed or self.listed_guarded
         return None
 
     def check_loop(self, separator: str, tokens: list, rest: list):
@@ -860,9 +878,11 @@ class BashChecker:
             branch = copy.copy(self)
             branch.loop_combinations = combinations if words else self.loop_combinations
             branch.variables = {k: v for k, v in self.variables.items() if k != name}
-            # コマンド置換や未解決の変数を含む値は、変数のまま残して判定する
+            # コマンド置換や未解決の変数を含む値は代入できないので、語そのものを判定し、変数のまま残す
             if word is not None and "__SUBST" not in word and "$" not in word:
                 branch.variables[name] = word
+            elif word is not None and judge_arg(word, self.home, self.cwd, self.cwd_guarded) == BLOCK:
+                return f"for が {word} を読もうとしています（secret を含みうる場所）"
             reason = branch.check_commands(rest)
             if reason:
                 return reason
@@ -872,7 +892,9 @@ class BashChecker:
     def check_substitutions(self, tokens: list):
         """引数に埋め込まれたコマンド置換の中身を、今の作業ディレクトリで判定する。"""
         stripped = strip_prefixes(tokens)
-        prints = bool(stripped) and os.path.basename(stripped[0]) in ("echo", "printf")
+        # ファイルへ書き出すと、後のコマンドがその一覧を開けるので、出すだけとはみなさない
+        prints = (bool(stripped) and os.path.basename(stripped[0]) in ("echo", "printf")
+                  and not any(re.match(r"\d*>", t) for t in tokens))
         for token in tokens:
             for mark in SUBSTITUTION_MARK.finditer(token):
                 body = self.substitutions[int(mark.group(1))]
@@ -888,7 +910,7 @@ class BashChecker:
         return None
 
     def check_simple(self, separator: str, tokens: list, rest: list):
-        if self.find_guarded and tokens[0].startswith("-"):
+        if self.find_guarded and " ".join(tokens).startswith(("-", "! -")):
             # find の \\; の後ろに続く動作
             self.listed_guarded = True
             return None if find_hides_content(tokens) else "find が、secret を含みうる場所のファイルを読みうるコマンドを動かします"
@@ -899,7 +921,7 @@ class BashChecker:
             if name not in SAFE_CONSUMERS and not filters_names_only(consumer):
                 return "secret を含みうる場所の一覧を、パイプの後段で開きうるコマンドへ渡しています"
         elif not is_pipe(separator):
-            self.listed_guarded = False
+            self.listed_guarded = tokens[0] in GROUP_ENDS and self.ever_listed
         while tokens and tokens[0] in SHELL_KEYWORDS:
             tokens = tokens[1:]
         if dumps_environment(tokens) or dumps_environment(strip_prefixes(tokens)):
@@ -935,6 +957,8 @@ class BashChecker:
         if any(a.startswith("-") and not a.startswith("--") and
                looks_guarded(expand_variables(a, self.home, self.variables), self.home) for a in args):
             return f"{name} のオプションが、secret を含みうる場所を指しています"
+        if name in ("echo", "printf") and any(self.names_guarded_by_variable(a) for a in args):
+            self.listed_guarded = True
         targets = without_search_patterns(args) if name in SEARCH_COMMANDS else args
         if name == "sed":
             targets = [a for a in targets if not SED_SUBSTITUTION.fullmatch(a)]
@@ -962,6 +986,11 @@ class BashChecker:
             self.cwd, self.cwd_guarded = None, looks_guarded(target, self.home) or "HOME" in target
         elif self.cwd is not None or target.startswith(("/", "~")):
             self.cwd = os.path.realpath(expand(target, self.home, self.cwd or "/"))
+
+    def names_guarded_by_variable(self, arg: str) -> bool:
+        """同じコマンドの変数を展開すると、対象範囲のパスになる文字列か。"""
+        return (not looks_guarded(expand_variables(arg, self.home), self.home)
+                and looks_guarded(expand_variables(arg, self.home, self.variables), self.home))
 
     def cwd_is_guarded(self) -> bool:
         if self.cwd is None:

@@ -545,6 +545,74 @@ class CommandFormTests(GuardSecretReadBase):
             with self.subTest(command=command[:120]):
                 self.assert_exit(self.run_hook("Bash", {"command": command}), expected)
 
+    # --- 通す形を広げたときに、隣で素通りしやすい形 ---
+    def test_names_listed_inside_a_group_and_opened_after_it_blocked(self):
+        self.check_all(
+            BLOCK,
+            "for f in ~/.zshrc.local; do echo $f; done | xargs cat",
+            'for f in ~/.zshrc.local; do printf "%s\\n" "$f"; done | while read x; do cat $x; done',
+            'for f in ~/.zshrc.local; do echo "$f" | xargs cat; done',
+            "for f in ~/.zshrc.local; do p=$(echo $f); cat $p; done",
+            'for d in ~/.config/app; do find "$d" -type f; done | xargs cat',
+            "for f in a; do ls ~/.config/app; done | xargs cat",
+            "if true; then ls ~/.config/app; fi | xargs cat",
+            "{ find ~/.config/app -type f; } | xargs grep KEY",
+        )
+
+    def test_names_listed_inside_a_group_and_only_shown_allowed(self):
+        self.check_all(
+            ALLOW,
+            'for f in ~/.zshrc.local; do echo "== $f"; ls -l $f; done | head -5',
+            "for f in ~/.zshrc.local; do ls -l $f; done; ls | xargs echo",
+        )
+
+    def test_loop_over_unresolved_guarded_words_blocked(self):
+        self.check_all(
+            BLOCK,
+            "for f in ~/.config/$UNSET_APP/token; do cat $f; done",
+            "for d in $HOME/.config/*/; do cat $d/plain; done",
+            'ver=$(cat VERSION); for f in ~/.config/app/$ver/*; do cat "$f"; done',
+        )
+
+    def test_search_option_values_are_not_mistaken_for_the_pattern(self):
+        self.check_all(
+            BLOCK,
+            "rg -g .env TOKEN", "rg --glob .env TOKEN", "grep -r --include .env TOKEN .",
+            "grep --regex=token ~/.zshrc.local", "rg --files ~/.config/app | xargs cat",
+            "grep -n -- --token ~/.zshrc.local", "grep -- '- name:' ~/.config/app/plain",
+        )
+        self.check_all(ALLOW, "grep -rn -- '~/.zshrc.local' README.md", "rg -g '*.md' '~/.zshrc.local' docs")
+
+    def test_env_filters_that_can_print_values_blocked(self):
+        self.check_all(
+            BLOCK,
+            "env | grep -ec TOKEN", "env | rg -rc TOKEN",
+            "env | grep -oE '[^=]+$' | cut -d= -f1",
+        )
+        self.check_all(ALLOW, "env | grep -ic token")
+
+    def test_heredoc_that_splits_prose_into_paths_blocked(self):
+        self.check_all(
+            BLOCK,
+            "python3 - <<'EOF'\nimport os\nfor p in 'a ~/.zshrc.local'.split():\n"
+            "    print(open(os.path.expanduser(p)).read())\nEOF",
+        )
+
+    def test_existence_check_that_still_prints_the_value_blocked(self):
+        self.check_all(
+            BLOCK,
+            'echo test -n "$GH_TOKEN"',
+            "bash -xc '[ -n \"$GH_TOKEN\" ] && echo set'",
+        )
+
+    def test_other_ways_out_of_the_allowed_forms_blocked(self):
+        self.check_all(
+            BLOCK,
+            "find ~/.config/app -type f -exec test -x {} \\; ! -name '*.md' -exec cat {} \\;",
+            "bash -c 'cat ~/.claude/hooks/{x.py,../settings.json}'",
+            'echo "$(ls ~/.config/app/*)" > /tmp/l; xargs cat < /tmp/l',
+        )
+
     # --- 例外の場所を、コードの中に書いた形 ---
     def test_exempt_dir_inside_code_allowed(self):
         self.check_all(
