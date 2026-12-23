@@ -3,7 +3,7 @@
 ## Claude Code設定の仕様
 
 Claude Codeの設定（settings.json、フック、skill、サブエージェントなど）を書く前に、仕様を公式ドキュメントで確かめる。
-Context7では `/websites/code_claude` を引く。Context7は写しで、検索から漏れるキーもある。
+Context7では `/websites/code_claude` を引く。Context7の内容は公式の写しで、検索から漏れるキーもある。
 新しい機能を調べるとき、見つからないとき、結果が疑わしいときは、https://code.claude.com/docs/en/ のページを直接読む。
 
 ## リポジトリ概要

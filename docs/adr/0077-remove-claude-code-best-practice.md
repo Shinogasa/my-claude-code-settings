@@ -8,7 +8,7 @@ status: accepted
 
 ## 背景
 
-Claude Code の設定を書くときに、今の版で正しい仕様を、手間をかけずに確かめられるようにしたい。
+Claude Code の設定を書くときに、今のバージョンで正しい仕様を、手間をかけずに確かめられるようにしたい。
 しかし、そのために置いた資料は古く、ほとんど使われていなかった。
 
 2026-04-06 から、Claude Code の設定を書くときの参考として `shanraisshan/claude-code-best-practice` を submodule で固定し、
@@ -61,7 +61,7 @@ AIの当初の案。手元で検索でき、キー名を知らなくても探し
 - 過去の ADR や設計書が挙げる submodule のパスは、当時の出典として残す。
   最後に固定していた版は `cd8e296b06dd1dea732ec15e39645b4edba09bcf` で、上流のリポジトリで読める
 - `setup.sh` は skill のリンクを片付けるが、`~/.claude/claude-code-best-practice` のリンクは消さない。
-  導入済みの環境で一度だけ要る片付けのために、処理を残し続けないためである。導入済みの環境では `rm ~/.claude/claude-code-best-practice` で消す
+  導入済みの環境で一度だけ要る片付けの処理を、残し続けないためである。導入済みの環境では `rm ~/.claude/claude-code-best-practice` で消す
 
 ## 根拠
 
