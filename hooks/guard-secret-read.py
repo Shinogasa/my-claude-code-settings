@@ -128,16 +128,8 @@ GROUP_STARTS = frozenset({"for", "while", "until", "if", "{", "case"})
 # 次の語を、検索語ではなく読む対象の指定として受け取るオプション
 # g の前に置けるのは、値を取らない文字だけ（-tsvg は -t に svg を渡す形）
 GLOB_OPTION = re.compile(r"-[abcFHhIiLlNnoPpqSsUuvwxz0]*g|--(?:i?glob|incl?u?d?e?)")
-# grep のオプションのうち、値を取らず、件数だけを出すもの
-COUNT_OPTION = re.compile(r"-[EFGPivwxnhHsa]*c[EFGPivwxnhHsa]*|--count")
-# grep のオプションのうち、値を取らないもの。これ以外の後ろの -c は、オプションの値かもしれない
-VALUELESS_OPTION = re.compile(r"-[EFGPivwxnhHsaq]+")
-# grep・rg が、一致した部分だけを出すか、置き換えて出すオプション。変数名が落ちて値だけが残りうる
-PARTIAL_OPTION = re.compile(r"-[A-Za-z0-9]*[or].*|--(?:only|repl).*")
 SAVED_LIST_REASON = "secret を含みうる場所の一覧を、後で開きうるファイルへ書き出しています"
-# 変数に値を足していく代入（x+=…、x="$x …"、x[…]=…）。数を足すだけの x+=1 は除く
-APPENDING = re.compile(r"\w+\+=(?!\d+$).*|(\w+)=.*\$\{?\1\b.*|\w+\[.*\]\+?=.*", re.DOTALL)
-# for の値を1つずつ代入して判定する組み合わせの上限。超えたら、語の並びそのものをパスとして判定する
+# for の値を1つずつ代入して判定する組み合わせの上限。超えたら、変数の値は分からないものとして判定する
 MAX_LOOP_COMBINATIONS = 64
 # s#a#b#g の形だけの sed スクリプト。e・w・r など、実行や読み書きをする指定は含まない
 SED_SUBSTITUTION = re.compile(r"\s*s([^\w\s\\])(?:\\.|(?!\1)[^\\])*\1(?:\\.|(?!\1)[^\\])*\1[gIip0-9]*\s*", re.DOTALL)
@@ -152,13 +144,16 @@ SHELL_TRACE = re.compile(r"\bset\s+-\w*x|xtrace|(?:^|\s)-\w*x\b|\b(?:ba|z|da)?sh
 # 文字列をコードとして実行しうる Python の名前。heredoc の中にあれば、文字列の中のパスも読みうる
 PYTHON_RUNNERS = re.compile(r"^(?:subprocess|popen\w*|system|exec\w*|eval|compile|spawn\w*|posix_spawn\w*|pty|runpy|importlib"
                             r"|__import__|split|splitlines|rsplit|getattr|globals|locals|vars|__builtins__|builtins|asyncio|pexpect|paramiko|sh)$", re.IGNORECASE)
-# heredoc の直前にあるコマンドの形
-GIT_COMMIT_HEAD = re.compile(r"^\s*git\s+(?:-C\s+\S+\s+)?commit\b")
+# heredoc を標準入力から受け取る Python の形
 PYTHON_HEAD = re.compile(r"^\s*(?:\S*/)?python[0-9.]*(?:\s+-[IuBE]+)*(?:\s+-(?:\s+[^<>]*)?)?\s*$")
 # パスを省くと作業ディレクトリを再帰的に走査するコマンド
 ALWAYS_RECURSIVE = frozenset({"rg", "ag", "ack"})
 # heredoc の開始。<<EOF、<<-EOF、<<'EOF'、<<"EOF"、<<\EOF の形を受ける（<<< は here-string なので除く）
 HEREDOC_OPENER = re.compile(r"<<(?!<)(-?)\s*(\\?)(['\"]?)([^\s'\"<>;&|()]+)\3")
+# 文字列の中のパスが終わりうる文字
+PATH_BREAK = re.compile(r"[\s;|&<>(),]")
+# 親ディレクトリへ戻る書き方（../x、cd ..）。文章の「...」は当てない
+PARENT_REFERENCE = re.compile(r"(?<![\w.])\.\.(?![\w.])")
 SUBSTITUTION_MARK = re.compile(r"__SUBST(\d+)__")
 # コマンド置換を解析できなかったときに、ホームを指しうる書き方
 HOME_REFERENCES = re.compile(r"(?:^|[\s=@:])~(?:/|\s|$)|\bHOME\b")
@@ -272,8 +267,8 @@ def guarded_prefixes(home: str) -> tuple:
     return HOME_DOT_PREFIXES + (os.path.realpath(home) + "/.", home + "/.")
 
 
-def is_exempt_reference(path: str, home: str) -> bool:
-    """文字列の中に書かれたパスが、例外の場所の中だけを指すと言い切れるか。"""
+def is_exempt_path(path: str, home: str) -> bool:
+    """パスが、例外の場所の中だけを指すか。"""
     path = expand(HOME_VARIABLE.sub(lambda _: home, path), home, "/")
     if ".." in path or is_denied(path, home):
         return False
@@ -282,10 +277,28 @@ def is_exempt_reference(path: str, home: str) -> bool:
     return any(rel == d or rel.startswith(d + os.sep) for d in EXEMPT_DIRS) and not guarded_area(path, home)
 
 
+def is_exempt_reference(text: str, start: int, end: int, home: str) -> bool:
+    """文字列の start から end に書かれたパスが、例外の場所の中だけを指すと言い切れるか。
+
+    空白や日本語を含むパスは end で切れている。引用符か行末までの、どこで終わっても例外の場所の中であることを確かめる。
+    """
+    stop = re.compile(r"[\"'`\n]|$").search(text, end).start()
+    # 引用符を閉じた直後に続くパス（"..."/x、"my skill"/x）は、どこまで続くか分からない
+    if re.match(r"[\"'][\w./$*~-]", text[stop:stop + 2]):
+        return False
+    # 例外のディレクトリそのものの後ろの空白は、語の区切りとみなす（cd <例外の場所> && ls）
+    if PATH_BREAK.match(text, end) and any(text[start:end].endswith("/" + d) for d in EXEMPT_DIRS):
+        return is_exempt_path(text[start:end], home)
+    ends = [end] + [m.start() for m in PATH_BREAK.finditer(text, end, stop)] + [stop]
+    return all(is_exempt_path(text[start:e].replace("\\ ", " "), home) for e in ends)
+
+
 def looks_guarded(text: str, home: str) -> bool:
     """解決前の文字列が対象範囲に見えるか。解析できないときの最後の判定に使う。"""
     pattern = "(?:" + "|".join(re.escape(p) for p in guarded_prefixes(home)) + r")(?:[\w./*?\[\]$@%+~-]|\{[^{}\s]*\}|[{}])*"
-    return any(not is_exempt_reference(m.group(0), home) for m in re.finditer(pattern, text, re.ASCII))
+    # cd で例外の場所へ入ってから、相対パスで外へ出られる
+    leaves = bool(PARENT_REFERENCE.search(text))
+    return any(leaves or not is_exempt_reference(text, *m.span(), home) for m in re.finditer(pattern, text, re.ASCII))
 
 
 def check_path(path: str, home: str, cwd: str):
@@ -351,14 +364,10 @@ def literal_variables(command: str) -> set:
     return {name for name in found if found.count(name) == assigned.count(name) and name not in os.environ}
 
 
-def heredoc_kind(command: str, opener, line_end: int) -> str:
-    """heredoc の受け取り手。message（git commit の本文）・python・other のどれか。"""
-    if "|" in command[opener.end():line_end]:
-        return "other"
+def feeds_python(command: str, opener, line_end: int) -> bool:
+    """heredoc の受け取り手が Python か。"""
     head = re.split(r"[;&|\n]", command[:opener.start()])[-1]
-    if GIT_COMMIT_HEAD.match(head):
-        return "message"
-    return "python" if PYTHON_HEAD.match(head) else "other"
+    return "|" not in command[opener.end():line_end] and bool(PYTHON_HEAD.match(head))
 
 
 def python_only_mentions(body: str, home: str) -> bool:
@@ -385,7 +394,7 @@ def python_only_mentions(body: str, home: str) -> bool:
 def strip_heredoc_bodies(command: str):
     """heredoc の本文と終端行を取り除く。開始行の残り（&& の後のコマンドなど）は残す。
 
-    戻り値は (本文を除いたコマンド, (本文, 区切り語を引用したか, 受け取り手) の一覧)。終端が見つからない heredoc は、そのまま残す。
+    戻り値は (本文を除いたコマンド, (本文, 区切り語を引用したか, Python が受け取るか) の一覧)。終端が見つからない heredoc は、そのまま残す。
     """
     bodies, result, position = [], [], 0
     for opener in HEREDOC_OPENER.finditer(command):
@@ -403,7 +412,7 @@ def strip_heredoc_bodies(command: str):
         result.append(command[position:opener.start()])
         result.append(command[opener.end():line_end])
         quoted = bool(opener.group(2) or opener.group(3))
-        bodies.append((command[line_end + 1:end.start()], quoted, heredoc_kind(command, opener, line_end)))
+        bodies.append((command[line_end + 1:end.start()], quoted, feeds_python(command, opener, line_end)))
         position = end.end()
     result.append(command[position:])
     return "".join(result), bodies
@@ -535,14 +544,6 @@ def extract_substitutions(command: str, known: list, heredoc: bool = False):
 
 def is_separator(token: str) -> bool:
     return bool(token) and set(token) <= SEPARATOR_CHARS
-
-
-def collects_values(commands: list) -> bool:
-    """変数に値を集めるか。配列の代入 x=(…) は、括弧が区切りになるので、x= で終わるコマンドとして現れる。"""
-    following = [separator for separator, _ in commands[1:]] + [""]
-    return any(any(APPENDING.fullmatch(token) for token in tokens) or
-               (re.fullmatch(r"\w+=", tokens[-1]) and after.startswith("("))
-               for (_, tokens), after in zip(commands, following))
 
 
 def is_pipe(separator: str) -> bool:
@@ -680,10 +681,16 @@ def judge_arg(arg: str, home: str, cwd, cwd_guarded: bool, interpreter: bool = F
     return BLOCK if verdict == UNKNOWN else verdict
 
 
+def reads_listed_names(name: str, args: list) -> bool:
+    """file・wc に、ファイルの中身を名前の一覧として読ませるか（file -f、wc --files0-from）。中身が画面に出る。"""
+    return name in ("file", "wc") and any(re.match(r"-[A-Za-z0]*f|--f", a) for a in args)
+
+
 def find_hides_content(args: list) -> bool:
     """find の動作が、名前を出すか、中身を出さないコマンドを動かすだけか。"""
-    return all(a not in FIND_OUTPUT_ACTIONS or (a in FIND_EXEC_ACTIONS and following in FIND_SAFE_EXECS)
-               for a, following in zip(args, args[1:] + [""]))
+    return all(a not in FIND_OUTPUT_ACTIONS or (a in FIND_EXEC_ACTIONS and following in FIND_SAFE_EXECS
+                                                and not reads_listed_names(following, args[index + 2:]))
+               for index, (a, following) in enumerate(zip(args, args[1:] + [""])))
 
 
 def is_metadata_command(name: str, args: list) -> bool:
@@ -693,8 +700,10 @@ def is_metadata_command(name: str, args: list) -> bool:
         rest = args[2:] if args[:1] == ["-C"] else args
         return rest[:1] == ["check-ignore"]
     if name == "cmp":
-        return any(a in ("-s", "--silent", "--quiet") for a in args)
-    return name in METADATA_COMMANDS
+        # -- の後ろの -s はファイル名
+        options = args[:args.index("--")] if "--" in args else args
+        return any(a in ("-s", "--silent", "--quiet") for a in options)
+    return name in METADATA_COMMANDS and not reads_listed_names(name, args)
 
 
 def searches_cwd_recursively(name: str, args: list) -> bool:
@@ -717,33 +726,6 @@ def is_names_only_view(tokens: list) -> bool:
     # -d= と -f1 だけを許す（-d = や -f 1 と分けた書き方も受ける）。それ以外の引数があれば値が出うる
     joined = " ".join(stripped[1:])
     return joined in ("-d= -f1", "-f1 -d=", "-d = -f 1", "-f 1 -d =", "-d= -f 1", "-f 1 -d=", "-d = -f1", "-f1 -d =")
-
-
-def counts_only(args: list) -> bool:
-    """grep の引数に、件数だけを出すオプションがあるか。ほかのオプションの値かもしれなければ False。"""
-    for arg in args:
-        if COUNT_OPTION.fullmatch(arg):
-            return True
-        if arg.startswith("-") and not VALUELESS_OPTION.fullmatch(arg):
-            return False
-    return False
-
-
-def shows_names_or_count(commands: list) -> bool:
-    """env の出力を受け取る後段が、grep で絞ったうえで、変数名か件数だけを出すか。"""
-    for separator, tokens in commands:
-        if not is_pipe(separator):
-            return False
-        if is_names_only_view(tokens):
-            return True
-        stripped = strip_prefixes(tokens)
-        if not stripped or os.path.basename(stripped[0]) not in SEARCH_COMMANDS:
-            return False
-        if counts_only(stripped[1:]):
-            return True
-        if any(PARTIAL_OPTION.fullmatch(a) for a in stripped[1:]):
-            return False
-    return False
 
 
 def dumps_environment(tokens: list) -> bool:
@@ -821,7 +803,6 @@ class BashChecker:
         self.group_listed = False
         # 直前の find が対象範囲を走査したか。\\; で区切られた続きの動作（-exec・-print など）の判定に使う
         self.find_guarded = False
-        self.has_heredoc = False
         self.loop_combinations = 1
         self.substitutions = list(substitutions or [])
         self.variables = dict(variables or {})
@@ -832,7 +813,6 @@ class BashChecker:
         self.assigned.update(ASSIGNED_NAME.findall(command))
         self.assigned -= literal_variables(command)
         command, heredocs = strip_heredoc_bodies(command)
-        self.has_heredoc = bool(heredocs)
         # 区切り語を引用しない heredoc の本文は展開されるので、変数の参照と置換を判定する
         for body, quoted, _ in heredocs:
             if quoted:
@@ -868,15 +848,13 @@ class BashChecker:
             return f"環境変数 {variable} の値を出力しうるコマンドです"
         return self.check_commands(split_simple_commands(command))
 
-    def heredoc_reads_guarded(self, body: str, quoted: bool, kind: str) -> bool:
+    def heredoc_reads_guarded(self, body: str, quoted: bool, to_python: bool) -> bool:
         """heredoc の本文が、対象範囲のファイルを読みうるか。"""
         if not looks_guarded(expand_variables(body, self.home), self.home):
             return False
-        if kind == "message":
-            return False
         # 区切り語を引用しないと、本文がシェルに展開されてから Python へ渡る。展開が無いときだけ、書いたとおりに解析できる
         as_written = quoted or not re.search(r"[$`]", body)
-        return not (kind == "python" and as_written and python_only_mentions(body, self.home))
+        return not (to_python and as_written and python_only_mentions(body, self.home))
 
     def check_commands(self, commands: list):
         for index, (separator, tokens) in enumerate(commands):
@@ -905,35 +883,30 @@ class BashChecker:
                 return
 
     def check_loop(self, separator: str, tokens: list, rest: list):
-        """for の語の並びは読み取りではない。値を1つずつ変数に入れて、後ろのコマンドを判定する。"""
+        """語の並びに対象範囲があれば止める。無ければ、値を1つずつ変数に入れて、後ろのコマンドを判定する。
+
+        値を入れるのは、for n in .zshrc.local; do cat ~/$n; done のように、本体でパスになる形を止めるため。
+        """
         if is_pipe(separator) and self.listed_guarded:
             return "secret を含みうる場所の一覧を、パイプの後段で開きうるコマンドへ渡しています"
         reason = self.check_substitutions(tokens)
         if reason:
             return reason
         name, words = tokens[1], [expand_variables(w, self.home, self.variables) for w in tokens[3:]]
-        words = [self.home + w[1:] if w == "~" or w.startswith("~/") else w for w in words]
-        guarded = next((w for w in words if judge_arg(w, self.home, self.cwd, self.cwd_guarded) == BLOCK), None)
-        # 集めた変数は、ループの後でまとめて開ける。中身は追えないので、語の並びで判定する
-        if guarded and collects_values(rest):
-            return f"for が {guarded} を変数に集めています（secret を含みうる場所）"
-        # ${f%x} のような加工と、ループの中の heredoc は、値を追えない
-        text = " ".join(t for _, ts in rest for t in ts) + " ".join(self.substitutions)
-        untraceable = self.has_heredoc or re.search(r"\$\{[!#]?" + re.escape(name) + r"[^}\w]", text)
-        combinations = self.loop_combinations * max(len(words), 1)
-        if untraceable or combinations > MAX_LOOP_COMBINATIONS:
-            if guarded:
-                return f"for が {guarded} を読もうとしています（secret を含みうる場所）"
+        for word in words:
+            # 本体で変数がどう動くかは追いきれないので、名前を出すだけの本体でも止める
+            if judge_arg(word, self.home, self.cwd, self.cwd_guarded) == BLOCK:
+                return f"for が {word} を読もうとしています（secret を含みうる場所）"
+        combinations = self.loop_combinations * len(words)
+        if combinations > MAX_LOOP_COMBINATIONS:
             words = []
         for word in words or [None]:
             branch = copy.copy(self)
             branch.loop_combinations = combinations if words else self.loop_combinations
             branch.variables = {k: v for k, v in self.variables.items() if k != name}
-            # コマンド置換や未解決の変数を含む値は代入できないので、語そのものを判定し、変数のまま残す
+            # コマンド置換や未解決の変数を含む値は代入できないので、変数のまま残す
             if word is not None and "__SUBST" not in word and "$" not in word:
                 branch.variables[name] = word
-            elif word is not None and judge_arg(word, self.home, self.cwd, self.cwd_guarded) == BLOCK:
-                return f"for が {word} を読もうとしています（secret を含みうる場所）"
             reason = branch.check_commands(rest)
             if reason:
                 return reason
@@ -978,7 +951,7 @@ class BashChecker:
         while tokens and tokens[0] in SHELL_KEYWORDS:
             tokens = tokens[1:]
         if dumps_environment(tokens) or dumps_environment(strip_prefixes(tokens)):
-            if not shows_names_or_count(rest):
+            if not (rest and is_pipe(rest[0][0]) and is_names_only_view(rest[0][1])):
                 return "環境変数を値ごと一覧で出すコマンドです。名前だけ見るなら env | cut -d= -f1 を使って"
         reason = self.check_substitutions(tokens)
         if reason:

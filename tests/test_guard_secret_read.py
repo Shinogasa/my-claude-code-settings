@@ -562,8 +562,8 @@ class CommandFormTests(GuardSecretReadBase):
     def test_names_listed_inside_a_group_and_only_shown_allowed(self):
         self.check_all(
             ALLOW,
-            'for f in ~/.zshrc.local; do echo "== $f"; ls -l $f; done | head -5',
-            "for f in ~/.zshrc.local; do ls -l $f; done; ls | xargs echo",
+            "for i in 1 2; do ls -l ~/.config/app; done | head -5",
+            "for i in 1 2; do ls ~/.config/app; done; ls | xargs echo",
         )
 
     def test_loop_over_unresolved_guarded_words_blocked(self):
@@ -589,7 +589,6 @@ class CommandFormTests(GuardSecretReadBase):
             "env | grep -ec TOKEN", "env | rg -rc TOKEN",
             "env | grep -oE '[^=]+$' | cut -d= -f1",
         )
-        self.check_all(ALLOW, "env | grep -ic token")
 
     def test_heredoc_that_splits_prose_into_paths_blocked(self):
         self.check_all(
@@ -619,7 +618,7 @@ class CommandFormTests(GuardSecretReadBase):
             "rg -tsvg TOKEN ~/.zshrc.local", "rg -g -g TOKEN ~/.zshrc.local",
             "env | grep -e -c -e TOKEN", "env | rg -r -c TOKEN",
         )
-        self.check_all(ALLOW, "rg -ig '*.md' '~/.zshrc.local' docs", "env | grep -i TOKEN -c")
+        self.check_all(ALLOW, "rg -ig '*.md' '~/.zshrc.local' docs")
 
     def test_guarded_names_saved_to_a_file_blocked(self):
         # 後のコマンドが、保存した一覧を xargs などで開ける
@@ -633,9 +632,7 @@ class CommandFormTests(GuardSecretReadBase):
     def test_guarded_names_sent_to_the_screen_allowed(self):
         self.check_all(
             ALLOW,
-            'for f in ~/.zshrc.local; do echo "$f" >&2; ls -l "$f" 2>/dev/null; done',
-            'for f in ~/.zshrc.local; do echo "$f"; done 2>/dev/null',
-            'for f in ~/.zshrc.local; do test -e "$f" && echo "$f" > /dev/null; done 2>&1',
+            "for i in 1 2; do ls ~/.config/app 2>/dev/null; done 2>/dev/null",
             "ls ~/.config/app; for i in 1 2; do echo $i; done > /tmp/n",
         )
 
@@ -650,16 +647,16 @@ class CommandFormTests(GuardSecretReadBase):
         self.check_all(
             BLOCK,
             'files=(); for f in ~/.zshrc ~/.zshrc.local; do [ -f "$f" ] && files+=("$f"); done; grep -n PATH "${files[@]}"',
-            'for f in ~/.zshrc.local; do files=("$f"); done; cat "${files[@]}"',
             'list=""; for f in ~/.zshrc.local; do list="$list $f"; done; cat $list',
-            'list=""; for f in ~/.zshrc.local; do list+=" $f"; done; cat $list',
+            'for f in ~/.zshrc.local; do files[$((i++))]="$f"; done; cat "${files[@]}"',
         )
+        self.check_all(ALLOW, 'files=(); for f in README.md; do files+=("$f"); done; cat "${files[@]}"')
+
+    def test_loop_that_carries_a_guarded_name_to_the_next_iteration_blocked(self):
         self.check_all(
-            ALLOW,
-            'n=0; for f in ~/.zshrc.local; do n=$((n+1)); ls -l "$f"; done; echo $n',
-            'n=0; for f in ~/.zshrc.local; do n+=1; ls -l "$f"; done; echo $n',
-            'for f in ~/.zshrc.local; do msg="== $f"; echo "$msg"; done',
-            'files=(); for f in README.md; do files+=("$f"); done; cat "${files[@]}"',
+            BLOCK,
+            'p=README.md; for f in ~/.zshrc.local README.md; do cat "$p"; p="$f"; done',
+            "for d in ~/.config/app /tmp; do cat plain; cd $d; done",
         )
 
     def test_relative_guarded_names_piped_from_a_loop_blocked(self):
@@ -673,8 +670,6 @@ class CommandFormTests(GuardSecretReadBase):
         self.check_all(
             BLOCK,
             's=""; for n in .zshrc.local; do s+=" $n"; cat ~/$n; done',
-            'i=0; for f in ~/.zshrc.local; do files[$i]="$f"; done; cat "${files[@]}"',
-            'for f in ~/.zshrc.local; do files[${#files[@]}]="$f"; done; cat "${files[@]}"',
         )
 
     # --- 例外の場所を、コードの中に書いた形 ---
@@ -700,6 +695,33 @@ class CommandFormTests(GuardSecretReadBase):
             """python3 -c "print(open('$HOME/.claude/hooks-old/x').read())" """,
             """python3 -c "a='$HOME/.claude/hooks/x.py'; print(open('$HOME/.zshrc.local').read())" """,
         )
+
+    def test_exempt_path_with_spaces_or_japanese_is_judged_to_its_end(self):
+        link = self.home / ".claude" / "skills" / "my skill" / "link"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(self.plain)
+        self.check_all(
+            BLOCK,
+            """python3 -c "print(open('$HOME/.claude/skills/my skill/.env').read())" """,
+            """python3 -c "print(open('$HOME/.claude/skills/日本語/.env').read())" """,
+            """python3 -c "print(open('$HOME/.claude/skills/my skill/link').read())" """,
+            r"""bash -c 'cat ~/.claude/skills/my\ skill/.env | head' """,
+            """bash -c 'cat ~/.claude/skills/"my skill"/.env' """,
+        )
+        self.check_all(
+            ALLOW,
+            """python3 -c "print(open('$HOME/.claude/projects/a b/x.jsonl').read())" """,
+            """bash -c 'cat ~/.claude/hooks/x.py | head -3' """,
+        )
+
+    def test_leaving_an_exempt_dir_by_relative_path_blocked(self):
+        self.check_all(
+            BLOCK,
+            'bash -c "cd ~/.claude/projects && cat ../settings.json"',
+            """bash -c 'cd ~/.claude/projects && cat "../settings.json"' """,
+            'bash -c "cd ~/.claude/projects; cd ..; cat settings.json"',
+        )
+        self.check_all(ALLOW, 'bash -c "cd ~/.claude/projects && ls"')
 
     # --- 区切り文字の / ---
     def test_lone_slash_as_delimiter_allowed(self):
@@ -738,8 +760,15 @@ class CommandFormTests(GuardSecretReadBase):
         self.check_all(ALLOW, "git commit -m 'a' -m '~ で始まる文'")
 
     # --- heredoc に書いた文章 ---
-    def test_commit_message_heredoc_after_interpreter_allowed(self):
-        self.check_all(ALLOW, "python3 -V && git commit -q -F - <<'EOF'\n~/.zshrc.local を足す\nEOF")
+    def test_commit_message_heredoc_allowed_without_interpreter(self):
+        self.check_all(ALLOW, "git commit -q -F - <<'EOF'\n~/.zshrc.local を足す\nEOF")
+
+    def test_heredoc_run_inside_a_commit_message_blocked(self):
+        self.check_all(
+            BLOCK,
+            "git commit -m \"$(python3 - <<'EOF'\nprint(open('$HOME/.zshrc.local').read())\nEOF\n)\"",
+            "git commit -m \"$(bash <<'EOF'\ncat ~/.zshrc.local\nEOF\n)\"",
+        )
 
     def test_python_heredoc_mentioning_path_in_prose_allowed(self):
         self.check_all(ALLOW, "python3 - <<'PY'\n# ~/.zshrc.local の件\np='a.md'\ns=open(p).read()\n"
@@ -763,14 +792,19 @@ class CommandFormTests(GuardSecretReadBase):
                        "git commit -F - <<'EOF' | bash\ncat ~/.zshrc.local\nEOF")
 
     # --- for の語の並び ---
-    def test_for_loop_over_names_allowed(self):
+    def test_for_loop_over_harmless_words_allowed(self):
         self.check_all(
             ALLOW,
-            """for f in .env README.md; do ls -l "$f"; done""",
-            """for f in ~/.zshrc.local ~/.claude; do [ -L "$f" ] && echo "$f"; done""",
-            """for f in ~/.zshrc.local; do echo "== $f"; ~/.claude/bin/show-config-structure "$f"; done""",
-            """for u in / /ledger/; do curl -s "https://example.com$u"; done""",
+            """for f in a.md README.md; do cat "$f"; done""",
             "for s in a b; do cat ~/.agents/skills/$s/SKILL.md; done",
+        )
+
+    def test_for_loop_over_guarded_words_blocked_even_if_only_names_are_shown(self):
+        # 本体で変数がどう動くかは追いきれないので、語の並びに対象範囲があれば止める（ADR 0043）
+        self.check_all(
+            BLOCK,
+            """for f in .env README.md; do ls -l "$f"; done""",
+            """for f in ~/.zshrc.local; do echo "== $f"; done""",
         )
 
     def test_for_loop_body_reading_blocked(self):
@@ -794,6 +828,16 @@ class CommandFormTests(GuardSecretReadBase):
             "for f in ~/.config/app; do ls $f | xargs cat; done",
             "for f in " + " ".join(f"a{i}" for i in range(200)) + " ~/.zshrc.local; do cat $f; done",
         )
+
+    def test_for_loop_over_words_held_in_a_variable_blocked(self):
+        self.check_all(BLOCK, "a=.zshrc.local; for n in $a; do cat ~/$n; done")
+
+    def test_nested_loops_over_unresolved_words_are_judged_quickly(self):
+        words = " ".join(f"$X{i}" for i in range(10))
+        command = "".join(f"for v{i} in {words}; do " for i in range(7)) + "echo a" + "; done" * 7
+        payload = json.dumps({"tool_name": "Bash", "cwd": str(self.repo), "tool_input": {"command": command}})
+        subprocess.run([sys.executable, str(self.guard)], input=payload, capture_output=True, text=True,
+                       env={**os.environ, "HOME": str(self.home)}, timeout=10)
 
     # --- 変数の有無の確認 ---
     def test_variable_existence_check_allowed(self):
@@ -821,8 +865,16 @@ class CommandFormTests(GuardSecretReadBase):
         )
 
     # --- 名前や件数だけを出す形 ---
-    def test_env_filtered_to_names_or_count_allowed(self):
-        self.check_all(ALLOW, "env | grep '^CMUX' | cut -d= -f1", "env | grep -c '^UV_'")
+    def test_env_names_filtered_after_cut_allowed(self):
+        self.check_all(ALLOW, "env | cut -d= -f1", "env | cut -d= -f1 | grep '^CMUX'", "env | cut -d= -f1 | grep -c '^UV_'")
+
+    def test_env_filtered_before_the_names_are_cut_out_blocked(self):
+        # 検索のオプションや書き出し先しだいで値が出るので、絞り込みは cut の後ろだけに許す
+        self.check_all(
+            BLOCK,
+            "env | grep '^CMUX' | cut -d= -f1", "env | grep -c '^UV_'", "env | rg -c TOKEN --json",
+            "env > /tmp/e | grep -c TOKEN; cat /tmp/e", "env | grep TOKEN > /tmp/e | cut -d= -f1; cat /tmp/e",
+        )
 
     def test_env_filtered_but_values_shown_blocked(self):
         self.check_all(BLOCK, "env | grep '^CMUX'", "env | grep CMUX | cut -d= -f2",
@@ -835,6 +887,8 @@ class CommandFormTests(GuardSecretReadBase):
             "cmp -s .env README.md && echo same",
             "rm ~/.config/app/plain",
             "find ~/.config -type l ! -exec test -e {} \\; -print",
+            "find ~/.config/app -type f -exec file {} +",
+            "find ~/.config/app -type f -exec wc -l {} +",
             "ls -la ~/.config | awk '{print $9,$10}'",
             "find ~ -name x.md | sed 's/^/P:/'",
             'echo "link -> $(readlink ~/.config/app)"',
@@ -845,6 +899,11 @@ class CommandFormTests(GuardSecretReadBase):
             BLOCK,
             "cmp .env README.md",
             "cmp -l .env README.md",
+            "cmp -l -- .env -s",
+            "find ~/.config/app -type f -exec file -f {} +",
+            "find ~/.config/app -type f -exec file -bf {} +",
+            "find ~/.config/app -type f -exec wc --files0-from={} \\;",
+            "file -f ~/.config/app/plain",
             "git diff --no-index .env README.md",
             "find ~/.config -exec test -e {} \\; -exec cat {} \\;",
             "find ~/.config -exec test -e {} \\; -print | xargs cat",
