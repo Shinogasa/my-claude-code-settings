@@ -1,7 +1,7 @@
 ---
 adr: 44
 date: 2026-10-30
-status: accepted
+status: accepted（backlog に積む範囲と報告の書式は `rules/security-review-policy.md` で変更）
 ---
 
 # セキュリティレビューの指摘を、レビュワーの重さではなく2つの条件で仕分ける
