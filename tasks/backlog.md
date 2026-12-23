@@ -46,14 +46,25 @@ headless で呼べない環境での渡し方を、手順として残すか。
 
 ### 最終レビューで見送った小さな指摘を片付ける
 
-2026-12-09 のブランチ全体のレビューで Minor とされ、PR では直さなかったもの。影響は1ターンか文面に限られる。
+ブランチ全体のレビューで Minor とされ、PR では直さなかったもの。影響は1ターンか文面に限られる。
+
+2026-12-09 のレビュー（ADR 0070）で見送ったもの:
 
 - 区切りが1つのパス（`/etc を見て`、`/tmp に置いた`）は、`hooks/suggest-skill-routing.py` の `SLASH_COMMAND` に当たり、その1ターンだけ差し込まれない。
   ADR 0070 の決定7はパスを避けるためと説明しているが、避けられるのは `/tmp/foo/bar` のように区切りが2つ以上のパスだけ
 - `rules/skill-routing.md` の「採否が決まるまでは、読み取りだけを行い」と、原因未特定の不具合の「再現（コマンドの実行を含む）」が、文面の上で食い違う。
   「読み取りと再現だけを行い」にそろえる案がある
 
-**決めること**: 1つ目を直すか、限界として ADR 0070 の結果に書くか。直すなら、パスとコマンドをどう見分けるか（実在のコマンド名と照らすなど）。
+PR #211 のレビュー（ADR 0074、2026-12-20）で見送ったもの:
+
+- `rules/skill-routing.md` の「提案の前に1問確認する」の項目に「上の行に従って調べる」とある。直前に別の項目を足したので、
+  基準表の「原因が未特定」の行を指すことが読み取りにくい。行の名前で書く案がある
+- ADR 0074 が、Claude Code 組み込みの `run` スキルにある既定の起動手順（プロジェクトのスキルが無いときに使う）に触れていない
+- ADR 0074 が、blast-radius の手順6（arena）を使わない理由を「Claude Code で実質動かない」としか書いていない。動かない理由と、その出典が無い
+- ADR 0074 の決定3（Codex の列）を誰が決めたかの書き方が、実装計画と食い違う
+- ADR 0074 の根拠に、pstack 0.15.51 のどの版を読んだか（Claude Code 版）が無い
+
+**決めること**: 2026-12-09 の1つ目を直すか、限界として ADR 0070 の結果に書くか。直すなら、パスとコマンドをどう見分けるか（実在のコマンド名と照らすなど）。
 
 **着手条件**: 次に `rules/skill-routing.md` か `hooks/suggest-skill-routing.py` を触るとき。
 
@@ -223,6 +234,11 @@ GitHub Actions のほうは、ドキュメントでは API キーかクラウド
 2026-12-05 の棚卸しで、会話記録に「1 failed」がほかに2回見つかった。開発途中の正当な失敗か、たまに起きる失敗かは見分けていない。
 `test_jp_doc_review_wiring` の `test_stop_runs_read_check_and_code_learning_check` と、
 `test_guard_dangerous_bash` の `test_omitted_refspec_with_simple_push_default_is_allowed` が候補になる。
+
+2026-12-22、PR #211 の作業中の `--all` で、`tests/test_jp_doc_review_hook.py` の
+`StateFileTests::test_parallel_first_posts_are_all_denied_and_recorded` が1回落ちた（3巡目で `'ask' != 'deny'`）。
+#211 では変えていないテストで、単体で6回と、`--all` の流し直しでは通った。落ちたときのマシンの負荷（load average）は22前後だった。
+負荷が高くてフックが制限時間に間に合わなかった、というのが今の仮説で、確かめていない。
 
 2026-12-12 に `test_jp_doc_review_hook.py` の `ReviewerDiffTests` で落ちた2件の原因は、フックの時間予算（既定5秒）だった。
 負荷で使い切ると、差分の代わりに「差分を書き出せなかった」が入る。テストの setUp で予算を固定して直した（fix/backlog-small-items）。
