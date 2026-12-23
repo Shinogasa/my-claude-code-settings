@@ -871,10 +871,14 @@ external callを毎回のtestへ入れない。
   - `bash -c` の中でダミーのトークンを変数に入れる形と、Python の heredoc で実行系の名前（`subprocess` など）を使う形
 
   **決めること**: 運用文書と `dev-mods` を例外の一覧に入れるか。入れると、そこに置いた権限600のファイルも読めるようになる
-- **`guard-secret-read.py` の、以前からある素通り。** 名前の一覧をファイルに書き、後のコマンドで開くと通る。
+- **`guard-secret-read.py` の、残っている素通り。** 名前の一覧をファイルに書き、後のコマンドで開くと通る。
   例: `ls ~/.config/app/* > /tmp/l; xargs cat < /tmp/l`。2026-12-23 の修正の前から通る。
   同じ日に、`for` の中の `echo` と、複合コマンドの後ろの `> file` で書き出す形は止めた。
-  ただし、書き出し先が `/dev/shm`（Linux のメモリ上の置き場）など `/dev` 配下のときは、画面への出力とみなして通す。
+  ただし、次の書き方は、この修正で新しく通るようになったまま残っている。
+  - パイプの後段で書き出す: `for f in ~/.zshrc.local; do echo $f; done | sort > /tmp/l`、`done | tee /tmp/l`
+  - `for` の中の `find` や `ls` で書き出す: `for d in ~/.config/app; do find $d -type f > /tmp/l; done`
+  - サブシェルごと書き出す: `(for f in ~/.zshrc.local; do echo $f; done) > /tmp/l`
+  - `/dev/shm`（Linux のメモリ上の置き場）など、`/dev` 配下へ書き出す。画面への出力とみなしている
 
   **決めること**: 書き出した時点で止めるか（一覧を保存するだけのコマンドも止まる）、守る範囲の外として閉じるか
 
