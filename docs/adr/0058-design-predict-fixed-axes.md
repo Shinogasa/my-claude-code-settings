@@ -1,7 +1,7 @@
 ---
 adr: 58
 date: 2026-12-03
-status: accepted
+status: superseded by 0073
 ---
 
 # 設計Predictを固定3軸で数え、欠落したときだけ追加で問う

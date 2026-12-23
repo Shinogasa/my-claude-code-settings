@@ -1,6 +1,6 @@
 # Kotlin パターンカタログの検証テスト
 
-`skills/code-learning/references/kotlin-patterns.md` の「確認: 実行」を裏付けるテスト。
+`skills/learning-mode/references/kotlin-patterns.md` の「確認: 実行」を裏付けるテスト。
 各テストはカタログの項目の主張を1つずつ確かめる。
 
 ## 実行

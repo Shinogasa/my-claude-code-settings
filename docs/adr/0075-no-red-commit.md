@@ -1,5 +1,5 @@
 ---
-adr: 73
+adr: 75
 date: 2026-12-22
 status: accepted
 ---

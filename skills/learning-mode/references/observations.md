@@ -12,11 +12,20 @@
 | `mode` | `overturn`・`articulate`・`critiqued` |
 | `verdict` | `valid`・`invalid`・`undetermined`。本人の主張が妥当だったかを、その場でAIが判定する。後で分かったら訂正recordで直す |
 | `work_type` | `design`・`implementation`・`review`・`investigation`・`operation`・`other` |
-| `layer` | `L1`・`L2`・`L3`・`L4`（`rules/learning-mode.md` の表）・`unknown` |
+| `layer` | `L1`・`L2`・`L3`・`L4`（下の表）・`unknown` |
 | `project` | remoteの持ち主が本人なら repo 名。それ以外（業務）は抽象化したラベル |
 | `session_id` | Claude Codeは環境変数 `CLAUDE_CODE_SESSION_ID`（Bashで読める）。取れなければ `null`。Codexは取れない見込みで `null` |
 | `supersedes` | 初版は `[]`。訂正のときは現在の有効版のID |
 | `body` | 次の節の4見出しを持つ本文（文字列） |
+
+`layer` の目安は次のとおり（ADR 0063 の観測で使う層。もとは学習モードのruleにあった表を、ADR 0073 でここへ移した）。
+
+| 層 | 判断の例 |
+|---|---|
+| L4 運用・進化 | 移行手順、切り戻し可能性、観測点、オンコール負荷 |
+| L3 システム設計 | 可用性、整合性、性能、コスト、障害の波及範囲 |
+| L2 モジュール設計 | 境界の位置、依存の向き、インタフェースの契約 |
+| L1 実装 | 型の選択、データ構造、イディオム |
 
 `schema_version`・`kind`・上の全欄・`body` が必須で、欠けても余分でも保存に失敗する（エラーに足りないキーと余分なキーが出る）。
 最小の例を次に示す（`id`・`event_id`・`observed_at` は書かない）。
@@ -64,7 +73,7 @@ python3 ~/.claude/bin/learning-store.py record --input /absolute/path/to/abstrac
 ```
 
 保存できた根拠は、成功したrecordのpathとIDだけである。失敗したら未保存と明示し、抽象化した記録案を会話に返す。
-元の作業repoなどへfallbackしない。手順は `rules/learning-mode.md` の「開示順と保存状態」と同じ。
+元の作業repoなどへfallbackしない。手順は `rules/learning-mode.md` の「記録」と同じ。
 
 ## critiqued の手がかり
 
