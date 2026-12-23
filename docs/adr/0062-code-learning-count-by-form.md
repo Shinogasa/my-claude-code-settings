@@ -1,7 +1,7 @@
 ---
 adr: 62
 date: 2026-12-03
-status: accepted
+status: superseded by 0073
 ---
 
 # コード学習を形式ごとに数え、ヒントの数を記録に持たせる

@@ -481,37 +481,23 @@ class SetupCliTests(unittest.TestCase):
         self.assertNotIn("CODEX_HOME", output)
         self.assertEqual(codex_home, str(self.home / ".codex-personal"))
 
-    def test_code_learning_skill_is_linked_for_both_hosts(self):
+    def test_learning_mode_skill_is_linked_and_code_learning_is_gone(self):
+        # コード学習のskillとruleは ADR 0073 で退役した。学習モードのskillだけを両ホストへ配る
         (self.home / ".claude").mkdir()
         (self.home / ".codex").mkdir()
 
         result = run_setup(self.repository, self.home, "--all")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        source = (self.repository / "skills" / "code-learning").resolve()
-        for installed in (
-            self.home / ".claude" / "skills" / "code-learning",
-            self.home / ".agents" / "skills" / "code-learning",
-        ):
-            with self.subTest(installed=installed):
-                self.assertTrue(installed.is_symlink())
-                self.assertEqual(installed.resolve(), source)
-
-    def test_code_learning_rule_is_visible_for_both_hosts(self):
-        (self.home / ".claude").mkdir()
-        (self.home / ".codex").mkdir()
-
-        result = run_setup(self.repository, self.home, "--all")
-
-        self.assertEqual(result.returncode, 0, result.stderr)
-        source = (self.repository / "rules" / "code-learning.md").resolve()
-        self.assertTrue(source.is_file())
-        for installed in (
-            self.home / ".claude" / "rules" / "code-learning.md",
-            self.home / ".codex" / "rules" / "code-learning.md",
-        ):
-            with self.subTest(installed=installed):
-                self.assertEqual(installed.resolve(), source)
+        source = (self.repository / "skills" / "learning-mode").resolve()
+        for root in (self.home / ".claude" / "skills", self.home / ".agents" / "skills"):
+            with self.subTest(root=root):
+                self.assertTrue((root / "learning-mode").is_symlink())
+                self.assertEqual((root / "learning-mode").resolve(), source)
+                self.assertFalse((root / "code-learning").exists())
+        for rules in (self.home / ".claude" / "rules", self.home / ".codex" / "rules"):
+            with self.subTest(rules=rules):
+                self.assertFalse((rules / "code-learning.md").exists())
 
     def test_learning_store_is_distributed_without_initializing(self):
         (self.home / ".claude").mkdir()

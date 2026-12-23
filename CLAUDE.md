@@ -33,7 +33,6 @@ Claude Codeでは、以下は起動時に読み込まれているので、読み
 Codex CLIでは、セッション開始時に以下をすべて全文読む。各 `rules/...` は `~/.codex/` を起点に解決する。
 
 - `rules/learning-mode.md`
-- `rules/code-learning.md`
 - `rules/proving-absence.md`
 - `rules/task-management.md`
 - `rules/parallel-worktree.md`
@@ -102,6 +101,7 @@ TDDの流れが終わるまで、これらのコミットをsquashしたり書�
 
 ブランチを仕上げるときは、ローカルでmainへマージせず、pushしてPRを作る。superpowersの
 finishing-a-development-branch がローカルマージを選択肢に出しても、提示しない。
+レビューを頼む前に、PRがmainと競合していないこととCIの通過を確かめる。
 保護ブランチ上の `git merge` も同じフックが止める（`--abort` / `--quit` と `git pull` は通す）。
 
 ### セッションの見つけやすさ（Claude Code）
@@ -118,15 +118,21 @@ finishing-a-development-branch がローカルマージを選択肢に出して�
 ## ユーザープロファイル
 
 - ミドルエンジニア（シニア/スタッフ/テックリードを目指している）
-- 重点学習中: Go（初学者）。パターンカタログを使うReadの候補判定は、この宣言の言語だけで行う（`rules/learning-mode.md` の共通方針）。
-  外すかは本人が判断する。目安は、Go で、Read を含めた3つ以上の形式で独立した成功があること（`learning-store.py forms` の `go` で確かめる）
+- 深く学ぶ言語: Kotlin、Go。AIが組み立てを決めるコードを書く前に、本人が1〜2行で予想する。AIのコードを読む前の予想も頼む
+- 読めればよい言語: Ruby（Rails）、TypeScript。AIのコードを読む前に、何をするコードかを1行で予想する
+- 言語の分け方は本人が決める。変えるときはこの2行だけを書き換える（`rules/learning-mode.md` の「場面と言語」）
 
 ## 学習モード
 
-- デフォルトはON。設計判断の予測（★ Predict / ★ Delta）の判定は `rules/learning-mode.md`、手順と書式は `skills/learning-mode/SKILL.md` に従う
-- 実際のコードを題材にするコード学習は `rules/code-learning.md` に従う。ON/OFFと回数の上限は、両モードとも `rules/learning-mode.md` で定める
+- デフォルト: ON。AIが答えやコードを出す前に本人が短く予想し、違った所だけを記録する。出題も採点もしない
+- 場面は4つ（生成前の予想・読む前の予想・レビューの問い・月1回の手書き）。月1回の手書きは本人が始めたときだけ
+- 予想を頼むメッセージには、答えになる情報（方針・関数名・原因の候補）を書かずにターンを終える
+- 「全部やって」「任せる」「急ぎ」「予想なしで」「学習なし」→ OFF（そのタスク中のみ）。1タスク完了後は自動的にONに戻る
+- 判定は `rules/learning-mode.md`、手順と書式は `skills/learning-mode/SKILL.md`、設計の経緯は `docs/adr/0073-learning-by-prediction-gaps.md` を参照
 - 学習の記録を保存する前に、業務固有の情報を抽象化する（`skills/learning-mode/SKILL.md` の抽象化ルール参照）
-- 設計の経緯は `docs/adr/0001-learning-mode-prediction-format.md` を参照
+
+設計を自分で考える練習は `grilling` の `[Core]` の問いが担う。学習イベントの外で出た本人の判断は、
+`rules/off-learning-observations.md` に従って記録する。
 
 ## 不在の主張
 

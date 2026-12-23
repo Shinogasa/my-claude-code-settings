@@ -395,7 +395,8 @@ class TestGrillingFork(unittest.TestCase):
         text = self.skill_md.read_text(encoding="utf-8")
         self.assertIn("after the user answers", text)
         self.assertIn("do not add redundant commentary", text)
-        self.assertIn("do not fire separate `★ Predict`", text)
+        # 学習モードは ADR 0073 で「予想とのずれ」に変わった。grilling 中に予想を重ねて頼まない
+        self.assertIn("do not ask for separate learning-mode predictions", text)
 
     def test_upstream_unchanged_since_fork(self):
         assert_upstream_unchanged_since_fork(self, GRILLING_UPSTREAM_BLOBS, "grilling", "ADR 0057")

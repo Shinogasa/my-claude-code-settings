@@ -497,11 +497,10 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 │   ├── aws-*/, signing-in-to-aws/  # AWSスキル（agent-toolkit-for-aws内へのsymlink）
 │   ├── claude-code-best-practice/  # 設定ベストプラクティス参照（Claude Code）
 │   ├── codex-cli-best-practice/ #   Codex設定の補助資料の参照（Codex CLI）
-│   ├── code-learning/           #   実作業でのコード理解・変更・レビュー演習
 │   ├── grilling                 #   計画や設計を質問で詰める（mattpocock-skills内へのsymlink）
 │   ├── handoff                  #   別のエージェントへの引き継ぎ文書を作る（上流からのフォーク。ADR 0054）
 │   ├── retro, writing-for-agents  # セッションを振り返り、エージェントの環境の改善候補を挙げる（同上）
-│   ├── learning-mode/           #   学習モードの手順と書式
+│   ├── learning-mode/           #   学習モード（予想とのずれ）の手順と書式、言語のパターン集と規約の根拠
 │   ├── source-command-*/        #   commands/ をCodexのskillとして配る（Codex CLIだけ）
 │   ├── work-principles/         #   仕事の原則で助言する（principles.json は生成物）
 │   └── yomiyasu -> ../vendor/yomiyasu/skills/yomiyasu  # 日本語文書の書き直し（submodule内の本体へのsymlink）
@@ -520,8 +519,7 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 │   ├── hooks.json               #   Codex向けhookイベント定義
 │   └── plugin-policy.json       #   Codexで実行を許すpluginの方針
 ├── rules/                       # 常時適用ルール
-│   ├── learning-mode.md         #   学習モードの判定と共通方針
-│   ├── code-learning.md         #   コード学習の常時発火入口
+│   ├── learning-mode.md         #   学習モード（予想とのずれ）の場面と記録
 │   ├── proving-absence.md       #   「無い」と主張するときの形式
 │   ├── parallel-worktree.md     #   並列セッションとworktreeの分離
 │   ├── security-review-policy.md #  セキュリティレビューを必須にする境界
@@ -530,7 +528,7 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 │   ├── task-management.md       #   タスク管理手順
 │   ├── design-docs.md           #   設計書の書き方と読み手確認の手順
 │   ├── design-doc-template.md   #   設計書の節の構成と書き方（設計書を読んだときだけ）
-│   ├── go-conventions.md        #   Go の書き方（*.go を読んだときだけ。根拠は skills/code-learning/references/）
+│   ├── go-conventions.md        #   Go の書き方（*.go を読んだときだけ。根拠は skills/learning-mode/references/）
 │   └── kotlin-conventions.md    #   Kotlin・Ktor・Kotest の書き方（*.kt・*.kts を読んだときだけ）
 ├── personas/                    # 応答の口調の版（casual.md が既定、polite.md）
 ├── hooks/                       # hookスクリプト（配線は settings.json.template と codex/hooks.json）
@@ -565,8 +563,8 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 ├── output-styles/               # カスタムアウトプットスタイル
 │   └── fast.md                  #   高速実行（説明最小限）
 ├── learning/                    # 旧学習ログ（読み取り専用。新規記録は専用学習store）
-│   ├── entries/                 #   設計Predict / ★ Delta
-│   └── code/                    #   コード学習のschema
+│   ├── entries/                 #   旧設計Predictの記録
+│   └── code/                    #   旧コード学習のschema（読み取り用）
 ├── docs/                        # ADR（docs/adr/）、設計書・計画（docs/superpowers/）、調査記録
 ├── tasks/                       # backlog.md（todo/ は追跡しない）
 ├── tests/                       # テスト（tests/run.sh で実行）
@@ -784,7 +782,8 @@ paths:
 `setup.sh` はClaude Codeの `~/.claude/bin/learning-store.py` とCodex CLIの
 `~/.codex/bin/learning-store.py` に同じCLIを配布するが、storeの初期化やbindingは行わない。
 初回作成、別マシンでのcloneとbind、保存・commit・remote反映の状態区分は
-`learning/README.md` を参照する。コード学習のschemaと証拠条件は `learning/code/README.md` に置く。
+`learning/README.md` を参照する。今の記録は予想とのずれ（`kind: "gap"`、ADR 0073）で、
+旧コード学習の記録を読むための契約は `learning/code/README.md` に残す。
 
 このリポジトリの `learning/entries/` と旧 `learning/code/entries/` は、既存ADRから参照される
 読み取り専用履歴である。新規記録を追加せず、旧hit/missやAI評価を新schemaの習得証拠へ変換しない。

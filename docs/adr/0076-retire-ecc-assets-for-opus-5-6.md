@@ -23,7 +23,7 @@ status: accepted
 残っていた ECC 由来の11件を、次のとおり判定した。
 決めたのは Shinonome（2026-12-22、AIとの会話）。skill 2件の削除、rule の絞り込み、`security-reviewer` の文言の削除は、対象と理由の一覧を見て承認した。
 ほかの agent 7件は「5.6 に合うかを確かめて、不要なら消す」という基準を決め、基準への当てはめをAIに任せた。
-rule を丸ごと消して2点を `CLAUDE.md` へ移す形にしたのも、この基準によるAIの判断である。この当てはめは PR で確かめる。
+rule を丸ごと消して3点を `CLAUDE.md` へ移す形にしたのも、この基準によるAIの判断である。この当てはめは PR で確かめる。
 
 | 資産 | 判定 | 理由 |
 |---|---|---|
@@ -36,7 +36,7 @@ rule を丸ごと消して2点を `CLAUDE.md` へ移す形にしたのも、こ�
 | `agents/refactor-cleaner` | 削除 | npm 前提の手順で、指示が無くてもできる作業である |
 | `agents/build-error-resolver` | 削除 | 同上。lockfile を消すコマンドを勧め、存在しない agent を参照している |
 | `agents/silent-failure-hunter` | 削除 | `/code-review` と重なる |
-| `rules/ecc-development-workflow.md` | 削除 | 小さな実装にも GitHub 検索を必須にしていた。残す価値のある2点（条件付きの事前調査、Conventional Commits）は `CLAUDE.md` へ移した |
+| `rules/ecc-development-workflow.md` | 削除 | 小さな実装にも GitHub 検索を必須にしていた。残す価値のある3点（条件付きの事前調査、Conventional Commits、レビューを頼む前の競合とCIの確認）は `CLAUDE.md` へ移した |
 | `agents/security-reviewer` | 残す | 自前に作り変えてあり、`rules/security-review-policy.md` が前提にしている。実行できない緊急対応、合わない skill への参照、過剰な検出を促す文言だけを消した |
 
 指示の変更は次のとおり。
@@ -45,7 +45,7 @@ rule を丸ごと消して2点を `CLAUDE.md` へ移す形にしたのも、こ�
 - ほかのエージェントの指摘は従う前に確かめる。フック、ユーザーの承認、`security-reviewer` の人間確認は対象から外す
 - 途中の報告を、始める前・大きな区切り・方針の変更・時間のかかる処理の開始時に絞る
 - `skill-routing.md` と矛盾していた「自律的に修正する」を消す
-- `CLAUDE.md` の学習モードと不在の主張は、rule と重なる説明を消して参照だけにする
+- `CLAUDE.md` の不在の主張は、rule と重なる説明を消して参照だけにする。学習モードの節は、ADR 0073 で書き直した内容を使う
 - `source-command-*` は Codex にだけ配る（Claude Code では `commands/` と二重に並ぶため）
 
 ## 検討した代替案
