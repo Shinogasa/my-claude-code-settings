@@ -871,13 +871,11 @@ external callを毎回のtestへ入れない。
   - `bash -c` の中でダミーのトークンを変数に入れる形と、Python の heredoc で実行系の名前（`subprocess` など）を使う形
 
   **決めること**: 運用文書と `dev-mods` を例外の一覧に入れるか。入れると、そこに置いた権限600のファイルも読めるようになる
-- **`guard-secret-read.py` の、直さずに残した素通り。** 上の修正（2026-12-23）で新しく通るようになった形のうち、普段の作業で書く形ではないとAIが判定したもの。
-  - オプションの値を別のオプションと取り違える形: `rg -tsvg TOKEN ~/.zshrc.local`、`rg -g -g TOKEN ~/.zshrc.local`、`env | grep -e -c -e TOKEN`、`env | rg -r -c TOKEN`
-  - 名前の一覧をファイルに書き、後のコマンドで開く形: `for f in ~/.zshrc.local; do echo $f; done > /tmp/l; xargs cat < /tmp/l`、`echo "$(ls ~/.config/app/*)" &> /tmp/l`。
-    `ls ~/.config/app/* > /tmp/l; xargs cat < /tmp/l` は、修正の前から通る
-  - `find` の動作の間に括弧を挟む形: `find ~/.config -type f -exec test -x {} \; ! \( -name '*.md' \) -exec cat {} \;`
+- **`guard-secret-read.py` の、以前からある素通り。** 名前の一覧をファイルに書き、後のコマンドで開くと通る。
+  例: `ls ~/.config/app/* > /tmp/l; xargs cat < /tmp/l`。2026-12-23 の修正の前から通る。
+  同じ日に、`for` の中の `echo` と、複合コマンドの後ろの `> file` で書き出す形は止めた。
 
-  **決めること**: 塞ぐか、守る範囲の外（意図して回り込む形）として閉じるか
+  **決めること**: 書き出した時点で止めるか（一覧を保存するだけのコマンドも止まる）、守る範囲の外として閉じるか
 
 ### defer の場面で理由を促すか → 着手条件待ち
 
