@@ -86,7 +86,8 @@ status: accepted
 
 - pstack 0.15.51 の `skills/blast-radius/SKILL.md`、`skills/create-verification-skill/SKILL.md`、`skills/poteto-help/SKILL.md`、`skills/poteto-mode/playbooks/bug-fix.md`、`docs/harness/claude-code.md`（「Paths」の表）。2026-12-20 に読んだ
 - `rules/skill-routing.md`、ADR 0070、ADR 0072、`hooks/suggest-skill-routing.py`
-- `rules/proving-absence.md`、`rules/fix-completion-criteria.md`、`agents/security-reviewer.md`、`agents/code-explorer.md`、`agents/silent-failure-hunter.md`
+- `rules/proving-absence.md`、`rules/fix-completion-criteria.md`、`agents/security-reviewer.md`、`agents/code-explorer.md`、`agents/silent-failure-hunter.md`。
+  最後の2つは 2026-12-20 に読んだ時点のもので、その後 ADR 0076 で削除した。どちらも、差分の外への影響をコードを動かして確かめるものではなかったので、決定は変わらない
 - `learning/entries/2026-08-26-影響範囲を数えずに適用を決める-2.md`
 - 会社のアカウントでの調査結果（2026-12-22 に受け取った）。会社固有の情報を含むので、原文は載せず、一般化して背景に書いた
 - 指示書 `docs/handoffs/pstack-routing-private.md`（PR #210）と、実装計画 `docs/superpowers/plans/2026-12-20-pstack-routing-rows.md`
