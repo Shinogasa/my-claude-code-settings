@@ -177,7 +177,7 @@ git log --show-signature --format='%G?' -n 5
 登録の後で `bash setup.sh --claude` を実行すれば、`paste-blocks` も導入される。
 先に `setup.sh` を実行してしまったときは、登録の後に `/plugin install paste-blocks@my-claude-code-settings` を打つ。
 
-- マーケットプレイスは本体のフォルダを直接読むので、`mods/` と `.claude-plugin/` は本体で作業するパスである（`rules/parallel-worktree.md`）。
+- マーケットプレイスは本体のフォルダを直接読むので、`mods/` と `.claude-plugin/` は本体で作業するパスである（`.claude/rules/config-repo-worktree.md`）。
   直したら `/reload-plugins` で反映する
 - mod のテストは `claude plugin test mods/<mod名>`、検査は `claude plugin validate mods/<mod名>`
 
@@ -515,6 +515,8 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 │   ├── agents/                  #   agents/*.mdから生成したTOML
 │   ├── hooks.json               #   Codex向けhookイベント定義
 │   └── plugin-policy.json       #   Codexで実行を許すpluginの方針
+├── .claude/rules/               # このリポジトリでだけ読むルール（リンクしない）
+│   └── config-repo-worktree.md  #   本体とworktreeの使い分け
 ├── rules/                       # 常時適用ルール
 │   ├── learning-mode.md         #   学習モード（予想とのずれ）の場面と記録
 │   ├── proving-absence.md       #   「無い」と主張するときの形式

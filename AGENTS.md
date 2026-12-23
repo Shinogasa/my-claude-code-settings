@@ -7,3 +7,4 @@
 - 根拠はOpenAI公式資料、ローカルCLI実測、固定submoduleの順で採る
 - Claude由来資産は docs/adr/0003-codex-native-first-activation-policy.md に従う
 - runtimeの強制境界は docs/adr/0004-codex-runtime-enforcement-policy.md に従う
+- 作業を始める前に .claude/rules/config-repo-worktree.md を全文読む（Codexは自動で読み込まない）
