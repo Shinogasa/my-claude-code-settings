@@ -800,14 +800,14 @@ external callを毎回のtestへ入れない。
 **着手条件**: 不足している表示項目と、それにより起きた具体的な問題を記録できたとき、
 またはCodex公式がcustom providerを公開したとき。
 
-### 定期: hooks・skills・commands・agents・rules の棚卸し → 次回 2027-01
+### 定期: hooks・skills・commands・agents・rules の棚卸し → 次回 2027-03
 
 資産は足すだけでは減らない。使っていないものがコンテキストを圧迫し、モデルの進歩で不要になるものも出る。
 組み込みスキルを同名で上書きしていても気づけない（2026-10-07に `verify` などで判明）。定期的に見直す。
 
 **着手条件**（どれか1つ）
 
-- 四半期ごと。前回は2026-10-07なので、次回は2027-01
+- 四半期ごと。前回は2026-12-23なので、次回は2027-03
 - Claude CodeまたはCodexで、使うモデルの世代を切り替えたとき
 - Claude Code本体を大きく更新したとき（組み込みスキルが増えると、手元の資産と名前がぶつかる）
 
@@ -834,6 +834,12 @@ external callを毎回のtestへ入れない。
 - 次のモデルでも同じ条件で試して比べるため、使った依頼文と、失敗したかどうかの判定のしかたを残す
 
 結果は棚卸しした日付と件数をこの項目に追記し、次回の日付を更新する。
+
+**結果**
+
+- 2026-12-23: 対象81件、削除・整理の案11件、防ぐ失敗がADRに書かれていないもの26件。表と案は `docs/research/2026-12-23-asset-inventory.md`。
+  **決めること**: 案B（`source-command-*` を Codex だけに配る）を行うか。案A（ECC由来の9件を消す）は「ECC由来の資産を棚卸しする」で決める。
+  `guard-secret-read.py` の誤検知の割合を測るか（60日で460回止めている）
 
 ---
 
@@ -1648,6 +1654,7 @@ ECCから新しい資産は導入しない（ADR 0049）。ここで決めるの
 2026-10-07 の棚卸しで、直近60日の利用が0件だった agents は6件ある（build-error-resolver、code-architect、code-simplifier、planner、
 refactor-cleaner、silent-failure-hunter）。`codex/agents/*.toml` がこの定義から生成されるため、消すと Codex 側も変わる。
 Codex での利用も合わせて数えてから決める。
+2026-12-23 の棚卸しでも、この6件と `code-explorer`、`skills/coding-standards`、`skills/backend-patterns` は、Claude Code での利用が0件だった。
 
 ### P3: フックで言語の規約 rule を書く前に差し込むか決める
 
