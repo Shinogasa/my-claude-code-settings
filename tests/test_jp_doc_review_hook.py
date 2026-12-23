@@ -79,6 +79,8 @@ class HookCase(unittest.TestCase):
         self.agent_def = self.base / "agents" / "jp-doc-reviewer.md"
         self.agent_def.parent.mkdir(parents=True)
         self.agent_def.write_text("---\nname: jp-doc-reviewer\n---\n", encoding="utf-8")
+        self.pr_agent_def = self.base / "agents" / "jp-tech-reviewer.md"
+        self.pr_agent_def.write_text("---\nname: jp-tech-reviewer\n---\n", encoding="utf-8")
         # PR作成の検査は毎回、読み手確認の状態にも触る。どのテストも本物の ~/.claude/state/spec-reader に触れないよう差し替える
         self.reader_state = self.base / "spec-reader-state"
         self.reader_def = self.base / "agents" / "outside-reader.md"
@@ -98,7 +100,8 @@ class HookCase(unittest.TestCase):
     def hook_env(self):
         env = {**os.environ, "JP_DOC_REVIEW_STATE_DIR": str(self.state),
                "JP_DOC_REVIEW_YOMIYASU_SKILL": str(self.skill),
-               "JP_DOC_REVIEW_AGENT_DEF": str(self.agent_def), "SPEC_READER_STATE_DIR": str(self.reader_state),
+               "JP_DOC_REVIEW_AGENT_DEF": str(self.agent_def),
+               "JP_DOC_REVIEW_PR_AGENT_DEF": str(self.pr_agent_def), "SPEC_READER_STATE_DIR": str(self.reader_state),
                "SPEC_READER_AGENT_DEF": str(self.reader_def), **self.env_overrides}
         env.pop("FORCE_COLOR", None)
         return {name: value for name, value in env.items() if value is not None}
@@ -1115,6 +1118,29 @@ class ReviewerAllowTests(HookCase):
         self.agent("./link.md")
         self.assertEqual(self.allowed(), [os.path.realpath(target)])
 
+    def test_light_reviewer_paths_are_recorded_without_snapshots(self):
+        doc = self.write_file("docs/a.md", "x")
+        body = self.write_file("pr-body.md", "本文", root=self.base / "scratch")
+        self.agent(f"{doc} と {body} を直して", subagent_type="jp-tech-reviewer")
+        self.assertEqual(self.allowed(), [os.path.realpath(doc), os.path.realpath(body)])
+        self.assertFalse((self.state / "sources").exists())  # 原文の写しは、リンターの差分の検査だけが使う
+
+    def test_missing_pr_body_file_is_not_recorded(self):
+        doc = self.write_file("docs/a.md", "x")
+        self.agent(f"{doc} と {self.base}/scratch/none.md を直して", subagent_type="jp-tech-reviewer")
+        self.assertEqual(self.allowed(), [os.path.realpath(doc)])
+
+    def test_two_reviewers_in_one_session_share_the_list(self):
+        first, second = self.write_file("docs/a.md", "x"), self.write_file("docs/b.md", "x")
+        self.agent(f"{first} を直して")
+        self.agent(f"{second} を直して", subagent_type="jp-tech-reviewer")
+        self.assertEqual(self.allowed(), [os.path.realpath(first), os.path.realpath(second)])
+
+    def test_light_reviewer_without_paths_is_denied_by_its_name(self):
+        result = self.agent("README.md を直して", subagent_type="jp-tech-reviewer")
+        self.assertEqual(decision_of(result), "deny")
+        self.assertIn("jp-tech-reviewer", result[1]["hookSpecificOutput"]["permissionDecisionReason"])
+
     def test_other_subagent_types_are_not_recorded(self):
         self.write_file("docs/a.md", "x")
         self.assertEqual(self.agent("docs/a.md", subagent_type="Explore"), (0, {}, ""))
@@ -1387,7 +1413,7 @@ class ReviewerEditTests(HookCase):
         scripts.mkdir()
         (scripts / "yomiyasu_lint.py").write_text("", encoding="utf-8")
         protected = [self.skill, scripts / "yomiyasu_lint.py", HOOK, HOOK.parent / "hook_support.py", LINT_WRAPPER,
-                     self.agent_def,
+                     self.agent_def, self.pr_agent_def,
                      *(self.claude_home / name for name in ("settings.json", "settings.local.json", "settings.personal.json"))]
         self.allow(*protected)
         for path in protected:

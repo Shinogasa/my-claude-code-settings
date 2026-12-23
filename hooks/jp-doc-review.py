@@ -76,7 +76,9 @@ TARGET_SUFFIXES = {".md", ".toml", ".yaml", ".yml", ".json"}
 STATE_RETENTION_DAYS = 7
 CLEANUP_INTERVAL_SECONDS = 3600  # 掃除の走査は、この間隔に1回に抑える
 CLEANUP_STAMP_NAME = ".last-cleanup"
-REVIEWER_AGENT = "jp-doc-reviewer"
+REVIEWER_AGENT = "jp-doc-reviewer"  # Confluence の投稿前と、手動の推敲
+PR_REVIEWER_AGENT = "jp-tech-reviewer"  # PR作成の前（ADR 0078）
+REVIEWER_AGENTS = frozenset({REVIEWER_AGENT, PR_REVIEWER_AGENT})
 AGENT_TOOL_NAMES = {"Agent", "Task"}  # 古い版ではサブエージェントの起動ツールがTaskという名前だった
 EXCLUDED_DIR_NAMES = {"node_modules", "vendor", "dist", "build", ".git"}
 LOCKFILE_NAMES = {
@@ -182,6 +184,11 @@ def _is_disposable(path: Path) -> bool:
 def reviewer_definition() -> Path:
     override = os.environ.get("JP_DOC_REVIEW_AGENT_DEF")
     return Path(override) if override else Path.home() / ".claude" / "agents" / f"{REVIEWER_AGENT}.md"
+
+
+def pr_reviewer_definition() -> Path:
+    override = os.environ.get("JP_DOC_REVIEW_PR_AGENT_DEF")
+    return Path(override) if override else Path.home() / ".claude" / "agents" / f"{PR_REVIEWER_AGENT}.md"
 
 
 def session_key(payload: dict) -> str:
@@ -1170,7 +1177,7 @@ def _branch_diff_lines(key: str, root: Path, files: List[str]) -> List[str]:
     return lines
 
 
-def _diff_note(key: str, prompt: str, paths: List[str]) -> Optional[str]:
+def _diff_note(key: str, agent: str, prompt: str, paths: List[str]) -> Optional[str]:
     """依頼文の末尾に足す、差分の案内。足すものが無ければ None。"""
     if any(directory in prompt for directory in {str(diffs_dir()), os.path.realpath(diffs_dir())}):
         return None  # gh pr create を止めたときに書き出した差分が、もう依頼文にある
@@ -1182,14 +1189,15 @@ def _diff_note(key: str, prompt: str, paths: List[str]) -> Optional[str]:
     lines = [line for root, files in groups.items() for line in _branch_diff_lines(key, root, files)]
     if not lines:
         return None
-    return "\n".join(["", "", f"（jp-doc-review フックが追記）{REVIEWER_AGENT}は git diff を実行できないので、"
+    return "\n".join(["", "", f"（jp-doc-review フックが追記）{agent}は git diff を実行できないので、"
                       "依頼文のファイルの差分を書き出した。差分のファイルは Read で読める。直すことはできない。", *lines])
 
 
 def handle_pre_tool_use_agent(payload: dict) -> None:
-    """jp-doc-reviewerへの依頼文に書かれたファイルを、そのレビュワーがEditしてよいファイルとして記録する。"""
+    """レビュワーへの依頼文に書かれたファイルを、Editしてよいファイルとして記録する。許可リストは2つのレビュワーで共有する。"""
     tool_input = payload.get("tool_input")
-    if not isinstance(tool_input, dict) or tool_input.get("subagent_type") != REVIEWER_AGENT:
+    agent = tool_input.get("subagent_type") if isinstance(tool_input, dict) else None
+    if not isinstance(agent, str) or agent not in REVIEWER_AGENTS:
         return
     if payload.get("agent_type"):
         return  # サブエージェントがさらに呼んだ依頼では、許可を広げない
@@ -1201,7 +1209,7 @@ def handle_pre_tool_use_agent(payload: dict) -> None:
     if not paths:
         # systemMessage だけではメインのAIが気づかず、1か所も直せないレビュワーを待ち続けた（2026-12-07）。起動ごと止める
         _decide("deny", (
-            f"{REVIEWER_AGENT}への依頼文から、実在するファイルのパスを1件も取り出せなかった。このままでは、レビュワーは1か所も直せない。"
+            f"{agent}への依頼文から、実在するファイルのパスを1件も取り出せなかった。このままでは、レビュワーは1か所も直せない。"
             "直させるファイルを、/ から始まる絶対パスで依頼文に書いて、もう一度起動して。"
             "ファイル名だけ（例: README.md）やディレクトリのパスは、直せるファイルとして扱わない。"
             "日本語やスペースを含むパスは、絶対パスで書いても取り出せない。そのファイルはレビュワーに直させず、ユーザーに伝えて。"
@@ -1210,13 +1218,14 @@ def handle_pre_tool_use_agent(payload: dict) -> None:
     with session_lock(key):
         known = _read_allowed(key) or []
         write_json(_allow_path(key), {"paths": [*known, *(path for path in paths if path not in known)]})
-        for path in paths:
-            sources().write_snapshot(key, path)  # 差分の検査で比べる原文。レビュワーが直す前の本文
-        sources().acquire(key)
+        if agent == REVIEWER_AGENT:  # 写しを使うのはリンターの差分の検査だけで、PR作成の前のレビュワーは実行しない
+            for path in paths:
+                sources().write_snapshot(key, path)  # 差分の検査で比べる原文。レビュワーが直す前の本文
+            sources().acquire(key)
     # PRより前の起動では、gh pr create のときの差分がまだ無い。書き出して、依頼文に足す（2026-12-07）
     global _deadline
     _deadline = STARTED + time_budget(AGENT_DIFF_TIME_BUDGET_SECONDS)
-    note = _diff_note(key, prompt, paths)
+    note = _diff_note(key, agent, prompt, paths)
     if note:
         _decide_with_input("allow", {**tool_input, "prompt": prompt + note})
 
@@ -1250,7 +1259,8 @@ def _read_allowed(key: str) -> Optional[List[str]]:
 
 def _protected_paths() -> List[str]:
     """レビュワーのEditで書き換えさせないものの実体。制限の仕組みそのもの。許可リストに入っていても守る。"""
-    paths = [yomiyasu_skill().parent, YOMIYASU_SUBMODULE, Path(__file__).resolve().parent, reviewer_definition(), diffs_dir(),
+    paths = [yomiyasu_skill().parent, YOMIYASU_SUBMODULE, Path(__file__).resolve().parent, reviewer_definition(),
+             pr_reviewer_definition(), diffs_dir(),
              state_dir() / "sources",
              *(claude_home() / name for name in PROTECTED_CLAUDE_HOME_FILES)]
     return [os.path.realpath(path) for path in paths]
@@ -1269,7 +1279,7 @@ def _is_editable(key: str, file_path: str, cwd: object) -> bool:
 
 
 def handle_pre_tool_use_reviewer_edit(payload: dict) -> None:
-    """jp-doc-reviewerのEditを、依頼文に書かれたファイルだけに絞る。想定外の入力と許可リストの不備は拒否にする。"""
+    """レビュワーのEditを、依頼文に書かれたファイルだけに絞る。想定外の入力と許可リストの不備は拒否にする。"""
     tool_input = payload.get("tool_input")
     file_path = tool_input.get("file_path") if isinstance(tool_input, dict) else None
     if isinstance(file_path, str) and file_path and _is_editable(session_key(payload), file_path, payload.get("cwd")):
@@ -1278,7 +1288,7 @@ def handle_pre_tool_use_reviewer_edit(payload: dict) -> None:
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",
         "permissionDecisionReason": (
-            f"{REVIEWER_AGENT} は、依頼文に書かれたファイルだけを直せる。"
+            "日本語文書のレビュワーは、依頼文に書かれたファイルだけを直せる。"
             "yomiyasuの置き場、フック、自身の定義、設定ファイルは、依頼文に書かれていても直せない。"
         ),
     }})
