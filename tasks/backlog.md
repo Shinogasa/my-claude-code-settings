@@ -494,7 +494,7 @@ heredoc の本文を除く処理の写しが、3つのフックにある（`guar
 ふだんの作業で起きうるものだけを残した。書き方を変えて素通りする形は、ADR 0043 の既知の限界で扱う。
 
 - `~/.claude/settings.json` に `ANTHROPIC_AUTH_TOKEN` の値が残っている
-- リポジトリ配下の `.env` を `grep KEY .env` で読む形は止まらない（Read と `cat` は deny が止める）
+- `grep -rn password .` のようにファイルを名指ししない検索は止まらず、配下の `.env` の中身が出うる（`grep KEY .env` のように名指しする形は止まる）
 - `git remote -v`・`gh auth token`・`terraform output` のように、ファイルを読まずに secret を出すコマンドは見ていない
 - フックのファイルが無いときは、止めずに通す
 - `.claude/projects`（会話記録）は例外なので、過去に出た値を読み直しうる
