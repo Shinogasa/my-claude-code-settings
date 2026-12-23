@@ -885,6 +885,7 @@ external callを毎回のtestへ入れない。
   - Python の heredoc で、中身を読むスクリプトを文字列として書き出し、後で実行する
   - `eval` の中で変数を代入し直す: `pat=''; eval "pat=\$(cat x)"; echo $pat`
   - `rg` で検索語の後ろに `-re` を置く: `rg KEY -re ~/.zshrc.local`（`rg` の `-r` は置き換える文字列を受け取るので、`e` がその値になる）
+  - `..`・`dirname`・`.parent` 以外の書き方で、例外の場所から外へ出る: `bash -c 'd=~/.claude/projects; cat ${d%/*}/settings.json'`、Python の `with_name` や `os.pardir`
   - `for` の値に、パスをくっつけたオプションを並べる: `for a in -vf$HOME/.zshrc.local; do grep x $a; done`
 
   次の形は、修正の前から通る。
