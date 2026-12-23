@@ -857,7 +857,7 @@ external callを毎回のtestへ入れない。
 **結果**
 
 - 2026-12-23: 開始時81件。同じ日に #212 と #218 で11件が消え、今は70件。防ぐ失敗がADRに書かれていないものは14件。表は `docs/research/2026-12-23-asset-inventory.md`。
-  **決めること**: `guard-secret-read.py` の誤検知の割合を測るか（60日で460回止めている）。`parallel-worktree.md` と `skill-routing.md` を、常時読む部分と作業のときだけ読む部分に分けるか
+  **決めること**: `guard-secret-read.py` の判定を直すか（止めた326件のうち205件が誤検知だった）。`parallel-worktree.md` と `skill-routing.md` を、常時読む部分と作業のときだけ読む部分に分けるか
 
 ---
 
