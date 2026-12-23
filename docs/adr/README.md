@@ -145,4 +145,5 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0071](0071-spec-outside-reader.md) | 設計書を、会話を見ていない読み手役で確かめてから計画と PR に進む | 2026-12-10 | accepted |
 | [0072](0072-plan-mode-as-edit-gate.md) | plan mode を、編集を止めたい段階で使う任意の道具にする | 2026-12-16 | accepted |
 | [0073](0073-learning-by-prediction-gaps.md) | 学習の仕組みを、採点つきの出題から「予想とのずれ」の記録に置き換える | 2026-12-19 | accepted |
+| [0075](0075-no-red-commit.md) | TDDのREDではコミットせず、証拠をGREENのコミットメッセージに残す | 2026-12-22 | accepted |
 | [0076](0076-retire-ecc-assets-for-opus-5-6.md) | ECC由来の資産を `security-reviewer` だけにし、指示を Opus 5.6 の挙動に合わせる | 2026-12-22 | accepted |

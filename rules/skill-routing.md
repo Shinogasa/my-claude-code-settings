@@ -14,7 +14,7 @@
 | 症状のある不具合（原因が未特定） | 提案せずに読み取り・再現だけで原因を特定し、編集の前に止まって原因に応じた行を提案する。編集が要る時点で止まり、上の行（bug-fix）を提案する | 同左 | どの手順が合うかは、原因が分かって初めて決まることが多い |
 | 性能の問題 | pstack perf-issue | superpowers `systematic-debugging` | 測ってから数字を説明する手順がある |
 | 前提を詰める設計・作り直し | superpowers brainstorming | 同左 | 1問ずつ聞いて設計書にし、承認を取る |
-| 設計済みの機能の実装 | superpowers writing-plans | 同左 | pstack の arena が Claude Code で実質動かない。TDD の段階コミットと噛み合う |
+| 設計済みの機能の実装 | superpowers writing-plans | 同左 | pstack の arena が Claude Code で実質動かない。計画の手順が、GREEN の後に1回コミットする決まりと合う |
 | 調査・説明だけ | 提案しない | 同左 | 手順の重さが見合わない |
 
 - **提案する条件**: 今の作業が表の提案対象の種類に当たり、現在のタスクでその種類の手順がまだ採用も却下もされていないとき。
