@@ -82,7 +82,7 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 - **状態を書き換えず、新しい ADR で上書きする。** 判断が変わったら
   新しい番号で書き、古い方の `status` を `superseded by NNNN` に変える。
   本文は消さない（当時の前提が次の判断材料になる）
-- **マージした後は本文に書き足さない。** 直すのは誤字・リンク切れ・`status` だけにする
+- **マージした後は本文に書き足さない。** 直すのは誤字・リンク切れ・`status` だけにする。ただし、`rules/security-review-policy.md` が求める既知の限界の追記は除く
 - **却下した案を必ず書く。** 決定だけの ADR は、次に同じ案を検討し直す無駄を防げない
 - **判断を左右した測定値を書く。** 「なんとなく良くなかった」は再検証できない。詳細はPRに置いてリンクする
 - このリポジトリは **PUBLIC**。業務固有情報は書かない
@@ -135,7 +135,7 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0041](0041-setup-removes-dropped-template-keys.md) | テンプレートから消したキーを、前回の記録との3-wayで settings.json から消す | 2026-10-27 | accepted |
 | [0042](0042-retire-review-and-design-style.md) | ReviewAndDesignスタイルを廃止し、完了報告の3点をruleへ移す | 2026-10-28 | accepted |
 | [0043](0043-secret-read-guard.md) | secret を含むファイルの読み取りを、deny・場所と権限のフック・構造だけの読み口で止める | 2026-10-30 | accepted |
-| [0044](0044-security-finding-triage.md) | セキュリティレビューの指摘を、レビュワーの重さではなく2つの条件で仕分ける | 2026-10-30 | accepted |
+| [0044](0044-security-finding-triage.md) | セキュリティレビューの指摘を、レビュワーの重さではなく2つの条件で仕分ける | 2026-10-30 | accepted（backlog に積む範囲と報告の書式は `rules/security-review-policy.md` で変更） |
 | [0045](0045-allow-model-invocation-of-pr-create.md) | `pr-create` をモデルから呼べるように戻す | 2026-10-30 | accepted |
 | [0046](0046-confluence-markdown-overwrite-guard.md) | 既存の Confluence ページを Markdown で上書きする呼び出しを、フックで送る前に止める | 2026-11-02 | accepted |
 | [0047](0047-unmerged-branch-delete-guard.md) | origin/main に取り込まれていないローカルブランチの削除を、フックで止める | 2026-11-03 | accepted |
