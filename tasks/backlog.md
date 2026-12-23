@@ -838,8 +838,8 @@ external callを毎回のtestへ入れない。
 **結果**
 
 - 2026-12-23: 対象81件、削除・整理の案11件、防ぐ失敗がADRに書かれていないもの26件。表と案は `docs/research/2026-12-23-asset-inventory.md`。
-  **決めること**: 案B（`source-command-*` を Codex だけに配る）を行うか。案A（ECC由来の9件を消す）は「ECC由来の資産を棚卸しする」で決める。
-  `guard-secret-read.py` の誤検知の割合を測るか（60日で460回止めている）
+  **決めること**: 案B（`source-command-*` を Codex だけに配る）を行うか。`guard-secret-read.py` の誤検知の割合を測るか（60日で460回止めている）。
+  案A（ECC由来の9件を消す）は「ECC由来の資産を棚卸しする」で決める
 
 ---
 
