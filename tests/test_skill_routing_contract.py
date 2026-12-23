@@ -87,7 +87,8 @@ class TestSkillRoutingRule(unittest.TestCase):
         # 原因が未特定の不具合は両方の行に当たる。動かさずに原因が分かるなら、手順書は要らない
         self.assertIn("手順書の無いリポジトリでも調査を先にする", self.rule)
         self.assertIn("アプリを動かさないと再現できないと分かった時点で create-verification-skill を提案し", self.rule)
-        self.assertIn("作り終えたら bug-fix を提案し直す", self.rule)
+        # 手順書ができただけでは原因は分からない。調べるだけの依頼に、修正の採否を聞かない
+        self.assertIn("作り終えたら、直す依頼なら bug-fix を提案し直し、調べるだけの依頼なら調査に戻る", self.rule)
 
     def stated_cause_item(self):
         self.assertIn("- **利用者が原因を挙げた不具合**", self.rule)
@@ -109,6 +110,10 @@ class TestSkillRoutingRule(unittest.TestCase):
 
     def test_rule_proposes_bug_fix_before_verification_skill_for_stated_cause(self):
         self.assertIn("手順書が無くても bug-fix を先に提案し", self.stated_cause_item())
+
+    def test_rule_returns_to_bug_fix_after_verification_skill_for_stated_cause(self):
+        # bug-fix は採用済みのことがあるので、手順書を作った後に採否を聞き直さない
+        self.assertIn("作り終えたら bug-fix に戻る（採用済みなら採否を聞き直さない）", self.stated_cause_item())
 
     def test_rule_does_not_route_new_pstack_rows_to_codex(self):
         # Codex に pstack は無い。代わりの手順は Codex を再び使うときに調べる（backlog）
