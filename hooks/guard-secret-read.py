@@ -128,6 +128,8 @@ GROUP_STARTS = frozenset({"for", "while", "until", "if", "{", "case"})
 # 次の語を、検索語ではなく読む対象の指定として受け取るオプション
 # g の前に置けるのは、値を取らない文字だけ（-tsvg は -t に svg を渡す形）
 GLOB_OPTION = re.compile(r"-[abcFHhIiLlNnoPpqSsUuvwxz0]*g|--(?:i?glob|incl?u?d?e?)")
+# 次の語が検索語になるオプション。-etype のように検索語をくっつけた形は、次の語が読む対象になるので当てない
+PATTERN_NEXT_OPTION = re.compile(r"-[abcEFGHhIiLlNnoPpqRrSsUuvwxyZz0]*e")
 SAVED_LIST_REASON = "secret を含みうる場所の一覧を、後で開きうるファイルへ書き出しています"
 # for の値を1つずつ代入して判定する組み合わせの上限。超えたら、変数の値は分からないものとして判定する
 MAX_LOOP_COMBINATIONS = 64
@@ -152,8 +154,10 @@ ALWAYS_RECURSIVE = frozenset({"rg", "ag", "ack"})
 HEREDOC_OPENER = re.compile(r"<<(?!<)(-?)\s*(\\?)(['\"]?)([^\s'\"<>;&|()]+)\3")
 # 文字列の中のパスが終わりうる文字
 PATH_BREAK = re.compile(r"[\s;|&<>(),]")
-# 親ディレクトリへ戻る書き方（../x、cd ..）。文章の「...」は当てない
-PARENT_REFERENCE = re.compile(r"(?<![\w.])\.\.(?![\w.])")
+# 親ディレクトリへ戻る書き方（../x、cd ..、dirname、Path の .parent）。文章の「...」は当てない
+PARENT_REFERENCE = re.compile(r"(?<![\w.])\.\.(?![\w.])|\bdirname\b|\.parents?\b")
+# macOS のパスの長さの上限。これより先は1つのパスではないので見ない
+MAX_PATH_LENGTH = 1024
 SUBSTITUTION_MARK = re.compile(r"__SUBST(\d+)__")
 # コマンド置換を解析できなかったときに、ホームを指しうる書き方
 HOME_REFERENCES = re.compile(r"(?:^|[\s=@:])~(?:/|\s|$)|\bHOME\b")
@@ -282,6 +286,7 @@ def is_exempt_reference(text: str, start: int, end: int, home: str) -> bool:
 
     空白や日本語を含むパスは end で切れている。引用符か行末までの、どこで終わっても例外の場所の中であることを確かめる。
     """
+    text = text[:start + MAX_PATH_LENGTH]
     stop = re.compile(r"[\"'`\n]|$").search(text, end).start()
     # 引用符を閉じた直後に続くパス（"..."/x、"my skill"/x）は、どこまで続くか分からない
     if re.match(r"[\"'][\w./$*~-]", text[stop:stop + 2]):
@@ -293,11 +298,14 @@ def is_exempt_reference(text: str, start: int, end: int, home: str) -> bool:
     return all(is_exempt_path(text[start:e].replace("\\ ", " "), home) for e in ends)
 
 
-def looks_guarded(text: str, home: str) -> bool:
-    """解決前の文字列が対象範囲に見えるか。解析できないときの最後の判定に使う。"""
+def looks_guarded(text: str, home: str, leaves: bool = False) -> bool:
+    """解決前の文字列が対象範囲に見えるか。解析できないときの最後の判定に使う。
+
+    leaves は、text を含むコードのどこかに、親ディレクトリへ戻る書き方があるか。
+    """
     pattern = "(?:" + "|".join(re.escape(p) for p in guarded_prefixes(home)) + r")(?:[\w./*?\[\]$@%+~-]|\{[^{}\s]*\}|[{}])*"
     # cd で例外の場所へ入ってから、相対パスで外へ出られる
-    leaves = bool(PARENT_REFERENCE.search(text))
+    leaves = leaves or bool(PARENT_REFERENCE.search(text))
     return any(leaves or not is_exempt_reference(text, *m.span(), home) for m in re.finditer(pattern, text, re.ASCII))
 
 
@@ -376,6 +384,7 @@ def python_only_mentions(body: str, home: str) -> bool:
         nodes = list(ast.walk(ast.parse(body)))
     except (SyntaxError, ValueError, RecursionError):
         return False
+    leaves = bool(PARENT_REFERENCE.search(body))
     for node in nodes:
         names = [getattr(node, field, None) for field in ("id", "attr", "name", "module")]
         if any(PYTHON_RUNNERS.match(part) for n in names if isinstance(n, str) for part in n.split(".")):
@@ -383,7 +392,7 @@ def python_only_mentions(body: str, home: str) -> bool:
         value = getattr(node, "value", None) if isinstance(node, ast.Constant) else None
         if isinstance(value, bytes):
             value = value.decode("utf-8", "replace")
-        if not isinstance(value, str) or not looks_guarded(value, home):
+        if not isinstance(value, str) or not looks_guarded(value, home, leaves):
             continue
         # パスで始まる文字列と、空白も全角文字も無い文字列は、パスとして開きうる
         if value.strip().startswith(guarded_prefixes(home)) or not re.search(r"[\s`]|[^\x00-\x7f]", value):
@@ -633,7 +642,7 @@ def without_search_patterns(args: list) -> list:
         elif GLOB_OPTION.fullmatch(arg):
             glob_next = True
             kept.append(arg)
-        elif arg == "--regexp" or re.match(r"^-[A-Za-z]*e$", arg):
+        elif arg == "--regexp" or PATTERN_NEXT_OPTION.fullmatch(arg):
             pattern_next = True
         elif not pattern_seen and not arg.startswith("-"):
             pattern_seen = True
@@ -895,7 +904,7 @@ class BashChecker:
         name, words = tokens[1], [expand_variables(w, self.home, self.variables) for w in tokens[3:]]
         for word in words:
             # 本体で変数がどう動くかは追いきれないので、名前を出すだけの本体でも止める
-            if judge_arg(word, self.home, self.cwd, self.cwd_guarded) == BLOCK:
+            if any(judge_arg(c, self.home, self.cwd, self.cwd_guarded) == BLOCK for c in [word] + path_candidates(word)):
                 return f"for が {word} を読もうとしています（secret を含みうる場所）"
         combinations = self.loop_combinations * len(words)
         if combinations > MAX_LOOP_COMBINATIONS:

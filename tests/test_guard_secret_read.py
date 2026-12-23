@@ -714,12 +714,24 @@ class CommandFormTests(GuardSecretReadBase):
             """bash -c 'cat ~/.claude/hooks/x.py | head -3' """,
         )
 
+    def test_many_exempt_paths_on_one_line_are_judged_quickly(self):
+        # フックは10秒で打ち切られるので、パスの数に対して時間が急に伸びると検査が抜ける
+        paths = " ".join(f"~/.claude/projects/p/{i:036d}.jsonl" for i in range(300))
+        payload = json.dumps({"tool_name": "Bash", "cwd": str(self.repo), "tool_input": {"command": f"bash -c 'wc -l {paths}'"}})
+        subprocess.run([sys.executable, str(self.guard)], input=payload, capture_output=True, text=True,
+                       env={**os.environ, "HOME": str(self.home)}, timeout=8)
+
     def test_leaving_an_exempt_dir_by_relative_path_blocked(self):
         self.check_all(
             BLOCK,
             'bash -c "cd ~/.claude/projects && cat ../settings.json"',
             """bash -c 'cd ~/.claude/projects && cat "../settings.json"' """,
             'bash -c "cd ~/.claude/projects; cd ..; cat settings.json"',
+            """bash -c 'cat "$(dirname ~/.claude/projects)/settings.json"' """,
+            "python3 - <<'PY'\nfrom pathlib import Path\nr = Path('~/.claude/projects').expanduser()\n"
+            "print((r.parent / 'settings.json').read_text())\nPY",
+            "python3 - <<'PY'\nimport os\nos.chdir(os.path.expanduser('~/.claude/projects'))\n"
+            "print(open('../settings.json').read())\nPY",
         )
         self.check_all(ALLOW, 'bash -c "cd ~/.claude/projects && ls"')
 
@@ -740,7 +752,8 @@ class CommandFormTests(GuardSecretReadBase):
         self.check_all(BLOCK, "grep KEY ~/.zshrc.local", "grep -e KEY ~/.zshrc.local", "grep -ie KEY .env",
                        "grep -A 3 KEY ~/.zshrc.local", "grep -f ~/.zshrc.local README.md", "grep --regexp=KEY .env",
                        "grep --regexp KEY .env", "rg --files-with-matches KEY .env", "grep -- KEY .env",
-                       "grep -f pat .env", "grep -eKEY .env", "grep '' .env")
+                       "grep -f pat .env", "grep -eKEY .env", "grep '' .env",
+                       'grep -e"type" ~/.zshrc.local', "grep -fname .env", "rg -nename .env")
 
     def test_sed_plain_substitution_allowed(self):
         self.check_all(ALLOW, "sed -i '' 's#~/.config/a#~/.config/b#' README.md")
@@ -805,6 +818,7 @@ class CommandFormTests(GuardSecretReadBase):
             BLOCK,
             """for f in .env README.md; do ls -l "$f"; done""",
             """for f in ~/.zshrc.local; do echo "== $f"; done""",
+            "for a in if=$HOME/.zshrc.local; do dd $a; done",
         )
 
     def test_for_loop_body_reading_blocked(self):
