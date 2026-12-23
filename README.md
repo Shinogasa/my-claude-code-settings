@@ -62,7 +62,6 @@ bash setup.sh --claude
 | `hooks/` | `~/.claude/hooks/` | 危険コマンドブロック等のhooksスクリプト（Claude向けrtkフックはsettings.json.template側で管理） |
 | `statusline.js` | `~/.claude/statusline.js` | ステータスライン表示スクリプト |
 | `output-styles/` | `~/.claude/output-styles/` | カスタムアウトプットスタイル |
-| `claude-code-best-practice/` | `~/.claude/claude-code-best-practice/` | ベストプラクティス参照（submodule） |
 
 - 所有権を確認できる管理対象は何度実行しても安全（冪等）
 - 未管理の既存ファイルとの衝突は、通常は変更せず停止する
@@ -486,7 +485,6 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 ```
 ├── CLAUDE.md                    # グローバル指示
 ├── AGENTS.md                    # このリポジトリのCodex project guidance
-├── claude-code-best-practice/   # ベストプラクティス（git submodule）
 ├── codex-cli-best-practice/     # Codexベストプラクティス（git submodule、補助資料）
 ├── agent-toolkit-for-aws/       # AWS公式のスキル集（git submodule。skills/ のsymlinkから一部だけ配布）
 ├── vendor/yomiyasu/             # yomiyasu（git submodule。skills/yomiyasu のsymlinkから本体だけ配布）
@@ -495,7 +493,6 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 │   └── skills.json              # ホストごとに配布するskillの一覧
 ├── skills/                      # カスタムスキル（配布するものは manifests/skills.json で決める）
 │   ├── aws-*/, signing-in-to-aws/  # AWSスキル（agent-toolkit-for-aws内へのsymlink）
-│   ├── claude-code-best-practice/  # 設定ベストプラクティス参照（Claude Code）
 │   ├── codex-cli-best-practice/ #   Codex設定の補助資料の参照（Codex CLI）
 │   ├── grilling                 #   計画や設計を質問で詰める（mattpocock-skills内へのsymlink）
 │   ├── handoff                  #   別のエージェントへの引き継ぎ文書を作る（上流からのフォーク。ADR 0054）
@@ -647,19 +644,6 @@ bash setup.sh --all
 助言スキル `skills/work-principles/` とレビュワーが読む `principles.json` は生成物で、直接編集しない。正本は非公開リポジトリにあり、
 そちらで `uv run transcripts-export` を実行して書き出す。設計は `docs/superpowers/specs/2026-10-08-work-principles-design.md`、
 判断の経緯は `docs/adr/0028-work-principles-delivery.md` を参照。
-
-## claude-code-best-practice（submodule）
-
-[shanraisshan/claude-code-best-practice](https://github.com/shanraisshan/claude-code-best-practice) をgit submoduleとして内包している。Claude Codeの設定パターンに関するベストプラクティス集で、以下のトピックをカバーする：
-
-- **CLAUDE.md** — 書き方、配置戦略、サイズ制限、`<important if="...">`タグ
-- **Skills / Commands** — 定義方法、フロントマター仕様、パターン
-- **Subagents** — 定義方法、フロントマター仕様、オーケストレーションパターン
-- **Settings** — settings.json の全設定項目リファレンス
-- **MCP** — MCPサーバーの設定方法
-- **CLIフラグ / パワーアップ** — 起動オプション、実験的機能
-
-`skills/claude-code-best-practice/` スキルにより、Claude Code設定の作業時に自動参照される。手動で呼び出す場合は `/claude-code-best-practice` を使用する。
 
 ## codex-cli-best-practice（submodule）
 
@@ -885,6 +869,5 @@ python3 -W error::ResourceWarning -m unittest discover -s tests -p 'test_*.py' -
 ## 参考
 
 - https://github.com/obra/superpowers — エージェント向けスキルフレームワーク（Claude/Codexの各公式プラグインとして導入）
-- https://github.com/shanraisshan/claude-code-best-practice — Claude Code設定ベストプラクティス（submodule）
 - https://github.com/shanraisshan/codex-cli-best-practice — Codex CLI設定の補助資料（submodule、公式資料を優先）
 - https://github.com/affaan-m/everything-claude-code — Claude Code設定集（`agents/security-reviewer.md` の元。ほかは ADR 0076 で削除）
