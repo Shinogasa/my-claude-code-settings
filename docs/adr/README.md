@@ -144,4 +144,4 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0070](0070-skill-routing-suggest-hook.md) | 依頼の種類に応じた手順の提案を、rule と UserPromptSubmit フックで促す | 2026-12-09 | accepted |
 | [0071](0071-spec-outside-reader.md) | 設計書を、会話を見ていない読み手役で確かめてから計画と PR に進む | 2026-12-10 | accepted |
 | [0072](0072-plan-mode-as-edit-gate.md) | plan mode を、編集を止めたい段階で使う任意の道具にする | 2026-12-16 | accepted |
-| [0073](0073-retire-ecc-assets-for-opus-5-6.md) | ECC由来の資産を `security-reviewer` だけにし、指示を Opus 5.6 の挙動に合わせる | 2026-12-22 | accepted |
+| [0076](0076-retire-ecc-assets-for-opus-5-6.md) | ECC由来の資産を `security-reviewer` だけにし、指示を Opus 5.6 の挙動に合わせる | 2026-12-22 | accepted |

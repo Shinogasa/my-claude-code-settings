@@ -558,7 +558,7 @@ SessionStartの検査（`hooks/check-codex-base-provider.py`）にもplugin監�
 ### P2: Codex agentsのruntime適用を検証する
 
 生成ドリフトとschemaのテストは通っている。read-onlyの`outside-reader`と、write可能な`jp-doc-reviewer`を
-実際にspawnし、modelとsandboxを確認する（以前の対象だった3つは ADR 0073 で削除した）。
+実際にspawnし、modelとsandboxを確認する（以前の対象だった3つは ADR 0076 で削除した）。
 静的TOML検査だけで完了扱いにしない。read-onlyの確認では、ファイルを1つ作らせて失敗するところまで見る。
 
 2026-08-31 に Codex 0.150.1 で、当時の対象を実測した（`docs/codex-runtime-smoke-test.md:207-295`）。親が read-only のとき、
@@ -1569,7 +1569,7 @@ medium と high を比べて測るか。差が出た作業だけ、`effort:` を
 
 **frontmatter の `effort` の候補**（旧項目「frontmatterの `effort` で、難しい仕事を担うagent・skillだけeffortを上げる」を、2026-12-05 の棚卸しでここへ統合した）:
 2026-10-27に、既定のeffortを公式どおりmediumへ戻した（ADR 0040）。skillとサブエージェントは、frontmatterに `effort` を書けば、それが動く間だけ段階を上げられる。
-候補は security-reviewer と principle-reviewer（`effort: high` を付けていた `agents/planner.md` は ADR 0073 で削除した）。
+候補は security-reviewer と principle-reviewer（`effort: high` を付けていた `agents/planner.md` は ADR 0076 で削除した）。
 上の測定で差が出た作業に当たるものから付ける。
 
 ### `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` を外せるか → 残すと決めた（2026-10-07）
@@ -1598,7 +1598,7 @@ LiteLLMのバージョンは分からない（gatewayの `/health/readiness` と
 
 ### Context7 と一次資料の使い分けを CLAUDE.md の「調査」に書くか → 決めること
 
-CLAUDE.md の「調査」の行は「公式の文書」とだけ書いていて、Context7 の扱いに触れていない（元の `rules/ecc-development-workflow.md` は ADR 0073 で削除した）。
+CLAUDE.md の「調査」の行は「公式の文書」とだけ書いていて、Context7 の扱いに触れていない（元の `rules/ecc-development-workflow.md` は ADR 0076 で削除した）。
 2026-12-11 に Context7 で rtk の設定ファイルの場所を引いたところ、Linux の場所（`~/.config/rtk/`）を macOS の答えのように返した。
 開発中のブランチの文書が混ざっていたためで、使っている版（1.3.0）の macOS での場所は `~/Library/Application Support/rtk/` だった。
 Context7 は Claude Code の公式ドキュメントのように網羅的な文書には向くが、版や OS で答えが変わる事実では取り違える。
@@ -1951,7 +1951,7 @@ PR #195 で outside-reader の生成物から受信ガードを外す変更（d3
 
 ---
 
-## Opus 5.6 向けの見直し（ADR 0073）の残り
+## Opus 5.6 向けの見直し（ADR 0076）の残り
 
 ### pstack の effort を 5.6 で選び直すか決める
 
@@ -1963,7 +1963,7 @@ PR #195 で outside-reader の生成物から受信ガードを外す変更（d3
 
 ### 削除した agent の、Codex での代わりを決める
 
-ADR 0073 で ECC 由来の agent 7件を消し、その定義から生成していた `codex/agents/*.toml` も消えた。
+ADR 0076 で ECC 由来の agent 7件を消し、その定義から生成していた `codex/agents/*.toml` も消えた。
 Claude Code では組み込みの機能や superpowers が代わりになるが、Codex で何が代わりになるかは調べていない。
 
 **決めること**: 7件それぞれについて、Codex の組み込み機能か superpowers で足りるか。足りなければ、Codex 用に作り直すか。

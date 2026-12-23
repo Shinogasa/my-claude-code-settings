@@ -888,4 +888,4 @@ python3 -W error::ResourceWarning -m unittest discover -s tests -p 'test_*.py' -
 - https://github.com/obra/superpowers — エージェント向けスキルフレームワーク（Claude/Codexの各公式プラグインとして導入）
 - https://github.com/shanraisshan/claude-code-best-practice — Claude Code設定ベストプラクティス（submodule）
 - https://github.com/shanraisshan/codex-cli-best-practice — Codex CLI設定の補助資料（submodule、公式資料を優先）
-- https://github.com/affaan-m/everything-claude-code — Claude Code設定集（`agents/security-reviewer.md` の元。ほかは ADR 0073 で削除）
+- https://github.com/affaan-m/everything-claude-code — Claude Code設定集（`agents/security-reviewer.md` の元。ほかは ADR 0076 で削除）

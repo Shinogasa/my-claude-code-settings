@@ -123,7 +123,7 @@ class TestSharedInstructionIndex(unittest.TestCase):
         self.assertNotIn("ecc-coding-style", readme)
 
     def test_ecc_assets_are_removed(self):
-        # ECC由来の一般論と手順は、今のモデルの既定動作や組み込み機能と重なるので削除した（ADR 0073）。
+        # ECC由来の一般論と手順は、今のモデルの既定動作や組み込み機能と重なるので削除した（ADR 0076）。
         # 自前に作り変えた security-reviewer だけを残す
         removed = [f"skills/{name}" for name in ("backend-patterns", "coding-standards")]
         removed += ["rules/ecc-development-workflow.md"]
