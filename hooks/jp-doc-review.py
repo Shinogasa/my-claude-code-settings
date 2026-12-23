@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""日本語文書のレビューをjp-doc-reviewerへ依頼するClaude Codeフック。
+"""日本語文書のレビューをサブエージェントへ依頼するClaude Codeフック。
+
+PR作成の前は jp-tech-reviewer、Confluence の投稿前は jp-doc-reviewer に依頼する（ADR 0078）。
 
 使い方: jp-doc-review.py <pre-tool-use-bash|pre-tool-use-confluence|post-tool-use-confluence|pre-tool-use-agent|pre-tool-use-reviewer-bash|pre-tool-use-reviewer-edit>（入力はstdinのJSON）
 設計: docs/superpowers/specs/2026-10-01-jp-doc-review-design.md
@@ -371,13 +373,13 @@ def _transcript_size(payload: dict) -> Optional[int]:
         return None
 
 
-def reviewer_invoked_after(transcript_path: object, offset: object) -> bool:
-    """会話記録の offset より後に、jp-doc-reviewerを起動したか。確かめられないときは TranscriptError。"""
+def reviewer_invoked_after(transcript_path: object, offset: object, agent: str) -> bool:
+    """会話記録の offset より後に、agent を起動したか。確かめられないときは TranscriptError。"""
     if not isinstance(offset, int):
         raise TranscriptError("依頼した時点の会話記録の大きさが分からない")
     entries = read_entries(transcript_path if isinstance(transcript_path, str) else None, offset)
     return any(
-        name in AGENT_TOOL_NAMES and tool_input.get("subagent_type") == REVIEWER_AGENT
+        name in AGENT_TOOL_NAMES and tool_input.get("subagent_type") == agent
         for name, tool_input in tool_uses(entries)
     )
 
@@ -428,27 +430,6 @@ def lint_notice(summary: str, context: List[str], messages: List[str]) -> dict:
     """リンターが走らなかった知らせ。投稿は止めず、端末には summary を、AI には context を出す。"""
     output = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": "\n".join(context)}}
     return with_messages(output, [*messages, summary])
-
-
-def _pr_lint_notice(unlinted: List[str], authored: Set[str], diff: Optional[str], messages: List[str]) -> dict:
-    """PR の知らせ。Claude 以外のコミットの文書は利用者がレビューから外せるので、外したなら対応は要らないと添える。
-
-    diff は1回目に渡した差分。起動のフックが補う差分は既定のブランチから作るので、--base が違うと別の行が対象になる。
-    """
-    mine = [path for path in unlinted if path in authored]
-    others = [path for path in unlinted if path not in authored]
-    context = [f"日本語レビューのリンター（jp-doc-lint.py）が、{REVIEWER_AGENT}のレビューで次の文書に走っていない。このPR作成は通した。"]
-    if mine:
-        context += [*(f"- {path}" for path in mine),
-                    f"{REVIEWER_AGENT}を起動し直してリンターを通し、直した内容をコミットして push して。"]
-        if diff:
-            context.append(f"依頼文には1回目と同じく差分 {diff} も書き、この差分で足された行だけを直させること。")
-    if others:
-        context += ["次の文書はClaudeのコミットで変わっていない。ユーザーがレビューから外した文書なら対応は要らない。"
-                    "レビューに含めると決めた文書なら、同じくレビュワーを起動し直してリンターを通して。",
-                    *(f"- {path}" for path in others)]
-    names = "、".join(sorted(Path(path).name for path in unlinted))
-    return lint_notice(f"日本語レビューのリンターが走らないままPR作成を通した。リンターを通していない文書: {names}", context, messages)
 
 
 class GitError(Exception):
@@ -664,7 +645,7 @@ def _write_pr_diff(key: str, root: Path, base_ref: str, paths: List[str]) -> Pat
 def _pr_reason(base_ref: str, authored: List[str], others: List[str], diff: Path) -> str:
     lines = ["日本語の文書を含むPRを作る前に、レビューが要る。このPRはまだ作っていない。"]
     if authored:
-        lines += [f"Agentツールで、subagent_typeを{REVIEWER_AGENT}にしたサブエージェントを1回起動し、次のファイルを渡して。",
+        lines += [f"Agentツールで、subagent_typeを{PR_REVIEWER_AGENT}にしたサブエージェントを1回起動し、次のファイルを渡して。",
                   *(f"- {path}" for path in authored)]
     if others:
         lines += ["次のファイルは、Claudeのコミット（Co-Authored-By: Claude）では変わっていない。"
@@ -674,7 +655,9 @@ def _pr_reason(base_ref: str, authored: List[str], others: List[str], diff: Path
         "依頼文には、対象のパスを絶対パスでそのまま書く。書かれていないファイルは、レビュワーが直せない。",
         f"{base_ref} から変わった行の差分を、{diff} に書き出した。依頼文にはこのパスも書き、",
         "レビュワーには、この差分で足された行だけを直させること。差分のファイルは読むだけで、レビュワーは直せない。",
-        "直したらコミットしてpushし、もう一度 gh pr create を実行して。2回目は止めない。",
+        "PR本文も同じ依頼でレビューさせる。起動の前に、PR本文を一時ファイルに書き出し、英数字だけの絶対パスを依頼文に書く。",
+        "文書を直したらコミットしてpushし、gh pr create を、本文の指定だけ --body-file <PR本文のファイル> に替えて、"
+        "もう一度実行して。2回目は止めない。",
         "レビュワーの報告を受けたら、重要な直しの「元 → 後」の対を要約せずにそのままユーザーに見せ、"
         "書き手に確かめたい点も伝えて。",
     ]
@@ -688,13 +671,14 @@ def _pr_state_path(key: str) -> Path:
 def _pr_dispatch_message(payload: dict, entry: dict) -> Optional[str]:
     """止めた後の2回目に、レビュワーが起動したかを確かめる。起動していないか、確かめられなければ、その文を返す。"""
     try:
-        invoked = reviewer_invoked_after(payload.get("transcript_path"), entry.get("transcript_offset"))
+        invoked = reviewer_invoked_after(payload.get("transcript_path"), entry.get("transcript_offset"),
+                                         PR_REVIEWER_AGENT)
     except TranscriptError as error:
-        return f"{REVIEWER_AGENT}が起動したかを確認できなかった（{error}）"
+        return f"{PR_REVIEWER_AGENT}が起動したかを確認できなかった（{error}）"
     if invoked:
         return None
     names = "、".join(sorted(Path(path).name for path in entry.get("paths", [])))
-    return f"{REVIEWER_AGENT}が起動されないまま、2回目のPR作成を通した。レビューされていない文書: {names}"
+    return f"{PR_REVIEWER_AGENT}が起動されないまま、2回目のPR作成を通した。レビューされていない文書: {names}"
 
 
 def _retry_after_jp_stop(key: str, payload: dict, root: Path, command: str, state: dict, state_id: str,
@@ -727,16 +711,6 @@ def _retry_after_jp_stop(key: str, payload: dict, root: Path, command: str, stat
         message = _pr_dispatch_message(payload, entry)
         if message:
             messages.append(message)
-        else:
-            paths = entry.get("paths", [])
-            unlinted = unlinted_paths(key, paths, entry.get("blocked_at"))
-            if unlinted:
-                # この変更の前に止めた状態には authored が無い。すべてClaudeが書いたものとして扱う
-                authored = entry.get("authored", paths)
-                diff = entry.get("diff")
-                emit(_pr_lint_notice(unlinted, set(authored) if isinstance(authored, list) else set(paths),
-                                     diff if isinstance(diff, str) else None, messages))
-                return
     emit(with_messages({}, messages))
 
 
@@ -832,22 +806,21 @@ def _handle_pr_create(key: str, payload: dict, root: Path, command: str) -> None
     if not candidates:
         emit(with_messages({}, messages))
         return
-    if not yomiyasu_skill().is_file() or not reviewer_definition().is_file():
+    if not pr_reviewer_definition().is_file():
         if _mark_once(key, "missing-reviewer"):
-            messages.append(f"yomiyasuのSKILL.mdか、{REVIEWER_AGENT}の定義が見つからないので、日本語の文書のレビューを省略した。"
-                            "skills/yomiyasuのsubmoduleと、setup.shを実行したかを確かめてほしい。")
+            messages.append(f"{PR_REVIEWER_AGENT} の定義が見つからないので、日本語の文書のレビューを省略した。"
+                            "setup.shを実行したかを確かめてほしい。")
         emit(with_messages({}, messages))
         return
     if is_subagent:
         names = "、".join(Path(path).name for path in candidates)
-        messages.append(f"サブエージェントは{REVIEWER_AGENT}を起動できないので、このPR作成は止めない。"
+        messages.append(f"サブエージェントは{PR_REVIEWER_AGENT}を起動できないので、このPR作成は止めない。"
                         f"次の日本語の文書は、レビューしないままPRになる: {names}")
         emit(with_messages({}, messages))
         return
     diff = _write_pr_diff(key, root, base_ref, candidates)
-    write_json(_pr_state_path(key), {**state, state_id: {"paths": candidates, "authored": authored,
-                                                         "transcript_offset": _transcript_size(payload),
-                                                         "blocked_at": time.time(), "diff": str(diff)}})
+    write_json(_pr_state_path(key), {**state, state_id: {"paths": candidates,
+                                                         "transcript_offset": _transcript_size(payload)}})
     emit(with_messages(_deny_bash(_pr_reason(base or base_ref, authored, others, diff)), messages))
 
 
