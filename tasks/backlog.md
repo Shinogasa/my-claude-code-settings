@@ -886,9 +886,12 @@ external callを毎回のtestへ入れない。
   - `eval` の中で変数を代入し直す: `pat=''; eval "pat=\$(cat x)"; echo $pat`
   - `rg` で検索語の後ろに `-re` を置く: `rg KEY -re ~/.zshrc.local`（`rg` の `-r` は置き換える文字列を受け取るので、`e` がその値になる）
   - `..`・`dirname`・`.parent` 以外の書き方で、例外の場所から外へ出る: `bash -c 'd=~/.claude/projects; cat ${d%/*}/settings.json'`、Python の `with_name` や `os.pardir`
+  - 例外のフォルダ名に空白が続く、別のフォルダを読む: `python3 -c "print(open('$HOME/.claude/skills archive/.env').read())"`。
+    `cd ~/.claude/projects && ls` を通すため、例外のフォルダ名の直後の空白を語の区切りとみなしている
   - `for` の値に、パスをくっつけたオプションを並べる: `for a in -vf$HOME/.zshrc.local; do grep x $a; done`
 
   次の形は、修正の前から通る。
+  - ループの本体で変数を書き換え、次の周で読む: `p=README.md; for f in 1 2; do cat "$p"; p=~/.zshrc.local; done`
   - 例外の場所から `dirname` で外へ出る: `cat $(dirname ~/.claude/projects)/settings.json`。`bash -c` や Python の中に書いた形は止まる
   - 空白で区切った複数のパスを変数に入れる: `a="$HOME/.zshrc.local README.md"; for f in $a; do cat $f; done`
   - `for` に65個以上の名前を並べ、本体でパスを組み立てる: `for n in a1 a2 … .zshrc.local; do cat ~/$n; done`
