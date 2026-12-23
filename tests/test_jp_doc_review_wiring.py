@@ -58,6 +58,10 @@ class ReviewerAgentTests(unittest.TestCase):
     def test_nested_frontmatter_does_not_leak_into_meta(self):
         self.assertEqual(set(self.meta), {"name", "description", "tools", "model", "color", "hooks"})
 
+    def test_description_leaves_pull_requests_to_the_light_reviewer(self):
+        # PR作成の前にこちらが選ばれると、費用が元に戻る（ADR 0078）
+        self.assertIn("Before creating a pull request, use jp-tech-reviewer", self.meta["description"])
+
     def test_body_requires_reading_all_references_before_rewriting(self):
         for marker in ("references/gemini-syntax.md", "references/slop-catalog.md", "references/domains/",
                        "主張", "比重", "言い切りの強さ", "文の働き", "~/.claude/hooks/jp-doc-lint.py",

@@ -300,6 +300,12 @@ class PrReviewTests(GitRepoCase):
         auto, _, ask = reason.partition("確かめて")
         self.assertNotIn(str(path), auto)
         self.assertIn(str(path), ask)
+        self.assertIn("jp-tech-reviewer", ask)  # 含めると決まったときに、どのレビュワーへ渡すかが分かる
+
+    def test_claude_and_user_documents_share_one_launch(self):
+        self.commit_file("docs/a.md", JP_LONG)
+        self.commit_file("docs/mine.md", JP_LONG, claude=False)
+        self.assertIn("起動は全部で1回にまとめる", self.reason(self.pr()))
 
     def test_document_on_the_base_branch_is_not_a_candidate(self):
         self.git("switch", "-q", "main")

@@ -487,6 +487,14 @@ ADR 0073 でコード学習を退役し、常時読み込みも約13KBから約4
 
 ## フックの守備範囲の穴
 
+### P3: レビュワーの Edit を絞るフックが起動に失敗すると、編集が制限なしで通る
+
+`agents/jp-tech-reviewer.md` と `agents/jp-doc-reviewer.md` の Edit のフックは、`hooks/jp-doc-review.py` に構文エラーや import の失敗があると終了コード1で終わる。
+PreToolUse が止まるのは終了コード2だけなので、フックを編集している間に起動したレビュワーは、依頼文に無いファイルも編集できる。
+2026-12-24 のセキュリティレビューの指摘。コードを読んで見つけたもので、実行して確かめてはいない。
+
+**着手するとき**: 定義の command に `|| exit 2` を足し、フックを壊した状態で Edit が止まることを確かめる。
+
 ### P3: heredoc の本文を除く処理を、フック間で共通化する
 
 heredoc の本文を除く処理の写しが、3つのフックにある（`guard-agent-profile.py`、`guard-dangerous-bash.py`、

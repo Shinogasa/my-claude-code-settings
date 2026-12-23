@@ -650,7 +650,9 @@ def _pr_reason(base_ref: str, authored: List[str], others: List[str], diff: Path
     if others:
         lines += ["次のファイルは、Claudeのコミット（Co-Authored-By: Claude）では変わっていない。"
                   "レビューに含めてよいかを、AskUserQuestionでユーザーに確かめて。",
-                  *(f"- {path}" for path in others)]
+                  *(f"- {path}" for path in others),
+                  f"含めることになったファイルは、subagent_typeを{PR_REVIEWER_AGENT}にしたサブエージェントに渡して。"
+                  "起動は全部で1回にまとめる。"]
     lines += [
         "依頼文には、対象のパスを絶対パスでそのまま書く。書かれていないファイルは、レビュワーが直せない。",
         f"{base_ref} から変わった行の差分を、{diff} に書き出した。依頼文にはこのパスも書き、",
