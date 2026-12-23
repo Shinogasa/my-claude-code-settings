@@ -11,7 +11,7 @@ worktreeの共通の決まり（置き場所など）は `rules/parallel-worktre
 
 ## 本体で作業するパス
 
-`setup.sh` がシンボリックリンクを張る元のパス。**正本は `setup.sh` のリンク定義（`add_link_target`）**で、
+`setup.sh` がシンボリックリンクを張る元のパス。**正本は `setup.sh` のリンク定義（`add_link_target`）** で、
 次は2026-10-09時点の写しである。
 
 - `CLAUDE.md`、`rules/`、`hooks/`、`agents/`、`commands/`、`output-styles/`、`bin/`、`statusline.js`、`skills/<各skill>`
