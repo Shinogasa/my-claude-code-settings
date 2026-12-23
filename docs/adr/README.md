@@ -146,3 +146,4 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0072](0072-plan-mode-as-edit-gate.md) | plan mode を、編集を止めたい段階で使う任意の道具にする | 2026-12-16 | accepted |
 | [0073](0073-learning-by-prediction-gaps.md) | 学習の仕組みを、採点つきの出題から「予想とのずれ」の記録に置き換える | 2026-12-19 | accepted |
 | [0074](0074-pstack-blast-radius-and-verification-routing.md) | pstack の blast-radius と create-verification-skill を、進め方の提案の基準表に足す | 2026-12-20 | accepted |
+| [0075](0075-no-red-commit.md) | TDDのREDではコミットせず、証拠をGREENのコミットメッセージに残す | 2026-12-22 | accepted |

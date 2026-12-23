@@ -15,7 +15,7 @@
 | 性能の問題 | pstack perf-issue | superpowers `systematic-debugging` | 測ってから数字を説明する手順がある |
 | 動いているアプリで確かめたいのに、起動から操作・証跡までの手順書（`verify-*` スキルなど）がプロジェクトに無い | pstack create-verification-skill | 提案しない | 起動から後片付けまでの手順書を作り、一度通してから渡す。外部の認証基盤に頼る経路や、ホストでしか起動できない構成では、範囲を絞って提案する |
 | 前提を詰める設計・作り直し | superpowers brainstorming | 同左 | 1問ずつ聞いて設計書にし、承認を取る |
-| 設計済みの機能の実装 | superpowers writing-plans | 同左 | pstack の arena が Claude Code で実質動かない。TDD の段階コミットと噛み合う |
+| 設計済みの機能の実装 | superpowers writing-plans | 同左 | pstack の arena が Claude Code で実質動かない。計画の手順が、GREEN の後に1回コミットする決まりと合う |
 | 差分の外で何が壊れうるかの確認（信用しきれない差分のマージ前） | pstack blast-radius | 提案しない | 変更が安全だと言える根拠の事実を、実際にコードを動かして確かめる手順がある。手順6（arena）は使わない |
 | 調査・説明だけ | 提案しない | 同左 | 手順の重さが見合わない |
 
