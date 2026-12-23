@@ -135,8 +135,8 @@ VALUELESS_OPTION = re.compile(r"-[EFGPivwxnhHsaq]+")
 # grep・rg が、一致した部分だけを出すか、置き換えて出すオプション。変数名が落ちて値だけが残りうる
 PARTIAL_OPTION = re.compile(r"-[A-Za-z0-9]*[or].*|--(?:only|repl).*")
 SAVED_LIST_REASON = "secret を含みうる場所の一覧を、後で開きうるファイルへ書き出しています"
-# 変数に値を足していく代入（x+=…、x="$x …"）。数を足すだけの x+=1 は除く
-APPENDING = re.compile(r"\w+\+=(?!\d+$).*|(\w+)=.*\$\{?\1\b.*", re.DOTALL)
+# 変数に値を足していく代入（x+=…、x="$x …"、x[…]=…）。数を足すだけの x+=1 は除く
+APPENDING = re.compile(r"\w+\+=(?!\d+$).*|(\w+)=.*\$\{?\1\b.*|\w+\[.*\]\+?=.*", re.DOTALL)
 # for の値を1つずつ代入して判定する組み合わせの上限。超えたら、語の並びそのものをパスとして判定する
 MAX_LOOP_COMBINATIONS = 64
 # s#a#b#g の形だけの sed スクリプト。e・w・r など、実行や読み書きをする指定は含まない
@@ -914,9 +914,12 @@ class BashChecker:
         name, words = tokens[1], [expand_variables(w, self.home, self.variables) for w in tokens[3:]]
         words = [self.home + w[1:] if w == "~" or w.startswith("~/") else w for w in words]
         guarded = next((w for w in words if judge_arg(w, self.home, self.cwd, self.cwd_guarded) == BLOCK), None)
-        # ${f%x} のような加工、ループの中の heredoc、集めてからまとめて使う変数は、値を追えない
+        # 集めた変数は、ループの後でまとめて開ける。中身は追えないので、語の並びで判定する
+        if guarded and collects_values(rest):
+            return f"for が {guarded} を変数に集めています（secret を含みうる場所）"
+        # ${f%x} のような加工と、ループの中の heredoc は、値を追えない
         text = " ".join(t for _, ts in rest for t in ts) + " ".join(self.substitutions)
-        untraceable = self.has_heredoc or collects_values(rest) or re.search(r"\$\{[!#]?" + re.escape(name) + r"[^}\w]", text)
+        untraceable = self.has_heredoc or re.search(r"\$\{[!#]?" + re.escape(name) + r"[^}\w]", text)
         combinations = self.loop_combinations * max(len(words), 1)
         if untraceable or combinations > MAX_LOOP_COMBINATIONS:
             if guarded:

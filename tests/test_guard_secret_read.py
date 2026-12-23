@@ -669,6 +669,14 @@ class CommandFormTests(GuardSecretReadBase):
             "cd ~/.config/app && for f in *; do echo $f; done | xargs cat",
         )
 
+    def test_loop_that_collects_still_judges_each_value(self):
+        self.check_all(
+            BLOCK,
+            's=""; for n in .zshrc.local; do s+=" $n"; cat ~/$n; done',
+            'i=0; for f in ~/.zshrc.local; do files[$i]="$f"; done; cat "${files[@]}"',
+            'for f in ~/.zshrc.local; do files[${#files[@]}]="$f"; done; cat "${files[@]}"',
+        )
+
     # --- 例外の場所を、コードの中に書いた形 ---
     def test_exempt_dir_inside_code_allowed(self):
         self.check_all(
