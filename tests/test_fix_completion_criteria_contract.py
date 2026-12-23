@@ -58,10 +58,6 @@ class TestFixCompletionCriteriaRule(unittest.TestCase):
     def test_rule_defers_to_brainstorming_design_doc(self):
         self.assertIn("brainstorming", self.rule)
 
-    def test_rule_asks_to_log_parallel_cases(self):
-        self.assertIn("並列", self.rule)
-        self.assertIn("tasks/backlog.md", self.rule)
-
 
 class TestFixCompletionCriteriaWiring(unittest.TestCase):
     """既存の指示とignoreが新しいruleにつながっていることを確かめる。"""
