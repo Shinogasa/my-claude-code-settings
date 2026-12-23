@@ -8,6 +8,9 @@ status: accepted
 
 ## 背景
 
+Claude Code の設定を書くときに、今の版で正しい仕様を、手間をかけずに確かめられるようにしたい。
+しかし、そのために置いた資料は古く、ほとんど使われていなかった。
+
 2026-04-06 から、Claude Code の設定を書くときの参考として `shanraisshan/claude-code-best-practice` を submodule で固定し、
 同名の skill から読ませていた。内容が古くないか、superpowers と食い違わないかをユーザーが尋ねたので、2026-12-23 に実態を調べた。
 
@@ -32,7 +35,18 @@ Context7 の `/websites/code_claude` を検索の入口にする。決めたの�
 
 AIの当初の案。手元で検索でき、キー名を知らなくても探しやすい。
 しかし、過去に調べた内容を中心に3件（`stop_hook_active`、`modelPicker`、`worktree.baseRef`）を Context7 で引くと、
-すべて公式ページを出典に答えが出た。公式で確かめ直す前提なら、更新の手間と、古い情報を信じる危険だけが残る。
+すべて公式ページを出典に答えが出た。
+
+早見表のほうが有利な例として、キー名を伏せ、やりたいことを英文で書いた検索も3件試した。
+
+| やりたいこと（答えになるキー） | Context7 | 公式サイトの検索 | 公式ページの本文 |
+|---|---|---|---|
+| ほかのチームの指示ファイルを読み込まない（`claudeMdExcludes`） | 認証エラーで未確認 | 出た | ある |
+| フックを裏で動かし、終わったら Claude を起こす（`asyncRewake`） | `async` だけが出た | 出なかった | ある |
+| 選べる effort の上限を決める（`maxEffortLevel`） | 認証エラーで未確認 | 出た | ある |
+
+検索だけでは漏れることがある。一方、公式ページの本文には3件とも載っていたので、ページを直接調べれば足りる。
+早見表を残すと、更新の手間と、古い情報を信じる危険が残るため、採らなかった。
 
 ### 最新版に更新して使い続ける
 
@@ -42,15 +56,18 @@ AIの当初の案。手元で検索でき、キー名を知らなくても探し
 
 - submodule を更新する手間と、古い記述を信じる危険が無くなる
 - Context7 と公式サイトの両方に届かない環境では、仕様を調べられない
-- Context7 は公式の写しで、反映の遅れは測っていない。疑わしいときは公式ページを直接読む
+- 検索の結果に出ないキーがある。見つからないことを「無い」と読まず、公式ページの本文を直接調べる
+- Context7 は公式の写しで、反映の遅れは測っていない
 - 過去の ADR や設計書が挙げる submodule のパスは、当時の出典として残す。
   最後に固定していた版は `cd8e296b06dd1dea732ec15e39645b4edba09bcf` で、上流のリポジトリで読める
-- `setup.sh` は skill のリンクを片付けるが、`~/.claude/claude-code-best-practice` のリンクは消さない。導入済みの環境では手で消す
+- `setup.sh` は skill のリンクを片付けるが、`~/.claude/claude-code-best-practice` のリンクは消さない。
+  導入済みの環境で一度だけ要る片付けのために、処理を残し続けないためである。導入済みの環境では `rm ~/.claude/claude-code-best-practice` で消す
 
 ## 根拠
 
 - https://code.claude.com/docs/en/sub-agents （2026-12-23取得）
 - https://code.claude.com/docs/en/memory （2026-12-23取得）
-- https://code.claude.com/docs/en/settings-reference （2026-12-23、Context7 経由で取得）
+- https://code.claude.com/docs/en/settings-reference （2026-12-23取得）
+- https://code.claude.com/docs/en/hooks （2026-12-23取得）
 - https://github.com/shanraisshan/claude-code-best-practice （`1e4fd2a`、2026-12-22 の版）
 - ADR 0040、ADR 0076
