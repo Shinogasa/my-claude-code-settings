@@ -23,7 +23,7 @@ status: accepted
     `security-reviewer` は読むだけで、コードを動かせない
   - create-verification-skill: Claude Code 組み込みの `run` スキルは、アプリを動かす前に「起動を扱うプロジェクトのスキル」を探す。bug-fix の行の理由は「本物の画面で再現し、直した後も同じ画面で確かめる」である。
     どちらも、create-verification-skill が作る手順書を使う側にあたり、置き換えにはならない
-- 2026-12-22 に実機で確かめると、利用者が原因を挙げて不具合の修正を頼んだのに、エージェントは bug-fix を提案せず、原因の裏取りを先に始めた（1回。提案が出る前に利用者が中断した）。
+- 2026-12-22 に Claude Code の新しいセッションで確かめると、利用者が原因を挙げて不具合の修正を頼んだのに、エージェントは bug-fix を提案せず、原因の裏取りを先に始めた（1回。提案が出る前に利用者が中断した）。
   ADR 0070 の基準表は「原因が特定済み」を、利用者がそう言ったときなのか、エージェントが確かめたときなのか書いていなかった
 - 差分の外を数えずに判断して外れた実例が、学習の記録にある（`learning/entries/2026-08-26-影響範囲を数えずに適用を決める-2.md`）。
   配布スクリプトが管理する対象を数えずに適用を決め、管理対象の外に複製された設定で障害になった
@@ -33,7 +33,7 @@ status: accepted
 
 ## 決定
 
-1〜3 は 2026-12-20 のユーザー決定で、create-verification-skill の行の条件（1）、「仮」を付けないこと（2）、8 は、会社側の結果を受けた 2026-12-22 のユーザー決定である。9 は、実機確認の結果を受けて AI が案を出し、ユーザーが承認した（2026-12-22）。4〜7 は AI が案に入れ、ユーザーが実装計画を承認して確定した（2026-12-20）。
+1〜3 は 2026-12-20 のユーザー決定で、create-verification-skill の行の条件（1）、「仮」を付けないこと（2）、8 は、会社側の結果を受けた 2026-12-22 のユーザー決定である。9 は、セッションでの確認の結果を受けて AI が案を出し、ユーザーが承認した（2026-12-22）。適用範囲は、独立したレビューの指摘を受けて絞り、ユーザーが承認した（2026-12-23）。4〜7 は AI が案に入れ、ユーザーが実装計画を承認して確定した（2026-12-20）。
 
 1. 基準表に2行を足す
    - 「差分の外で何が壊れうるかの確認（信用しきれない差分のマージ前）」→ pstack blast-radius
@@ -47,17 +47,21 @@ status: accepted
 5. pstack の案内文を「採用する場合は `/pstack:<名前>` を実行してください」に一般化する。`<名前>` は bug-fix・perf-issue なら `poteto-mode`、それ以外は表の skill 名とする。
    blast-radius などは `poteto-mode` を通さずに直接打つので、`/pstack:poteto-mode` に固定した文面では誤った案内になる
 6. blast-radius の手順6（arena）は使わないと、行の理由に書く。writing-plans の行と同じく、arena は Claude Code で実質動かないと扱う
-7. `hooks/suggest-skill-routing.py` は変えない。発言の内容を判定しないので行が増えても変更は要らず、`/pstack:blast-radius` の展開も既存の matcher `pstack:.*` に当たるため
+7. `hooks/suggest-skill-routing.py` は変えない。発言の内容を判定しないので行が増えても変更は要らず、`/pstack:blast-radius` の展開も既存の matcher `pstack:.*` に当たるため。
+   決定8・9の細かい条件も差し込み文には足さない。差し込み文は毎ターン文脈に積まれるので短く保ち、細かい条件は常時読み込まれる rule に任せる
 8. 手順書の無いリポジトリで原因が未特定の不具合を頼まれたら、調査を先にする。アプリを動かさないと再現できないと分かった時点で create-verification-skill を提案し、作り終えたら bug-fix を提案し直す。
    手順書づくりを先にすると、アプリを動かさずに原因が分かる不具合でも、手順書を作ることになる
-9. 利用者が原因を挙げた不具合は、特定済みとして扱い、確かめる前に bug-fix を提案する。原因の裏取りは bug-fix の手順の中で行う。
-   pstack の bug-fix は、最初の2段で再現と原因の絞り込みをする。先に確かめると同じことを2回することになり、見立てが外れていても bug-fix の中で気づける
+9. 利用者が原因を挙げて直すよう頼んだ不具合は（「〜かも」という推測でも）、特定済みとして扱い、確かめる前に bug-fix（Codex は `systematic-debugging`）を提案する。原因の裏取りは bug-fix の手順の中で行う。
+   pstack の bug-fix は、最初の2段で再現と原因の絞り込みをする。先に確かめると同じことを2回することになり、見立てが外れていても bug-fix の中で気づける。
+   作り直しを求めていれば brainstorming、遅さの問題なら perf-issue、調べるだけの依頼なら調査を優先する。原因が書いてあるだけで bug-fix に寄せると、これらの行とぶつかる。
+   手順書が無くても bug-fix を先に提案し、アプリを動かさないと再現できないと分かったら create-verification-skill を提案する。決定8と同じく、必要と分かるまで手順書は作らない
 
 ## 検討した代替案
 
 | 案 | 採らなかった理由 |
 |---|---|
 | create-verification-skill を、bug-fix・perf-issue の行への注記にする | ユーザー決定で却下。注記は提案の書式を固定した行にならず、提案が出た回を会話記録から数えられない |
+| create-verification-skill の行は、会社側の確認が済んでから別の PR で足す | 仮の行のまま同じ PR に入れ、結果が出てから扱いを決めれば、blast-radius の行と一緒に進められる（2026-12-20 ユーザー決定）。マージ前に結果が出て、「仮」は外れた |
 | 操作用の基盤も無いときだけ、create-verification-skill を提案する（pstack 自身の条件） | ユーザー決定で却下。E2E の基盤はあるが手順書の無いリポジトリで、提案が出なくなる |
 | 「テストの通過だけでは証明できない変更」や「同じ確認の繰り返し」も条件に入れる（会社側の調査で出た案） | ユーザー決定で却下。前者は当てはまる変更が広すぎ、後者は新しい会話からは判断できない |
 | 2つとも足さない（pstack は必要なときにユーザーが自分で打つ） | 「何が壊れる？」は「提案しない」の行に当たり、アプリを動かす手段が無いことにも誰も触れないまま、作業が進む |
@@ -66,10 +70,11 @@ status: accepted
 
 ## 結果
 
-- 「何が壊れる？」の依頼と、アプリを動かす手段の無い不具合で、pstack の提案が出るようになる。提案に従うかは、ADR 0070 と同じく保証しない
+- 「何が壊れる？」の依頼と、動いているアプリで確かめたいのに手順書の無い場面で、pstack の提案が出るようになる。提案に従うかは、ADR 0070 と同じく保証しない
 - 案内文を一般化したので、エージェントが対応を読み落とすと、存在しない `/pstack:bug-fix` を案内しうる。打つと Claude Code が `Unknown command` と表示するので、誤りにはその場で気づける（2026-12-22 に確認）
-- 実機で1回ずつ確かめた（2026-12-22）。blast-radius は提案と案内が期待どおりに出た。create-verification-skill は、先に調査をして、実機でしか再現できないと分かってから提案が出た。
-  bug-fix は、決定9を足した後に同じ依頼の文面で試し直すと、調べ始める前に提案と `/pstack:poteto-mode` の案内が出た
+- Claude Code の新しいセッションで1回ずつ確かめた（2026-12-22）。blast-radius は提案と案内が期待どおりに出た。create-verification-skill は、先に調査をして、アプリを動かさないと再現できないと分かってから提案が出た。
+  bug-fix は、決定9を足した後に同じ依頼の文面で試し直すと、調べ始める前に提案と `/pstack:poteto-mode` の案内が出た。
+  その後に絞った決定9の適用範囲（作り直し・性能・調査だけ・手順書なし）は、セッションでは確かめていない（未確認）
 - 利用者の見立てが外れていて、作り直しが要ると後で分かった場合は、最初の bug-fix の提案が無駄になる
 - 調査を先にするので、手順書づくりの提案は、アプリを動かさないと再現できないと分かるまで出ない
 - 未確認: create-verification-skill が役に立つか。作れることまでしか確かめていない
@@ -77,7 +82,7 @@ status: accepted
 
 ## 根拠
 
-- pstack 0.15.51 の `skills/blast-radius/SKILL.md`、`skills/create-verification-skill/SKILL.md`、`skills/poteto-help/SKILL.md`、`docs/harness/claude-code.md`（「Paths」の表）。2026-12-20 に読んだ
+- pstack 0.15.51 の `skills/blast-radius/SKILL.md`、`skills/create-verification-skill/SKILL.md`、`skills/poteto-help/SKILL.md`、`skills/poteto-mode/playbooks/bug-fix.md`、`docs/harness/claude-code.md`（「Paths」の表）。2026-12-20 に読んだ
 - `rules/skill-routing.md`、ADR 0070、ADR 0072、`hooks/suggest-skill-routing.py`
 - `rules/proving-absence.md`、`rules/fix-completion-criteria.md`、`agents/security-reviewer.md`、`agents/code-explorer.md`、`agents/silent-failure-hunter.md`
 - `learning/entries/2026-08-26-影響範囲を数えずに適用を決める-2.md`
