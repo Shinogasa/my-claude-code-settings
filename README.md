@@ -506,7 +506,8 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 │   └── pr-create.md             #   PR作成
 ├── agents/                      # サブエージェント定義
 │   ├── security-reviewer.md     #   セキュリティレビュー
-│   ├── jp-doc-reviewer.md       #   日本語文書のレビュー（opus、yomiyasu）
+│   ├── jp-doc-reviewer.md       #   Confluenceの下書きと手動の推敲（opus、yomiyasu）
+│   ├── jp-tech-reviewer.md      #   PR作成前の日本語レビュー（opus、規範を定義に埋め込み）
 │   ├── principle-reviewer.md    #   仕様書・ADR・計画を仕事の原則に照らす（Readだけ）
 │   └── outside-reader.md        #   会話を見ていない読み手として設計書だけを読む（Readだけ）
 ├── codex/                       # Codex固有アダプター
@@ -578,10 +579,11 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 
 ## 日本語文書のレビュー（Claude Code専用）
 
-Claude Codeが `gh pr create` でPRを作るときに、フックが1回だけ止める。そして、ブランチで変わった日本語のMarkdownや設定ファイルを、
-`jp-doc-reviewer` サブエージェントにyomiyasuの基準でレビューさせる。対象は、baseとの分岐点からHEADまでの差分にある文書である。
+Claude Codeが `gh pr create` でPRを作るときに、フックが1回だけ止める。そして、ブランチで変わった日本語のMarkdownや設定ファイルとPR本文を、
+`jp-tech-reviewer` サブエージェントにレビューさせる。対象の文書は、baseとの分岐点からHEADまでの差分にあるものである。
+PR本文は、エージェントが一時ファイルに書き出して一緒に渡し、直した後のファイルを `--body-file` で使う。対象の文書が無いPRは止めない。
 `Co-Authored-By: Claude` の行が付いたコミットで変わった文書は、自動でレビューを依頼する。それ以外の文書は、レビューに含めてよいかをユーザーに確かめる。
-Confluenceへの日本語の投稿も、送る前に1回止めて下書きのレビューを求める。2回目のPR作成と投稿は止めない。
+Confluenceへの日本語の投稿も、送る前に1回止めて、`jp-doc-reviewer` サブエージェントにyomiyasuの基準で下書きをレビューさせる。2回目のPR作成と投稿は止めない。
 あわせて、スキルを呼んだのに必読資料を読まずに作業を終えようとしたときに、`skill-read-check.py` が差し戻す。
 
 PRを作らないリポジトリや、Claude Codeの外（ブラウザなど）で作ったPRでは、レビューは動かない。
@@ -599,10 +601,11 @@ PRを作らないリポジトリや、Claude Codeの外（ブラウザなど）�
 ディレクトリは0700、ファイルは0600で作る。Confluenceの下書きは、2回目の投稿を通したときに消す。
 7日を過ぎた状態ファイルと下書きは、PR作成時の確認とConfluenceへの投稿のときに消す。走査は1時間に1回までにしている。
 
+`jp-tech-reviewer` は、技術文書向けの規範を定義に埋め込んであり、ReadとEditだけを使う。リンターは実行しない。
 `jp-doc-reviewer` が使えるBashは、yomiyasuのリンターだけにしている。レビュワーは社内文書を読むので、
 本文に仕込まれた指示でコマンドを実行されないよう、定義のhooksで `jp-doc-review.py pre-tool-use-reviewer-bash` を呼び、
 リンター以外のコマンドを止める。
-Editは、依頼文に書かれたファイルだけに絞る。`Agent|Task` のPreToolUseフックが、`jp-doc-reviewer` への依頼文からパスを取り出して
+どちらのレビュワーのEditも、依頼文に書かれたファイルだけに絞る。`Agent|Task` のPreToolUseフックが、レビュワーへの依頼文からパスを取り出して
 セッションごとの許可リストに記録し、Editのフックは、許可リストにあるファイルだけを通す。
 yomiyasuの置き場、フック、レビュワーの定義、`settings*.json` は、依頼文に書かれていても通さない。
 パスは `/` を含む英数字と `._~-` の連続として取り出すので、日本語やスペースを含むパスは取り出せず、レビュワーは直せない。
@@ -613,7 +616,7 @@ yomiyasuはsubmodule（`vendor/yomiyasu`）として固定し、スキル本体�
 npx版を残すと、`npx skills update` がリンクをたどってsubmoduleの中身を上書きするおそれがある。
 既存のリンクが残っていれば、setup.shが衝突として止まるので、中身を確かめてから置き換える。
 
-レビュワーはyomiyasuの `SKILL.md` と `references/` をそのまま読み、ラッパー経由で `scripts/yomiyasu_lint.py` と
+`jp-doc-reviewer` はyomiyasuの `SKILL.md` と `references/` をそのまま読み、ラッパー経由で `scripts/yomiyasu_lint.py` と
 `scripts/yomiyasu_check.py` を実行する。固定を上げるとき（`git submodule update --remote vendor/yomiyasu` など）は、差分を読んでからコミットする。
 
 2026-10-22より前の版（`skills/yomiyasu` がsubmoduleだった版）から追いつくPCでは、`git pull` の前後で次を実行する。
@@ -627,7 +630,8 @@ bash setup.sh --all
 ```
 
 設計は `docs/superpowers/specs/2026-10-01-jp-doc-review-design.md`、判断の経緯と却下した案は
-`docs/adr/0024-jp-doc-review-hook.md` を参照。レビューの時機をPR作成時へ移した経緯は `docs/adr/0025-jp-doc-review-at-pr-creation.md` にある。
+`docs/adr/0024-jp-doc-review-hook.md` を参照。レビューの時機をPR作成時へ移した経緯は `docs/adr/0025-jp-doc-review-at-pr-creation.md`、
+PR作成時のレビュワーを替えた経緯は `docs/adr/0078-pr-review-with-light-reviewer.md` にある。
 
 ## 原則レビュー（Claude Code専用）
 

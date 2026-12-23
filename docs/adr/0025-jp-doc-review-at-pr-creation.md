@@ -1,7 +1,7 @@
 ---
 adr: 25
 date: 2026-10-04
-status: accepted
+status: accepted（レビュワーと対象は0078で部分置換）
 ---
 
 # 日本語文書のレビューの時機をPR作成時に移す

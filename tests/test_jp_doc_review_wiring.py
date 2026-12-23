@@ -129,6 +129,16 @@ class TechReviewerAgentTests(unittest.TestCase):
                 self.assertIn(marker, self.body)
 
 
+class ShortRuleTests(unittest.TestCase):
+    """レビュワーを通らない文章（コミットメッセージなど）は、常に読み込まれる短い決まりで受ける（ADR 0078）。"""
+
+    def test_short_rules_are_always_loaded(self):
+        language = (REPO_ROOT / "CLAUDE.md").read_text(encoding="utf-8").split("## 言語\n", 1)[1].split("\n## ", 1)[0]
+        for rule in ("主語・目的語・述語を省かない", "指す先を1つに決める", "比喩を使わず、起きることをそのまま書く"):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, language)
+
+
 SETTINGS = json.loads((REPO_ROOT / "settings.json.template").read_text(encoding="utf-8"))
 PRINCIPLE_REVIEW_COMMAND = (
     "if [ -f ~/.claude/hooks/principle-review.py ]; then python3 ~/.claude/hooks/principle-review.py; "
