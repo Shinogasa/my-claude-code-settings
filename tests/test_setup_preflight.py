@@ -73,7 +73,7 @@ def make_stub_commands(base: Path) -> Path:
         "if [ \"${SETUP_GIT_EXIT:-0}\" != 0 ]; then exit \"$SETUP_GIT_EXIT\"; fi\n"
         "if [ \"${SETUP_REAL_GIT:-}\" != '' ] && [ \"${3:-}\" = ls-files ]; then exec \"$SETUP_REAL_GIT\" \"$@\"; fi\n"
         # submodule初期化の代わりに、skills/ のsymlinkが指す先（submodule内のスキル）も作る
-        "if [ \"$*\" = \"-C $SETUP_SUBMODULE_REPOSITORY submodule update --init --recursive\" ]; then mkdir -p \"$SETUP_SUBMODULE_ROOT/claude-code-best-practice\" \"$SETUP_SUBMODULE_ROOT/codex-cli-best-practice\"; for l in \"$SETUP_SUBMODULE_ROOT\"/skills/*; do if [ -L \"$l\" ] && [ ! -e \"$l\" ]; then mkdir -p \"$SETUP_SUBMODULE_ROOT/skills/$(readlink \"$l\")\" && : > \"$l/SKILL.md\"; fi; done; fi\n"
+        "if [ \"$*\" = \"-C $SETUP_SUBMODULE_REPOSITORY submodule update --init --recursive\" ]; then mkdir -p \"$SETUP_SUBMODULE_ROOT/codex-cli-best-practice\"; for l in \"$SETUP_SUBMODULE_ROOT\"/skills/*; do if [ -L \"$l\" ] && [ ! -e \"$l\" ]; then mkdir -p \"$SETUP_SUBMODULE_ROOT/skills/$(readlink \"$l\")\" && : > \"$l/SKILL.md\"; fi; done; fi\n"
         "exit 0\n",
         encoding="utf-8",
     )
@@ -294,10 +294,10 @@ class SetupStateTests(unittest.TestCase):
 
     def test_backup_path_allows_agent_skills_under_home_but_rejects_outside_home(self):
         home = self.base / "home"
-        agent_skill = home / ".agents" / "skills" / "backend-patterns"
+        agent_skill = home / ".agents" / "skills" / "learning-mode"
         self.assertEqual(
             self.state.backup_path(home / ".codex", agent_skill, "20260821_010203", home),
-            home / ".codex" / "backups" / "20260821_010203" / ".agents" / "skills" / "backend-patterns",
+            home / ".codex" / "backups" / "20260821_010203" / ".agents" / "skills" / "learning-mode",
         )
         with self.assertRaises(ValueError):
             self.state.backup_path(home / ".codex", self.base / "outside", "20260821_010203", home)
@@ -350,8 +350,8 @@ class SetupPreflightTests(unittest.TestCase):
         self.assertTrue((self.repository / ".git").is_dir())
         self.assertFalse(synced.exists())
         self.assertEqual(
-            tracked_git(self.repository, self.home, "ls-files", "--", "skills/backend-patterns/SKILL.md").stdout,
-            "skills/backend-patterns/SKILL.md\n",
+            tracked_git(self.repository, self.home, "ls-files", "--", "skills/learning-mode/SKILL.md").stdout,
+            "skills/learning-mode/SKILL.md\n",
         )
         self.assertEqual(tracked_git(self.repository, self.home, "status", "--porcelain").stdout.count("?? skills/"), 0)
 
@@ -548,9 +548,9 @@ class SetupPreflightTests(unittest.TestCase):
     def test_duplicate_manifest_target_stops_before_moving_conflicts(self):
         manifest_path = self.repository / "manifests" / "skills.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        manifest["shared"].append("backend-patterns")
+        manifest["shared"].append("learning-mode")
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-        conflict = self.home / ".claude" / "skills" / "backend-patterns"
+        conflict = self.home / ".claude" / "skills" / "learning-mode"
         conflict.parent.mkdir(parents=True)
         conflict.write_text("user-owned\n", encoding="utf-8")
 
@@ -562,7 +562,7 @@ class SetupPreflightTests(unittest.TestCase):
         )
 
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("backend-patterns", result.stderr)
+        self.assertIn("learning-mode", result.stderr)
         self.assertTrue(conflict.is_file())
         self.assertEqual(conflict.read_text(encoding="utf-8"), "user-owned\n")
         self.assertFalse((self.home / ".claude" / "backups").exists())
@@ -647,12 +647,12 @@ class SetupPreflightTests(unittest.TestCase):
         self.assertFalse((self.home / ".codex" / "rules").exists())
 
     def test_all_replace_backs_up_agent_skills_under_codex_timestamp(self):
-        agent_skill = self.home / ".agents" / "skills" / "backend-patterns"
+        agent_skill = self.home / ".agents" / "skills" / "learning-mode"
         agent_skill.parent.mkdir(parents=True)
         agent_skill.write_text("unowned\n", encoding="utf-8")
         result = run_setup(self.repository, self.home, "--all", "--replace-conflicts")
         self.assertEqual(result.returncode, 0, result.stderr)
-        backups = list((self.home / ".codex" / "backups").rglob("backend-patterns"))
+        backups = list((self.home / ".codex" / "backups").rglob("learning-mode"))
         self.assertEqual(len(backups), 1)
         self.assertEqual(backups[0].read_text(encoding="utf-8"), "unowned\n")
         self.assertTrue(agent_skill.is_symlink())
@@ -761,7 +761,7 @@ class SetupPreflightTests(unittest.TestCase):
     def test_legacy_parent_keeps_tracked_skill_content_and_inode(self):
         """4: git追跡中のskillは内容・inodeとも変えずrepoに残す。"""
         self.legacy_parent()
-        source = self.repository / "skills/backend-patterns/SKILL.md"
+        source = self.repository / "skills/learning-mode/SKILL.md"
         before = (source.read_bytes(), source.stat().st_ino)
         result = self.run_tracked_setup("--claude")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -1216,7 +1216,7 @@ class SetupPreflightTests(unittest.TestCase):
     def test_all_replace_uses_one_timestamp_for_claude_and_codex_backups(self):
         claude_conflict = self.home / ".claude" / "CLAUDE.md"
         claude_conflict.write_text("claude\n", encoding="utf-8")
-        agent_conflict = self.home / ".agents" / "skills" / "backend-patterns"
+        agent_conflict = self.home / ".agents" / "skills" / "learning-mode"
         agent_conflict.parent.mkdir(parents=True)
         agent_conflict.write_text("agent\n", encoding="utf-8")
         result = run_setup(self.repository, self.home, "--all", "--replace-conflicts")

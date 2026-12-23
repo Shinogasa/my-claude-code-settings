@@ -27,7 +27,7 @@ class TestSkillRoutingRule(unittest.TestCase):
 
     def test_rule_has_routing_table_rows(self):
         for name in ("pstack bug-fix", "pstack perf-issue", "systematic-debugging", "brainstorming",
-                     "writing-plans", "提案しない"):
+                     "writing-plans", "提案しない", "pstack blast-radius", "pstack create-verification-skill"):
             with self.subTest(name=name):
                 self.assertIn(name, self.rule)
 
@@ -57,8 +57,70 @@ class TestSkillRoutingRule(unittest.TestCase):
 
     def test_rule_guides_pstack_by_text(self):
         # pstack の skill はエージェントから起動できず、回答欄からスラッシュコマンドも実行できない
-        self.assertIn("採用する場合は `/pstack:poteto-mode` を実行してください（別の手順にする場合はそのまま返信してください）",
+        # blast-radius などは poteto-mode を通さないので、案内するコマンドは行ごとに変わる（ADR 0074）
+        self.assertIn("採用する場合は `/pstack:<名前>` を実行してください（別の手順にする場合はそのまま返信してください）",
                       self.rule)
+        # bug-fix・perf-issue は poteto-mode のプレイブックで、`/pstack:bug-fix` というコマンドは無い
+        self.assertIn("bug-fix・perf-issue なら `poteto-mode`", self.rule)
+
+    def table_row(self, skill):
+        rows = [line for line in self.rule.splitlines() if line.startswith("| ") and skill in line]
+        self.assertEqual(len(rows), 1, f"{skill} の行が1つではない")
+        return rows[0]
+
+    def test_rule_prefers_blast_radius_over_explanation_only(self):
+        # 「何が壊れる？」は調査に見え、「調査・説明だけ → 提案しない」に吸われる
+        self.assertIn("「調査・説明だけ」の行より blast-radius の行を優先する", self.rule)
+
+    def test_rule_skips_arena_in_blast_radius(self):
+        # arena は Claude Code で実質動かない（基準表の writing-plans の行と同じ扱い）
+        self.assertIn("手順6（arena）は使わない", self.table_row("pstack blast-radius"))
+
+    def test_rule_proposes_verification_skill_when_procedure_is_missing(self):
+        # E2E などの操作用の基盤があっても、手順書が無ければ提案する（ADR 0074）
+        row = self.table_row("pstack create-verification-skill")
+        self.assertIn("手順書（`verify-*` スキルなど）がプロジェクトに無い", row)
+        self.assertIn("範囲を絞って提案する", row)
+        self.assertNotIn("仮", row)
+
+    def test_rule_investigates_before_proposing_verification_skill(self):
+        # 原因が未特定の不具合は両方の行に当たる。動かさずに原因が分かるなら、手順書は要らない
+        self.assertIn("手順書の無いリポジトリでも調査を先にする", self.rule)
+        self.assertIn("アプリを動かさないと再現できないと分かった時点で create-verification-skill を提案し", self.rule)
+        # 手順書ができただけでは原因は分からない。調べるだけの依頼に、修正の採否を聞かない
+        self.assertIn("作り終えたら、直す依頼なら bug-fix を提案し直し、調べるだけの依頼なら調査に戻る", self.rule)
+
+    def stated_cause_item(self):
+        self.assertIn("- **利用者が原因を挙げた不具合**", self.rule)
+        return self.rule.split("- **利用者が原因を挙げた不具合**", 1)[1].split("\n- **", 1)[0]
+
+    def test_rule_treats_user_stated_cause_as_identified(self):
+        # 2026-12-22 の実機確認: 利用者が原因を挙げたのに、裏取りを先に始めて bug-fix の提案が出なかった
+        item = self.stated_cause_item()
+        self.assertIn("直すよう頼んだら（「〜かも」という推測でも）、特定済みとして扱い、確かめる前に bug-fix", item)
+        self.assertIn("Codex は `systematic-debugging`", item)
+        self.assertIn("原因の裏取りは bug-fix の手順の中で行う", item)
+
+    def test_rule_limits_stated_cause_to_fix_requests(self):
+        # 原因が書いてあるだけで bug-fix に寄せると、作り直し・性能・調査だけの行とぶつかる
+        item = self.stated_cause_item()
+        for phrase in ("作り直しを求めていれば brainstorming", "遅さの問題なら perf-issue", "調べるだけの依頼なら調査を優先する"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, item)
+
+    def test_rule_proposes_bug_fix_before_verification_skill_for_stated_cause(self):
+        self.assertIn("手順書が無くても bug-fix を先に提案し", self.stated_cause_item())
+
+    def test_rule_returns_to_bug_fix_after_verification_skill_for_stated_cause(self):
+        # bug-fix は採用済みのことがあるので、手順書を作った後に採否を聞き直さない
+        self.assertIn("作り終えたら bug-fix に戻る（採用済みなら採否を聞き直さない）", self.stated_cause_item())
+
+    def test_rule_does_not_route_new_pstack_rows_to_codex(self):
+        # Codex に pstack は無い。代わりの手順は Codex を再び使うときに調べる（backlog）
+        for skill in ("pstack blast-radius", "pstack create-verification-skill"):
+            with self.subTest(skill=skill):
+                codex_cell = self.table_row(skill).split("|")[3]
+                self.assertIn("提案しない", codex_cell)
 
     def test_rule_orders_priorities_during_pstack(self):
         for ref in ("rules/fix-completion-criteria.md", "rules/output-formatting.md", "学習モード"):

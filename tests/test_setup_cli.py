@@ -87,7 +87,7 @@ def make_stub_commands(base: Path) -> Path:
         "printf '%s\\n' \"$*\" >> \"$SETUP_COMMAND_LOG\"\n"
         "if [ \"${SETUP_GIT_EXIT:-0}\" != 0 ]; then exit \"$SETUP_GIT_EXIT\"; fi\n"
         # submodule初期化の代わりに、skills/ のsymlinkが指す先（submodule内のスキル）も作る
-        "if [ \"$*\" = \"-C $SETUP_SUBMODULE_REPOSITORY submodule update --init --recursive\" ]; then mkdir -p \"$SETUP_SUBMODULE_ROOT/claude-code-best-practice\" \"$SETUP_SUBMODULE_ROOT/codex-cli-best-practice\"; for l in \"$SETUP_SUBMODULE_ROOT\"/skills/*; do if [ -L \"$l\" ] && [ ! -e \"$l\" ]; then mkdir -p \"$SETUP_SUBMODULE_ROOT/skills/$(readlink \"$l\")\" && : > \"$l/SKILL.md\"; fi; done; fi\n"
+        "if [ \"$*\" = \"-C $SETUP_SUBMODULE_REPOSITORY submodule update --init --recursive\" ]; then mkdir -p \"$SETUP_SUBMODULE_ROOT/codex-cli-best-practice\"; for l in \"$SETUP_SUBMODULE_ROOT\"/skills/*; do if [ -L \"$l\" ] && [ ! -e \"$l\" ]; then mkdir -p \"$SETUP_SUBMODULE_ROOT/skills/$(readlink \"$l\")\" && : > \"$l/SKILL.md\"; fi; done; fi\n"
         "exit 0\n",
         encoding="utf-8",
     )
@@ -203,7 +203,6 @@ class SetupCliTests(unittest.TestCase):
 
     def test_fixture_excludes_submodule_contents(self):
         self.assertTrue((self.repository / "setup.sh").is_file())
-        self.assertFalse((self.repository / "claude-code-best-practice").exists())
         self.assertFalse((self.repository / "codex-cli-best-practice").exists())
 
     def test_unknown_or_multiple_selectors_fail_before_mutation(self):
@@ -220,7 +219,7 @@ class SetupCliTests(unittest.TestCase):
         result = run_setup(self.repository, self.home, "--claude")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.home / ".claude" / "CLAUDE.md").is_symlink())
-        self.assertTrue((self.home / ".claude" / "skills" / "backend-patterns").is_symlink())
+        self.assertTrue((self.home / ".claude" / "skills" / "learning-mode").is_symlink())
         self.assertFalse((self.home / ".codex" / "AGENTS.md").exists())
         self.assertFalse((self.home / ".agents").exists())
 
@@ -230,7 +229,7 @@ class SetupCliTests(unittest.TestCase):
         result = run_setup(self.repository, self.home, "--codex")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.home / ".codex" / "AGENTS.md").is_symlink())
-        self.assertTrue((self.home / ".agents" / "skills" / "backend-patterns").is_symlink())
+        self.assertTrue((self.home / ".agents" / "skills" / "learning-mode").is_symlink())
         self.assertTrue((self.home / ".agents" / "skills" / "codex-cli-best-practice").is_symlink())
         self.assertFalse((self.home / ".codex" / "prompts").exists())
         self.assertFalse((self.home / ".claude" / "CLAUDE.md").exists())
@@ -301,7 +300,7 @@ class SetupCliTests(unittest.TestCase):
             (skills / "removed-skill").symlink_to(self.repository / "skills" / "removed-skill")
         # 利用者が別の場所から張ったリンクは残す
         (claude_skills / "user-skill").symlink_to(elsewhere)
-        (claude_skills / "find-skills").symlink_to(agent_skills / "backend-patterns")
+        (claude_skills / "find-skills").symlink_to(agent_skills / "learning-mode")
 
         result = run_setup(self.repository, self.home, "--all")
 
@@ -309,7 +308,7 @@ class SetupCliTests(unittest.TestCase):
         for skills in (claude_skills, agent_skills):
             with self.subTest(skills=skills):
                 self.assertFalse((skills / "removed-skill").is_symlink())
-                self.assertTrue((skills / "backend-patterns").is_symlink())
+                self.assertTrue((skills / "learning-mode").is_symlink())
         self.assertTrue((claude_skills / "user-skill").is_symlink())
         self.assertTrue((claude_skills / "find-skills").is_symlink())
 
@@ -894,15 +893,15 @@ class SetupCliTests(unittest.TestCase):
         self.assertEqual(list((self.home / ".codex").iterdir()), [])
 
     def test_declared_missing_submodule_is_initialized_after_preflight(self):
-        (self.home / ".claude").mkdir()
-        missing = self.repository / "claude-code-best-practice"
+        (self.home / ".codex").mkdir()
+        missing = self.repository / "codex-cli-best-practice"
         self.assertFalse(missing.exists())
         result = run_setup(
-            self.repository, self.home, "--claude",
+            self.repository, self.home, "--codex",
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(missing.is_dir())
-        self.assertTrue((self.home / ".claude" / "claude-code-best-practice").is_symlink())
+        self.assertTrue((self.home / ".codex" / "codex-cli-best-practice").is_symlink())
 
     def test_git_failure_is_reported_before_home_apply(self):
         (self.home / ".claude").mkdir()

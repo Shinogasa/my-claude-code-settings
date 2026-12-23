@@ -46,14 +46,26 @@ headless で呼べない環境での渡し方を、手順として残すか。
 
 ### 最終レビューで見送った小さな指摘を片付ける
 
-2026-12-09 のブランチ全体のレビューで Minor とされ、PR では直さなかったもの。影響は1ターンか文面に限られる。
+ブランチ全体のレビューで Minor とされ、PR では直さなかったもの。影響は1ターンか文面に限られる。
+
+2026-12-09 のレビュー（ADR 0070）では、次の2件を見送った。
 
 - 区切りが1つのパス（`/etc を見て`、`/tmp に置いた`）は、`hooks/suggest-skill-routing.py` の `SLASH_COMMAND` に当たり、その1ターンだけ差し込まれない。
   ADR 0070 の決定7はパスを避けるためと説明しているが、避けられるのは `/tmp/foo/bar` のように区切りが2つ以上のパスだけ
 - `rules/skill-routing.md` の「採否が決まるまでは、読み取りだけを行い」と、原因未特定の不具合の「再現（コマンドの実行を含む）」が、文面の上で食い違う。
   「読み取りと再現だけを行い」にそろえる案がある
 
-**決めること**: 1つ目を直すか、限界として ADR 0070 の結果に書くか。直すなら、パスとコマンドをどう見分けるか（実在のコマンド名と照らすなど）。
+PR #211 のレビュー（ADR 0074、2026-12-20）では、次の5件を見送った。
+
+- `rules/skill-routing.md` の「提案の前に1問確認する」の項目に「上の行に従って調べる」とある。直前に別の項目を足したので、
+  「上の行」が基準表の「原因が未特定」の行を指すことが読み取りにくい。行の名前で書く案がある
+- ADR 0074 が Claude Code 組み込みの `run` スキルにある既定の起動手順（プロジェクトのスキルが無いときに使う）に触れていない
+- blast-radius の手順6（arena）を使わない理由を、ADR 0074 は「Claude Code で実質動かない」としか書いていない。動かない理由とその出典が無い
+- ADR 0074 の決定3（Codex の列）を誰が決めたかについて、ADR の記述が実装計画と食い違う
+- ADR 0074 の根拠に、pstack 0.15.51 のどの版を読んだか（Claude Code 版であること）が書かれていない
+
+**決めること**: 2026-12-09 に見送った1つ目を直すか、限界として ADR 0070 の結果に書くか。直すなら、パスとコマンドをどう見分けるか（実在のコマンド名と照らすなど）。
+PR #211 の5件は、決めることが無く、そのまま直せる。
 
 **着手条件**: 次に `rules/skill-routing.md` か `hooks/suggest-skill-routing.py` を触るとき。
 
@@ -223,6 +235,11 @@ GitHub Actions のほうは、ドキュメントでは API キーかクラウド
 2026-12-05 の棚卸しで、会話記録に「1 failed」がほかに2回見つかった。開発途中の正当な失敗か、たまに起きる失敗かは見分けていない。
 `test_jp_doc_review_wiring` の `test_stop_runs_read_check_and_code_learning_check` と、
 `test_guard_dangerous_bash` の `test_omitted_refspec_with_simple_push_default_is_allowed` が候補になる。
+
+2026-12-22、PR #211 の作業中の `--all` で、`tests/test_jp_doc_review_hook.py` の
+`StateFileTests::test_parallel_first_posts_are_all_denied_and_recorded` が1回落ちた（3巡目で `'ask' != 'deny'`）。
+このテストは #211 では変えていない。単体で6回流したときと、`--all` を流し直したときは通った。落ちたときのマシンの負荷（load average）は22前後だった。
+負荷が高くてフックが制限時間に間に合わなかった、というのが今の仮説だが、確かめていない。
 
 2026-12-12 に `test_jp_doc_review_hook.py` の `ReviewerDiffTests` で落ちた2件の原因は、フックの時間予算（既定5秒）だった。
 負荷で使い切ると、差分の代わりに「差分を書き出せなかった」が入る。テストの setUp で予算を固定して直した（fix/backlog-small-items）。
@@ -567,11 +584,13 @@ SessionStartの検査（`hooks/check-codex-base-provider.py`）にもplugin監�
 
 ### P2: Codex agentsのruntime適用を検証する
 
-生成ドリフトとschemaのテストは通っている。read-onlyの`code-explorer`、write可能な
-`code-simplifier`、高reasoningの`planner`を実際にspawnし、modelとsandboxを確認する。
+生成ドリフトとschemaのテストは通っている。read-onlyの`outside-reader`と、write可能な`jp-doc-reviewer`を
+実際にspawnし、modelとsandboxを確認する（以前の対象だった3つは ADR 0076 で削除した）。
 静的TOML検査だけで完了扱いにしない。read-onlyの確認では、ファイルを1つ作らせて失敗するところまで見る。
+`outside-reader` は設計書を読む以外のことをしない指示なので、書き込みを試さずに断ることがある。それはsandboxによる拒否に数えない。
+そのときは、書き込みを試す指示だけを持つread-onlyの検証用agentを一時的に作って確かめる。
 
-2026-08-31 に Codex 0.150.1 で実測した（`docs/codex-runtime-smoke-test.md:207-295`）。親が read-only のとき、
+2026-08-31 に Codex 0.150.1 で、当時の対象を実測した（`docs/codex-runtime-smoke-test.md:207-295`）。親が read-only のとき、
 `code-explorer` と `planner` の書き込みは拒否された。親が workspace-write なら子も workspace-write になり、これは公式の仕様と合う。
 
 残っているのは次の2点（2026-12-05 の棚卸しで確認）。
@@ -599,7 +618,7 @@ Codex 側の `CODEX_AGENT_PROFILES`（`bin/generate-codex-agents.py`）は、202
 公式ベンチマークの評価条件・推論強度・価格・待ち時間と、ローカルCLIで提供される
 モデルを確認し、従来モデルの維持も含めて各工程・roleの変更を判断する。
 
-現行8 roleのGPT-6固定ペアは、公式のモデル位置づけと公開単価を基に移行した暫定値であり、
+現行4 role（`jp-doc-reviewer`・`outside-reader`・`principle-reviewer`・`security-reviewer`）のGPT-6固定ペアは、公式のモデル位置づけと公開単価を基に移行した暫定値であり、
 個別roleの品質・所要時間・実際の総コストを代表タスクで比較して決めたものではない。
 `security-reviewer`のGPT-6 Sol + highと旧GPT-5.6 Terra + highも実測で比較する。
 
@@ -618,7 +637,7 @@ Codex 側の `CODEX_AGENT_PROFILES`（`bin/generate-codex-agents.py`）は、202
 
 **完了条件**:
 
-- 8 roleすべてに公式根拠または再現可能な実測根拠がある
+- 4 roleすべてに公式根拠または再現可能な実測根拠がある
 - 生成元、生成済みTOML、テスト、モデルルーティング文書、ADRが一致する
 - read-only / workspace-writeの権限がモデル選択の都合で広がっていない
 - runtime smoke testで実際のmodel、reasoning effort、sandboxを確認する
@@ -837,9 +856,8 @@ external callを毎回のtestへ入れない。
 
 **結果**
 
-- 2026-12-23: 対象81件、削除・整理の案11件、防ぐ失敗がADRに書かれていないもの26件。表と案は `docs/research/2026-12-23-asset-inventory.md`。
-  **決めること**: 案B（`source-command-*` を Codex だけに配る）を行うか。`guard-secret-read.py` の誤検知の割合を測るか（60日で460回止めている）。
-  案A（ECC由来の9件を消す）は「ECC由来の資産を棚卸しする」で決める
+- 2026-12-23: 開始時81件。同じ日に #212 と #218 で11件が消え、今は70件。防ぐ失敗がADRに書かれていないものは14件。表は `docs/research/2026-12-23-asset-inventory.md`。
+  **決めること**: `guard-secret-read.py` の誤検知の割合を測るか（60日で460回止めている）。`parallel-worktree.md` と `skill-routing.md` を、常時読む部分と作業のときだけ読む部分に分けるか
 
 ---
 
@@ -1525,7 +1543,7 @@ medium と high を比べて測るか。差が出た作業だけ、`effort:` を
 
 **frontmatter の `effort` の候補**（旧項目「frontmatterの `effort` で、難しい仕事を担うagent・skillだけeffortを上げる」を、2026-12-05 の棚卸しでここへ統合した）:
 2026-10-27に、既定のeffortを公式どおりmediumへ戻した（ADR 0040）。skillとサブエージェントは、frontmatterに `effort` を書けば、それが動く間だけ段階を上げられる。
-`agents/planner.md` には `effort: high` がすでにある。残りの候補は security-reviewer と principle-reviewer。
+候補は security-reviewer と principle-reviewer（`effort: high` を付けていた `agents/planner.md` は ADR 0076 で削除した）。
 上の測定で差が出た作業に当たるものから付ける。
 
 ### `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` を外せるか → 残すと決めた（2026-10-07）
@@ -1552,25 +1570,9 @@ LiteLLMのバージョンは分からない（gatewayの `/health/readiness` と
 
 **着手条件**: gatewayの管理者に、LiteLLMが v1.81.11-nightly 以降かを確かめられたとき。
 
-### rules を `paths:` で遅延読み込みにするか → 決めること
+### Context7 と一次資料の使い分けを CLAUDE.md の「調査」に書くか → 決めること
 
-`paths:` を付ければマッチするファイルを読んだときだけ読み込まれるが、
-**`/compact` 後に再注入されない**（次にマッチするファイルを読むまで復帰しない）。
-常時効いている必要がある規約（学習モード等）には付けられない。
-
-候補は `rules/ecc-development-workflow.md` の1つだけになった（`ecc-testing.md` は 2026-10-07 に、`ecc-coding-style.md` は 2026-12-04 に削除。ADR 0061）。
-今は frontmatter が `alwaysApply: true` で、`paths:` は無い。
-
-**決めること**: `ecc-development-workflow.md` を条件付きにするか。
-目的はトークン量ではなく、コードを書かない作業で指示が薄まるのを減らすこと。効果は定量的に測れない。
-（2026-08〜10 のトークン計測の経緯は git の履歴にある）
-
-**着手条件**: 指示が守られない事例が実際に出たとき、または CLAUDE.md と rules の
-合計がさらに増えたとき。
-
-### Context7 と一次資料の使い分けを `rules/ecc-development-workflow.md` に書くか → 決めること
-
-`rules/ecc-development-workflow.md` の Research & Reuse は「Context7 or primary vendor docs」を同じ価値で並べている。
+CLAUDE.md の「調査」の行は「公式の文書」とだけ書いていて、Context7 の扱いに触れていない（元の `rules/ecc-development-workflow.md` は ADR 0076 で削除した）。
 2026-12-11 に Context7 で rtk の設定ファイルの場所を引いたところ、Linux の場所（`~/.config/rtk/`）を macOS の答えのように返した。
 開発中のブランチの文書が混ざっていたためで、使っている版（1.3.0）の macOS での場所は `~/Library/Application Support/rtk/` だった。
 Context7 は Claude Code の公式ドキュメントのように網羅的な文書には向くが、版や OS で答えが変わる事実では取り違える。
@@ -1609,52 +1611,10 @@ v7.0.0 からの変更が、このリポジトリの学習モードや workflow 
 
 submoduleとプラグインの更新を洗い出したとき、次は版を比べられなかった。「更新なし」ではなく「未確認」である。
 
-- `skills/backend-patterns`・`skills/coding-standards`（everything-claude-code 由来）: 上流から写したときのcommitを記録していない。扱いは下の「ECC由来の資産を棚卸しする」で決める
 - Codexの `superpowers@openai-api-curated`（`codex/plugin-policy.json`）: 版を見ていない
 - `claude-md-management`・`learning-output-style`・`gopls-lsp`・`swift-lsp`: 1.0.0でSHAが無く、marketplaceの版と突き合わせられない
 
-**決めること**: 写したスキルを上流と比べるか、比べるなら写したcommitを記録する仕組み（READMEか、スキルの先頭のコメント）を作るか。
-
-### P3: ECC由来の資産を棚卸しする（古さの確認、削除、上流submoduleへのsymlink化）
-
-2026-12-04、利用者が棚卸しを決めた。P3「各言語の公式資料から、ベストプラクティスを導入する」の中で `rules/ecc-coding-style.md` を読み直したところ、
-命名の指示（`camelCase`・`UPPER_SNAKE_CASE`）が `paths:` に入っている言語の半分（Python・Ruby・Rust・shell・Go）で誤りだった。
-不変性の言い切りや行数の数字にも、一次資料の裏付けが無かった。このruleは P3 のタスクで削除した（ADR 0061）。
-ECC由来のほかの資産も、同じように古いか誤っている可能性がある。言語スキルについては、ADR 0049が古さと誤りを確かめている。
-
-棚卸しでは、資産ごとに次を確かめてから、下の「決めること」に進む。
-
-- 使われているか（会話記録で数える。2026-10-07 の削除と同じ方法）
-- 中身が古いか、誤っていないか（一次資料と照らす）
-- 自前で作り変えた部分があるか（下の「作り変えたもの」）
-
-2026-11-05、自作に近いコピーだった `skills/grill-me` を削除し、公式 `mattpocock/skills` のsubmoduleへのsymlink（`grilling` ほか）に置き換えた（PR #131、ADR 0035と同じ方式）。
-同じ扱いを、`0ca0337`（2026-04-07）で [affaan-m/ECC](https://github.com/affaan-m/ECC)（旧 everything-claude-code）から写した資産にも広げたい。
-2026-11-05に上流mainと比べた結果は次のとおり（類似度は `difflib.SequenceMatcher` の値）。
-
-- ほぼそのままのコピー: `skills/backend-patterns`（0.93）、`skills/coding-standards`（0.90）。差の大半は、上流が後から更新した分（description、`metadata: origin: ECC` など）
-- frontmatterだけ変えたもの: `agents/` の `build-error-resolver`・`code-architect`・`code-explorer`・`code-simplifier`・`refactor-cleaner`・`silent-failure-hunter`。
-  ローカルの差は `tools:` の書き方と `color:` だけ。上流は後から「Prompt Defense Baseline」の節を足した
-- 作り変えたもの（自前の資産として残す想定）: `agents/security-reviewer`（読み取り専用・`permissionMode: plan`。`rules/security-review-policy.md` が前提にしている）、
-  `agents/planner`（`effort: high` と手順の追加）、`rules/ecc-development-workflow.md`（superpowersとの分担に書き換え）、`rules/ecc-coding-style.md`（ADR 0040で `paths:` を追加。2026-12-04 に削除済み。ADR 0061）
-
-気をつける点は次のとおり。
-
-- ECCは6,449ファイルある。2〜8ファイルのために丸ごとsubmoduleにすると、cloneと `submodule update` が重くなる
-- エージェントをsymlinkにすると、`color:` などのローカルの変更は消える。`setup.sh` が `agents/` をファイル単位でリンクできるかは未確認
-- 上流のスキルはdescriptionが変わっているので、置き換えると発火のしかたが変わりうる
-- ADR 0003 に「ECC由来資産の競合は未監査」とある。置き換える前に、そもそも使っているかを会話記録で確かめる方が先かもしれない
-
-**決めること**: (1) 使っていない資産を消すか。(2) 残すものをsubmodule化するか、自前のコピーのまま上流の版だけ記録するか。
-(3) submodule化するなら、対象をスキル2つに絞るか、frontmatterだけ変えたエージェント6つまで含めるか。
-
-ECCから新しい資産は導入しない（ADR 0049）。ここで決めるのは、導入済みの資産の扱いだけである。
-
-**agents の利用**（旧項目「Everything Claude Code由来資産の残り（agents 6件）」を、2026-12-05 の棚卸しでここへ統合した）:
-2026-10-07 の棚卸しで、直近60日の利用が0件だった agents は6件ある（build-error-resolver、code-architect、code-simplifier、planner、
-refactor-cleaner、silent-failure-hunter）。`codex/agents/*.toml` がこの定義から生成されるため、消すと Codex 側も変わる。
-Codex での利用も合わせて数えてから決める。
-2026-12-23 の棚卸しでも、この6件と `code-explorer`、`skills/coding-standards`、`skills/backend-patterns` は、Claude Code での利用が0件だった。
+**決めること**: 残りの版を確かめるか、このまま未確認とするか。
 
 ### P3: フックで言語の規約 rule を書く前に差し込むか決める
 
@@ -1825,6 +1785,14 @@ Codex のフックの stdin で渡る session ID を使う経路などが考え�
 
 ## pstack プラグインの導入（2026-12-09）の残り
 
+### P3: Codex で blast-radius・create-verification-skill の代わりに提案する手順があるか調べる
+
+`rules/skill-routing.md` の基準表に足した2行（ADR 0074）は、Codex の列を「提案しない」にした。
+Codex に pstack は無いが、代わりになる手順（superpowers など）は調べないまま置いている。
+
+**着手条件**: Codex を再び使うとき。
+**決めること**: 2行の Codex の列に代わりの手順を書くか、「提案しない」のままにするか。
+
 ### P3: プラグインの部品の見張りが、大文字小文字の違う名前を見落とす（2026-12-16 の自動セキュリティレビュー）
 
 `hooks/check-plugin-exec-parts.py` の `parts_in` は、権限のエラーを拾うために版の中の名前を `os.scandir` で一覧し、`hooks` などと完全一致で比べる。
@@ -1962,3 +1930,23 @@ PR #195 で outside-reader の生成物から受信ガードを外す変更（d3
 
 **決めること**: `gh-agent` を PR 作成のコマンドとして数えるか（数えるなら、`gh-agent` に続く語の読み方を `gh` と同じにしてよいか）。
 着手するときは、コンテナ内で `gh-agent pr create` を打つと止まることを、実機で確かめる。
+
+---
+
+## Opus 5.6 向けの見直し（ADR 0076）の残り
+
+### pstack の effort を 5.6 で選び直すか決める
+
+`rules/pstack-models.md`（追跡していない生成物）は、実装系の役割を `opus xhigh` にしている。
+公式は、モデルが変わると effort の段階が同じ意味にならないので、`medium` から試し直すよう勧めている。
+
+**決めること**: `/pstack:setup-pstack` で予算を `medium` か `small` に下げるか。同じ題材で時間と結果を比べてから決める。
+**着手条件**: 次に pstack で作業して、遅いか検査が多すぎると感じたとき。
+
+### 削除した agent の、Codex での代わりを決める
+
+ADR 0076 で ECC 由来の agent 7件を消し、その定義から生成していた `codex/agents/*.toml` も消えた。
+Claude Code では組み込みの機能や superpowers が代わりになるが、Codex で何が代わりになるかは調べていない。
+
+**決めること**: 7件それぞれについて、Codex の組み込み機能か superpowers で足りるか。足りなければ、Codex 用に作り直すか。
+**着手条件**: Codex での開発を再開したとき。

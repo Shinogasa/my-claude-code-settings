@@ -12,23 +12,20 @@
         "aws-serverless",
         "aws-storage",
         "aws-well-architected-review",
-        "backend-patterns",
-        "coding-standards",
         "grilling",
         "handoff",
         "learning-mode",
         "retro",
         "signing-in-to-aws",
-        "source-command-explain",
-        "source-command-pr-create",
         "writing-for-agents",
         "yomiyasu"
     ],
     "claude": [
-        "claude-code-best-practice",
         "work-principles"
     ],
     "codex": [
-        "codex-cli-best-practice"
+        "codex-cli-best-practice",
+        "source-command-explain",
+        "source-command-pr-create"
     ]
 }
