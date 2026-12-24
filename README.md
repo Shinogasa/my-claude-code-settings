@@ -708,9 +708,9 @@ git -C agent-toolkit-for-aws checkout origin/main
 
 - `grilling`: 計画を質問で詰める。`/grilling` と打てば手動でも起動できる。
   上流の `grill-me` は「`grilling` を呼ぶ」だけの入口で、手動起動の別名にすぎないので配らない。
-  推奨の出し方を変えるため、上流からのフォークで配る。上流の更新は手で取り込む（ADR 0057、ADR 0069）
+  `grilling` は、推奨する選択肢の出し方を変えるため、上流からのフォークで配る。上流の更新は手で取り込む（ADR 0057、ADR 0069）
 - `handoff`: 会話を別のエージェント向けの引き継ぎ文書にまとめる。保存先は作業repoの `tasks/handoff/`（git が無視していなければ聞く）。
-  置き場所を変えるため、上流からのフォークで配る。上流の更新は手で取り込む（ADR 0054）
+  引き継ぎ文書の保存先を変えるため、上流からのフォークで配る。上流の更新は手で取り込む（ADR 0054）
 - `retro`・`writing-for-agents`: セッションを振り返り、エージェントの環境の改善候補を挙げる。`retro` が最初に `writing-for-agents` を呼ぶので、2つを一緒に配る。
   `writing-for-agents` は自動で起動し、スキルや CLAUDE.md を直すたびに読まれる。このリポジトリの作業はほとんどがそれに当たるので、承知のうえで入れている
 配り方は agent-toolkit-for-aws と同じ（ADR 0035）。公式のプラグイン（`mattpocock-skills@claude-plugins-official`）は
