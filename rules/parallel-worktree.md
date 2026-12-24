@@ -10,8 +10,8 @@
 `git worktree list --porcelain` の先頭の `worktree` 行が指すパスで、worktreeの中にいても本体を指す
 （worktreeの中を `<repo>` にすると入れ子になり、親を消したときに子の未コミットの変更も消える）。
 子repoのブランチなら子repoの本体で、親の作業ディレクトリには集めない。
-Claude Codeで子repoのブランチを扱うときは、子repoでセッションを起動する。`EnterWorktree` はパスを受け取らず、
-親の作業ディレクトリのセッションから呼ぶと親の側に作られる。
+Claude Codeで子repoのブランチを扱うときは、子repoでセッションを起動する。親の作業ディレクトリのセッションで
+`EnterWorktree` を使って新しいworktreeを作ると、親の側に作られる。
 
 | ホスト | 置き場所 | 作り方 |
 |---|---|---|

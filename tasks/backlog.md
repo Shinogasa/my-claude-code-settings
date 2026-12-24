@@ -627,9 +627,10 @@ heredoc の本文を除く処理の写しが、3つのフックにある（`guar
 cwd が本体のままの worktree セッションを「本体にいる」から外すか。
 worktree から実行されたときに、本体のセッションも出すか、注意を出すか。
 
-### `rules/parallel-worktree.md` の「`EnterWorktree` はパスを受け取らず」が古い
+### 子repoの worktree へ、`EnterWorktree` の `path` で入る形にするか決める
 
-今の `EnterWorktree` には `path` があり、既存の worktree へ入れる（2026-12-23、PR #222 の対応中に見つけた）。
+`rules/parallel-worktree.md` は、子repoのブランチを扱うときに子repoでセッションを起動するよう求めている。
+一方、今の `EnterWorktree` には `path` があり、既存の worktree へ入れる（2026-12-23、PR #222 の対応中に見つけた。rule の古い説明は 2026-12-24 に直した）。
 ツールの説明では、子repoの worktree は「起動した場所から最初に入るとき」に限って対象になっている。実際に入れるかは試していない。
 
 **決めること**: 「子repoのブランチを扱うときは、子repoでセッションを起動する」という決まりを残すか、`path` で入る形に変えるか。
