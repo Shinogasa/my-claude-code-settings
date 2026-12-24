@@ -79,6 +79,8 @@ class HookCase(unittest.TestCase):
         self.agent_def = self.base / "agents" / "jp-doc-reviewer.md"
         self.agent_def.parent.mkdir(parents=True)
         self.agent_def.write_text("---\nname: jp-doc-reviewer\n---\n", encoding="utf-8")
+        self.pr_agent_def = self.base / "agents" / "jp-tech-reviewer.md"
+        self.pr_agent_def.write_text("---\nname: jp-tech-reviewer\n---\n", encoding="utf-8")
         # PR作成の検査は毎回、読み手確認の状態にも触る。どのテストも本物の ~/.claude/state/spec-reader に触れないよう差し替える
         self.reader_state = self.base / "spec-reader-state"
         self.reader_def = self.base / "agents" / "outside-reader.md"
@@ -98,7 +100,8 @@ class HookCase(unittest.TestCase):
     def hook_env(self):
         env = {**os.environ, "JP_DOC_REVIEW_STATE_DIR": str(self.state),
                "JP_DOC_REVIEW_YOMIYASU_SKILL": str(self.skill),
-               "JP_DOC_REVIEW_AGENT_DEF": str(self.agent_def), "SPEC_READER_STATE_DIR": str(self.reader_state),
+               "JP_DOC_REVIEW_AGENT_DEF": str(self.agent_def),
+               "JP_DOC_REVIEW_PR_AGENT_DEF": str(self.pr_agent_def), "SPEC_READER_STATE_DIR": str(self.reader_state),
                "SPEC_READER_AGENT_DEF": str(self.reader_def), **self.env_overrides}
         env.pop("FORCE_COLOR", None)
         return {name: value for name, value in env.items() if value is not None}
@@ -252,7 +255,7 @@ class PrReviewTests(GitRepoCase):
         auto, _, ask = reason.partition("確かめて")
         self.assertIn(str(path), auto)
         self.assertNotIn(str(path), ask)
-        self.assertIn("jp-doc-reviewer", reason)
+        self.assertIn("jp-tech-reviewer", reason)
         self.assertIn("main", reason)
 
     def test_reason_says_the_whole_command_did_not_run(self):
@@ -271,12 +274,38 @@ class PrReviewTests(GitRepoCase):
         self.assertIn("元 → 後", reason)
         self.assertIn("要約せず", reason)
 
+    def test_reason_asks_to_review_the_pr_body_through_a_file(self):
+        self.commit_file("docs/a.md", JP_LONG)
+        reason = self.reason(self.pr())
+        for marker in ("PR本文", "起動の前に", "英数字だけの絶対パス", "--body-file"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, reason)
+
+    def test_old_reviewer_does_not_count_as_the_light_reviewer(self):
+        self.commit_file("docs/a.md", JP_LONG)
+        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
+        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
+        self.transcript(agent_call("jp-doc-reviewer"))
+        self.assertIn("jp-tech-reviewerが起動されないまま", self.pr(transcript=transcript)[1].get("systemMessage", ""))
+
+    def test_missing_yomiyasu_does_not_skip_pr_review(self):
+        # 軽いレビュワーは規範を定義に埋め込んでいて、yomiyasu を使わない
+        self.commit_file("docs/a.md", JP_LONG)
+        self.skill.unlink()
+        self.assertEqual(decision_of(self.pr()), "deny")
+
     def test_document_written_only_by_the_user_needs_confirmation(self):
         path = self.commit_file("docs/mine.md", JP_LONG, claude=False)
         reason = self.reason(self.pr())
         auto, _, ask = reason.partition("確かめて")
         self.assertNotIn(str(path), auto)
         self.assertIn(str(path), ask)
+        self.assertIn("jp-tech-reviewer", ask)  # 含めると決まったときに、どのレビュワーへ渡すかが分かる
+
+    def test_claude_and_user_documents_share_one_launch(self):
+        self.commit_file("docs/a.md", JP_LONG)
+        self.commit_file("docs/mine.md", JP_LONG, claude=False)
+        self.assertIn("起動は全部で1回にまとめる", self.reason(self.pr()))
 
     def test_document_on_the_base_branch_is_not_a_candidate(self):
         self.git("switch", "-q", "main")
@@ -327,124 +356,19 @@ class PrReviewTests(GitRepoCase):
 
     def test_duplicate_invocation_for_the_same_call_does_not_flip_the_decision(self):
         # 1回のBashでフックが2回呼ばれても、止めた直後の呼び出しは黙って通し、次の呼び出しも止め直さない
-        path = self.commit_file("docs/a.md", JP_LONG)
+        self.commit_file("docs/a.md", JP_LONG)
         transcript = self.transcript({"type": "user", "message": {"content": "x"}})
         self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
         self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
-        self.transcript(agent_call("jp-doc-reviewer"))
-        self.record_lint(path)
+        self.transcript(agent_call("jp-tech-reviewer"))
         self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
         self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
 
     def test_second_pr_create_after_review_passes_silently(self):
-        path = self.commit_file("docs/a.md", JP_LONG)
-        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
-        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
-        self.transcript(agent_call("jp-doc-reviewer"))
-        self.record_lint(path)
-        self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
-
-    # リンターが走ったか
-
-    def test_second_pr_create_reports_unlinted_docs(self):
-        linted = self.commit_file("docs/a.md", JP_LONG)
-        self.commit_file("docs/b.md", JP_LONG)
-        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
-        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
-        self.transcript(agent_call("jp-doc-reviewer"))
-        self.record_lint(linted)
-        message, context = self.lint_notice(self.pr(transcript=transcript))
-        self.assertIn("b.md", message)
-        self.assertNotIn("a.md", message)
-        self.assertIn("jp-doc-reviewer", context)
-
-    def test_unlinted_notice_passes_on_the_first_diff(self):
-        # 起動し直したレビュワーにも、1回目と同じ --base の差分で足された行だけを直させる
-        self.commit_file("docs/a.md", JP_LONG)
-        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
-        first = self.pr(transcript=transcript)
-        diff = re.search(r"(/[^\s、]+\.diff)", first[1]["hookSpecificOutput"]["permissionDecisionReason"]).group(1)
-        self.transcript(agent_call("jp-doc-reviewer"))
-        _, context = self.lint_notice(self.pr(transcript=transcript))
-        self.assertIn(diff, context)
-
-    def test_lint_before_the_block_does_not_count(self):
-        path = self.commit_file("docs/a.md", JP_LONG)
-        self.record_lint(path, at=time.time() - 60)
-        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
-        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
-        self.transcript(agent_call("jp-doc-reviewer"))
-        message, _ = self.lint_notice(self.pr(transcript=transcript))
-        self.assertIn("a.md", message)
-
-    def test_broken_line_in_lint_runs_is_skipped(self):
-        path = self.commit_file("docs/a.md", JP_LONG)
-        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
-        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
-        self.transcript(agent_call("jp-doc-reviewer"))
-        with open(self.state / "s1.lint-runs.jsonl", "a", encoding="utf-8") as handle:
-            handle.write('{"path": "途中で切れた\n[1, 2]\n')
-        self.record_lint(path)
-        self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
-
-    def test_line_cut_inside_a_utf8_character_is_skipped(self):
-        # 日本語のパスの文字の途中で書き込みが切れても、ほかの行は数える
-        path = self.commit_file("docs/a.md", JP_LONG)
-        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
-        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
-        self.transcript(agent_call("jp-doc-reviewer"))
-        self.state.mkdir(parents=True, exist_ok=True)
-        with open(self.state / "s1.lint-runs.jsonl", "ab") as handle:
-            handle.write('\n{"path": "/文書'.encode("utf-8")[:-1])  # 「書」の3バイトのうち2バイトで切れる
-        self.record_lint(path)
-        self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
-
-    def test_missing_blocked_at_reports(self):
-        # この変更の前に止めた状態が残っているとき。止めた時刻が分からないので、確かめられなかったとして知らせる
-        path = self.commit_file("docs/a.md", JP_LONG)
-        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
-        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
-        state_path = self.state / "s1.pr-dispatched.json"
-        state = json.loads(state_path.read_text(encoding="utf-8"))
-        state_path.write_text(json.dumps({key: {k: v for k, v in entry.items() if k != "blocked_at"}
-                                          for key, entry in state.items()}), encoding="utf-8")
-        self.transcript(agent_call("jp-doc-reviewer"))
-        self.record_lint(path)
-        message, _ = self.lint_notice(self.pr(transcript=transcript))
-        self.assertIn("a.md", message)
-
-    def test_unlinted_doc_from_other_commits_is_marked_optional(self):
-        # Claude 以外のコミットの文書は、利用者がレビューから外せる。外したなら対応は要らないと添える
-        mine = self.commit_file("docs/a.md", JP_LONG)
-        theirs = self.commit_file("docs/b.md", JP_LONG, claude=False)
-        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
-        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
-        self.transcript(agent_call("jp-doc-reviewer"))
-        _, context = self.lint_notice(self.pr(transcript=transcript))
-        required, _, optional = context.partition("レビューから外した")
-        self.assertIn(str(mine), required)
-        self.assertNotIn(str(theirs), required)
-        self.assertIn(str(theirs), optional)
-
-    def test_only_other_commits_unlinted_does_not_ask_to_repost(self):
-        mine = self.commit_file("docs/a.md", JP_LONG)
-        self.commit_file("docs/b.md", JP_LONG, claude=False)
-        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
-        self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
-        self.transcript(agent_call("jp-doc-reviewer"))
-        self.record_lint(mine)
-        message, context = self.lint_notice(self.pr(transcript=transcript))
-        self.assertIn("b.md", message)
-        self.assertIn("レビューから外した", context)
-        self.assertNotIn("push", context)
-
-    def test_unlinted_notice_is_reported_once(self):
         self.commit_file("docs/a.md", JP_LONG)
         transcript = self.transcript({"type": "user", "message": {"content": "x"}})
         self.assertEqual(decision_of(self.pr(transcript=transcript)), "deny")
-        self.transcript(agent_call("jp-doc-reviewer"))
-        self.lint_notice(self.pr(transcript=transcript))
-        self.transcript({"type": "assistant", "message": {"content": "もう一度"}})
+        self.transcript(agent_call("jp-tech-reviewer"))
         self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
 
     def test_explicit_base_is_used(self):
@@ -609,12 +533,12 @@ class PrReviewTests(GitRepoCase):
         doc = self.commit_file("docs/a.md", JP_LONG)
         diff = self.diff_file_in(self.reason(self.pr()))
         agent = {"session_id": "s1", "cwd": str(self.git_repo), "tool_name": "Agent",
-                 "tool_input": {"subagent_type": "jp-doc-reviewer", "description": "d",
+                 "tool_input": {"subagent_type": "jp-tech-reviewer", "description": "d",
                                 "prompt": f"次を直して。\n- {doc}\n差分: {diff}"}}
         self.assertEqual(self.run_hook("pre-tool-use-agent", agent), (0, {}, ""))
         for path, expected in ((doc, None), (diff, "deny")):
             with self.subTest(path=path):
-                edit = {"session_id": "s1", "tool_name": "Edit", "agent_type": "jp-doc-reviewer",
+                edit = {"session_id": "s1", "tool_name": "Edit", "agent_type": "jp-tech-reviewer",
                         "cwd": str(self.git_repo),
                         "tool_input": {"file_path": str(path), "old_string": "a", "new_string": "b"}}
                 self.assertEqual(decision_of(self.run_hook("pre-tool-use-reviewer-edit", edit)), expected)
@@ -628,10 +552,10 @@ class PrReviewTests(GitRepoCase):
 
     def test_missing_reviewer_skips_review_with_message_once(self):
         self.commit_file("docs/a.md", JP_LONG)
-        self.skill.unlink()
+        self.pr_agent_def.unlink()
         first = self.pr()
         self.assertIsNone(decision_of(first))
-        self.assertIn("yomiyasu", first[1].get("systemMessage", ""))
+        self.assertIn("jp-tech-reviewer", first[1].get("systemMessage", ""))
         self.assertNotIn("systemMessage", self.pr()[1])
 
 
@@ -661,7 +585,7 @@ class PrReaderStageTests(GitRepoCase):
         reason = self.reason(first)
         self.assertIn("outside-reader", reason)
         self.assertIn(str(spec), reason)
-        self.assertNotIn("jp-doc-reviewer", reason)
+        self.assertNotIn("jp-tech-reviewer", reason)
         for item in spec_reader.SELF_REVIEW_ITEMS:
             self.assertIn(item, reason)
         # 起動 → 5項目の順に並べる
@@ -671,9 +595,9 @@ class PrReaderStageTests(GitRepoCase):
         self.transcript(reader_call(spec), agent_result("completed", "toolu_r"))
         second = self.pr(transcript=t)
         self.assertEqual(decision_of(second), "deny")
-        self.assertIn("jp-doc-reviewer", self.reason(second))
+        self.assertIn("jp-tech-reviewer", self.reason(second))
         self.assertEqual(self.message_lines(second, "完了していない"), [])
-        self.transcript(agent_call("jp-doc-reviewer"))
+        self.transcript(agent_call("jp-tech-reviewer"))
         self.assertIsNone(decision_of(self.pr(transcript=t)))
 
     def test_spec_added_after_jp_stop_still_stops_at_reader_stage(self):
@@ -683,7 +607,7 @@ class PrReaderStageTests(GitRepoCase):
         first = self.pr(transcript=t)
         self.assertEqual(decision_of(first), "deny")
         self.assertNotIn("outside-reader", self.reason(first))
-        self.transcript(agent_call("jp-doc-reviewer"))
+        self.transcript(agent_call("jp-tech-reviewer"))
         spec = self.commit_spec()
         second = self.pr(transcript=t)
         self.assertEqual(decision_of(second), "deny")
@@ -721,7 +645,7 @@ class PrReaderStageTests(GitRepoCase):
         result = self.pr()
         self.assertEqual(decision_of(result), "deny")
         self.assertNotIn("outside-reader", self.reason(result))
-        self.assertIn("jp-doc-reviewer", self.reason(result))
+        self.assertIn("jp-tech-reviewer", self.reason(result))
 
     def test_confirmed_spec_is_marked_launch_not_needed_but_still_stops(self):
         spec = self.commit_spec()
@@ -745,7 +669,7 @@ class PrReaderStageTests(GitRepoCase):
         self.transcript({"type": "assistant", "message": {"content": "セルフレビューで直した"}})
         second = self.pr(transcript=t)
         self.assertEqual(decision_of(second), "deny")
-        self.assertIn("jp-doc-reviewer", self.reason(second))
+        self.assertIn("jp-tech-reviewer", self.reason(second))
         self.assertEqual(self.message_lines(second, "完了していない"), [])
 
     def test_spec_changed_after_confirmation_needs_launch(self):
@@ -768,7 +692,7 @@ class PrReaderStageTests(GitRepoCase):
         self.transcript(reader_call(spec), agent_result("completed", "toolu_r"))
         third = self.pr(transcript=t)
         self.assertEqual(decision_of(third), "deny")
-        self.assertIn("jp-doc-reviewer", self.reason(third))
+        self.assertIn("jp-tech-reviewer", self.reason(third))
 
     def test_unreadable_transcript_does_not_count_as_duplicate(self):
         # 大きさが分からない会話記録で、0 == 0 を同じ呼び出しの重複と取り違えて、日本語レビューの段を素通りしない
@@ -782,7 +706,7 @@ class PrReaderStageTests(GitRepoCase):
                 self.assertIn("outside-reader", self.reason(first))
                 second = self.pr(session=session, transcript=transcript)
                 self.assertEqual(decision_of(second), "deny")
-                self.assertIn("jp-doc-reviewer", self.reason(second))
+                self.assertIn("jp-tech-reviewer", self.reason(second))
 
     def test_passing_reader_stage_without_launch_is_reported(self):
         spec = self.commit_spec()
@@ -791,7 +715,7 @@ class PrReaderStageTests(GitRepoCase):
         self.transcript({"type": "assistant", "message": {"content": "起動せずに進める"}})
         second = self.pr(transcript=t)
         self.assertEqual(decision_of(second), "deny")
-        self.assertIn("jp-doc-reviewer", self.reason(second))
+        self.assertIn("jp-tech-reviewer", self.reason(second))
         [line] = self.message_lines(second, "読み手確認が完了していない設計書")
         self.assertIn(spec.name, line)
 
@@ -810,7 +734,7 @@ class PrReaderStageTests(GitRepoCase):
                 self.transcript(reader_call(spec), *entries)
                 second = self.pr(session=session, transcript=t)
                 self.assertEqual(decision_of(second), "deny")
-                self.assertIn("jp-doc-reviewer", self.reason(second))
+                self.assertIn("jp-tech-reviewer", self.reason(second))
                 [line] = self.message_lines(second, "読み手確認が完了していない設計書")
                 self.assertIn(spec.name, line)
         # PR 作成時の段は、確認済みの記録を付けない
@@ -824,7 +748,7 @@ class PrReaderStageTests(GitRepoCase):
                         task_notification("completed", "toolu_r"))
         second = self.pr(transcript=t)
         self.assertEqual(decision_of(second), "deny")
-        self.assertIn("jp-doc-reviewer", self.reason(second))
+        self.assertIn("jp-tech-reviewer", self.reason(second))
         self.assertEqual(self.message_lines(second, "完了していない"), [])
 
     def test_rewording_spec_after_both_stages_does_not_stop_again(self):
@@ -834,7 +758,7 @@ class PrReaderStageTests(GitRepoCase):
         self.assertEqual(decision_of(self.pr(transcript=t)), "deny")
         self.transcript(reader_call(spec), agent_result("completed", "toolu_r"))
         self.assertEqual(decision_of(self.pr(transcript=t)), "deny")
-        self.transcript(agent_call("jp-doc-reviewer"))
+        self.transcript(agent_call("jp-tech-reviewer"))
         self.commit_spec(JP_LONG.replace("テスト用", "試験用"))
         self.transcript({"type": "assistant", "message": {"content": "言い回しを直した"}})
         self.assertIsNone(decision_of(self.pr(transcript=t)))
@@ -857,7 +781,7 @@ class PrReaderStageTests(GitRepoCase):
         [line] = self.message_lines((code, output, ""), "outside-reader")
         self.assertIn(spec.name, line)
         # 日本語レビューの段の警告も、同じ1回の出力にまとめる
-        self.assertIn("jp-doc-reviewer", output["systemMessage"])
+        self.assertIn("jp-tech-reviewer", output["systemMessage"])
 
     def test_missing_reader_definition_skips_with_message(self):
         # 定義が無いのに、存在しないエージェントの起動を求めない（ブランチの切り替え、setup.sh の未実行）
@@ -866,7 +790,7 @@ class PrReaderStageTests(GitRepoCase):
         result = self.pr()
         self.assertEqual(decision_of(result), "deny")
         self.assertNotIn("outside-reader", self.reason(result))
-        self.assertIn("jp-doc-reviewer", self.reason(result))
+        self.assertIn("jp-tech-reviewer", self.reason(result))
         [line] = self.message_lines(result, "outside-reader の定義が見つからない")
         self.assertIn("setup.sh", line)
 
@@ -1114,6 +1038,29 @@ class ReviewerAllowTests(HookCase):
         (self.repo / "link.md").symlink_to(target)
         self.agent("./link.md")
         self.assertEqual(self.allowed(), [os.path.realpath(target)])
+
+    def test_light_reviewer_paths_are_recorded_without_snapshots(self):
+        doc = self.write_file("docs/a.md", "x")
+        body = self.write_file("pr-body.md", "本文", root=self.base / "scratch")
+        self.agent(f"{doc} と {body} を直して", subagent_type="jp-tech-reviewer")
+        self.assertEqual(self.allowed(), [os.path.realpath(doc), os.path.realpath(body)])
+        self.assertFalse((self.state / "sources").exists())  # 原文の写しは、リンターの差分の検査だけが使う
+
+    def test_missing_pr_body_file_is_not_recorded(self):
+        doc = self.write_file("docs/a.md", "x")
+        self.agent(f"{doc} と {self.base}/scratch/none.md を直して", subagent_type="jp-tech-reviewer")
+        self.assertEqual(self.allowed(), [os.path.realpath(doc)])
+
+    def test_two_reviewers_in_one_session_share_the_list(self):
+        first, second = self.write_file("docs/a.md", "x"), self.write_file("docs/b.md", "x")
+        self.agent(f"{first} を直して")
+        self.agent(f"{second} を直して", subagent_type="jp-tech-reviewer")
+        self.assertEqual(self.allowed(), [os.path.realpath(first), os.path.realpath(second)])
+
+    def test_light_reviewer_without_paths_is_denied_by_its_name(self):
+        result = self.agent("README.md を直して", subagent_type="jp-tech-reviewer")
+        self.assertEqual(decision_of(result), "deny")
+        self.assertIn("jp-tech-reviewer", result[1]["hookSpecificOutput"]["permissionDecisionReason"])
 
     def test_other_subagent_types_are_not_recorded(self):
         self.write_file("docs/a.md", "x")
@@ -1387,7 +1334,7 @@ class ReviewerEditTests(HookCase):
         scripts.mkdir()
         (scripts / "yomiyasu_lint.py").write_text("", encoding="utf-8")
         protected = [self.skill, scripts / "yomiyasu_lint.py", HOOK, HOOK.parent / "hook_support.py", LINT_WRAPPER,
-                     self.agent_def,
+                     self.agent_def, self.pr_agent_def,
                      *(self.claude_home / name for name in ("settings.json", "settings.local.json", "settings.personal.json"))]
         self.allow(*protected)
         for path in protected:
@@ -1635,6 +1582,32 @@ class ConfluenceTests(HookCase):
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
         self.record_lint(self.draft_of())
         self.assertEqual(self.pre(self.REVIEWED, pageId="9", transcript=transcript), (0, {}, ""))
+
+    def test_broken_line_in_lint_runs_is_skipped(self):
+        transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        with open(self.state / "s1.lint-runs.jsonl", "a", encoding="utf-8") as handle:
+            handle.write('{"path": "途中で切れた\n[1, 2]\n')
+        self.record_lint(self.draft_of())
+        self.assertEqual(self.pre(self.REVIEWED, pageId="9", transcript=transcript), (0, {}, ""))
+
+    def test_line_cut_inside_a_utf8_character_is_skipped(self):
+        # 日本語のパスの文字の途中で書き込みが切れても、ほかの行は数える
+        transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        with open(self.state / "s1.lint-runs.jsonl", "ab") as handle:
+            handle.write('\n{"path": "/文書'.encode("utf-8")[:-1])  # 「書」の3バイトのうち2バイトで切れる
+        self.record_lint(self.draft_of())
+        self.assertEqual(self.pre(self.REVIEWED, pageId="9", transcript=transcript), (0, {}, ""))
+
+    def test_missing_blocked_at_reports(self):
+        # 止めた時刻が分からない状態では、確かめられなかったとして知らせる
+        transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.record_lint(self.draft_of())
+        state_path = self.state / "s1.confluence.json"
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state_path.write_text(json.dumps({key: {k: v for k, v in entry.items() if k != "blocked_at"}
+                                          for key, entry in state.items()}), encoding="utf-8")
+        message, _ = self.lint_notice(self.pre(self.REVIEWED, title="設計メモ", pageId="9", transcript=transcript))
+        self.assertIn("設計メモ", message)
 
     def test_asks_when_reviewer_was_not_invoked(self):
         transcript = self.blocked_then_reviewed("9")

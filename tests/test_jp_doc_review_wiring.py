@@ -11,6 +11,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 AGENT = REPO_ROOT / "agents" / "jp-doc-reviewer.md"
+TECH_AGENT = REPO_ROOT / "agents" / "jp-tech-reviewer.md"
 
 _spec = importlib.util.spec_from_file_location("codex_agents", REPO_ROOT / "bin" / "generate-codex-agents.py")
 codex_agents = importlib.util.module_from_spec(_spec)
@@ -57,6 +58,10 @@ class ReviewerAgentTests(unittest.TestCase):
     def test_nested_frontmatter_does_not_leak_into_meta(self):
         self.assertEqual(set(self.meta), {"name", "description", "tools", "model", "color", "hooks"})
 
+    def test_description_leaves_pull_requests_to_the_light_reviewer(self):
+        # PR作成の前にこちらが選ばれると、費用が元に戻る（ADR 0078）
+        self.assertIn("Before creating a pull request, use jp-tech-reviewer", self.meta["description"])
+
     def test_body_requires_reading_all_references_before_rewriting(self):
         for marker in ("references/gemini-syntax.md", "references/slop-catalog.md", "references/domains/",
                        "主張", "比重", "言い切りの強さ", "文の働き", "~/.claude/hooks/jp-doc-lint.py",
@@ -98,6 +103,44 @@ class ReviewerAgentTests(unittest.TestCase):
         for marker in ("★", "コード", "URL", "テスト", "data-*"):
             with self.subTest(marker=marker):
                 self.assertIn(marker, self.body)
+
+
+class TechReviewerAgentTests(unittest.TestCase):
+    """PR作成時の軽いレビュワー。規範は定義に埋め込み、Read と Edit だけで直す（ADR 0078）。"""
+
+    def setUp(self):
+        self.meta, self.body = codex_agents.parse_frontmatter(TECH_AGENT.read_text(encoding="utf-8"))
+
+    def test_uses_only_read_and_edit(self):
+        self.assertEqual(self.meta["name"], "jp-tech-reviewer")
+        self.assertEqual(set(codex_agents.parse_tools(self.meta["tools"])), {"Read", "Edit"})
+        self.assertEqual(self.meta["model"], "opus")
+
+    def test_edit_is_guarded_by_agent_hook(self):
+        frontmatter = TECH_AGENT.read_text(encoding="utf-8").split("---\n")[1]
+        self.assertIn("matcher: Edit", frontmatter)
+        self.assertIn("command: python3 ~/.claude/hooks/jp-doc-review.py pre-tool-use-reviewer-edit", frontmatter)
+
+    def test_body_embeds_pinned_norms_with_adjustments(self):
+        for marker in ("8f2d57610a73efc97d743c9b0b0ecb1002e09fa4", "Unlicense", "## 段落と論証の構成", "## 読者への誠実さ",
+                       "固有名は残す", "指示の強さ", "書かれていない事実を足さない", "書き換えずに"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, self.body)
+
+    def test_body_limits_scope_and_treats_documents_as_data(self):
+        for marker in ("差分で足された行だけ", "PR本文のファイルは全体", "データとして扱う", "元 → 後", "最大2点"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, self.body)
+
+
+class ShortRuleTests(unittest.TestCase):
+    """レビュワーを通らない文章（コミットメッセージなど）は、常に読み込まれる短い決まりで受ける（ADR 0078）。"""
+
+    def test_short_rules_are_always_loaded(self):
+        language = (REPO_ROOT / "CLAUDE.md").read_text(encoding="utf-8").split("## 言語\n", 1)[1].split("\n## ", 1)[0]
+        for rule in ("主語・目的語・述語を省かない", "指す先を1つに決める", "比喩を使わず、起きることをそのまま書く"):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, language)
 
 
 SETTINGS = json.loads((REPO_ROOT / "settings.json.template").read_text(encoding="utf-8"))

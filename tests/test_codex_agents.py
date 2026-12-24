@@ -27,6 +27,7 @@ VALID_SANDBOX = {"read-only", "workspace-write"}
 VALID_REASONING_EFFORTS = {"low", "medium", "high", "max"}
 EXPECTED_PROFILES = {
     "jp-doc-reviewer": ("gpt-6-sol", "high"),
+    "jp-tech-reviewer": ("gpt-6-sol", "high"),
     "outside-reader": ("gpt-6-sol", "high"),
     "principle-reviewer": ("gpt-6-sol", "high"),
     "security-reviewer": ("gpt-6-sol", "high"),

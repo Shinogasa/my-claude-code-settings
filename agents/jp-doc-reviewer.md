@@ -1,6 +1,6 @@
 ---
 name: jp-doc-reviewer
-description: Reviews Japanese documents (Markdown, config files, Confluence drafts) with the yomiyasu skill and rewrites them into natural Japanese without changing their meaning. Use when a hook or the user asks to review Japanese documents. When a hook gates a send by writing the outgoing body to a draft, review once, on that draft, after the hook stops the send; until then, discuss the text with the user unreviewed.
+description: Reviews Japanese documents (Markdown, config files, Confluence drafts) with the yomiyasu skill and rewrites them into natural Japanese without changing their meaning. Use when the hook that gates Confluence posts asks for it, or when the user asks to polish a Japanese document. Before creating a pull request, use jp-tech-reviewer instead. When a hook gates a send by writing the outgoing body to a draft, review once, on that draft, after the hook stops the send; until then, discuss the text with the user unreviewed.
 tools: [Read, Edit, Bash, Grep]
 model: opus
 color: green

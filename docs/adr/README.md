@@ -116,7 +116,7 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0022](0022-legacy-skills-parent-link-migration.md) | 旧形式の skills 親symlinkを setup.sh が自動移行する | 2026-09-30 | accepted |
 | [0023](0023-codex-personal-profile-key-ownership.md) | Codex個人プロファイルの所有をキー単位で分ける | 2026-10-01 | superseded by 0026 |
 | [0024](0024-jp-doc-review-hook.md) | 日本語文書のレビューとスキルの読み込み確認をフックで行う | 2026-10-01 | accepted |
-| [0025](0025-jp-doc-review-at-pr-creation.md) | 日本語文書のレビューの時機をPR作成時に移す | 2026-10-04 | accepted |
+| [0025](0025-jp-doc-review-at-pr-creation.md) | 日本語文書のレビューの時機をPR作成時に移す | 2026-10-04 | accepted（レビュワーと対象は0078で部分置換） |
 | [0026](0026-codex-separate-personal-home.md) | Codexの個人用に `CODEX_HOME` を分ける | 2026-10-04 | accepted |
 | [0027](0027-code-learning-focus-area-cap.md) | 本人が宣言した重点学習領域だけコード学習の上限を上げる | 2026-10-08 | superseded by 0068 |
 | [0028](0028-work-principles-delivery.md) | 仕事の原則集を、書き出したコピーと独立したレビュワーで届ける | 2026-10-08 | accepted |
@@ -169,3 +169,4 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0075](0075-no-red-commit.md) | TDDのREDではコミットせず、証拠をGREENのコミットメッセージに残す | 2026-12-22 | accepted |
 | [0076](0076-retire-ecc-assets-for-opus-5-6.md) | ECC由来の資産を `security-reviewer` だけにし、指示を Opus 5.6 の挙動に合わせる | 2026-12-22 | accepted |
 | [0077](0077-remove-claude-code-best-practice.md) | submodule `claude-code-best-practice` を外し、Claude Code の仕様は公式ドキュメントで確かめる | 2026-12-23 | accepted |
+| [0078](0078-pr-review-with-light-reviewer.md) | PR作成時の日本語レビューを、規範を埋め込んだ軽いレビュワーで行う | 2026-12-24 | accepted |

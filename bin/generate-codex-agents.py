@@ -22,6 +22,7 @@ OUTPUT_DIR = REPO_ROOT / "codex" / "agents"
 # 独立に割り当てる。動的な昇降条件は codex/MODEL_ROUTING.md が定める。
 CODEX_AGENT_PROFILES = {
     "jp-doc-reviewer": ("gpt-6-sol", "high"),
+    "jp-tech-reviewer": ("gpt-6-sol", "high"),
     "outside-reader": ("gpt-6-sol", "high"),
     "principle-reviewer": ("gpt-6-sol", "high"),
     "security-reviewer": ("gpt-6-sol", "high"),
