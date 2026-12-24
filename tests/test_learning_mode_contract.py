@@ -318,10 +318,11 @@ class TestAdrLanguageReason(unittest.TestCase):
 class TestOutputReport(unittest.TestCase):
     """学習とは別に残る、完了報告と出力スタイルの契約。"""
 
-    def test_review_and_design_style_is_retired(self):
-        """学習と重複していた出力スタイルを、ファイルと既定設定の両方から外す。"""
-        self.assertFalse((ROOT / "output-styles" / "review-and-design.md").exists())
+    def test_output_styles_are_retired(self):
+        """使っていない出力スタイルを、ファイル・既定設定・setup.sh のリンク定義から外す。"""
+        self.assertFalse((ROOT / "output-styles").exists())
         self.assertNotIn("outputStyle", SETTINGS)
+        self.assertNotIn("output-styles", SETUP)
 
     def test_completion_report_lists_three_items(self):
         """学習イベントの外でも、AIの仕事をレビューできる材料を完了報告に残す。"""

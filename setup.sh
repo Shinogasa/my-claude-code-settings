@@ -248,7 +248,7 @@ build_targets() {
   local skill
   if selected_claude; then
     add_link_target claude "$SCRIPT_DIR/CLAUDE.md" "$CLAUDE_DIR/CLAUDE.md"
-    for source in commands rules statusline.js output-styles agents hooks bin; do
+    for source in commands rules statusline.js agents hooks bin; do
       add_link_target claude "$SCRIPT_DIR/$source" "$CLAUDE_DIR/$source"
     done
     while IFS= read -r skill; do

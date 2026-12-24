@@ -21,7 +21,7 @@ REPOSITORY_PATHS = (
     ".gitmodules", "CLAUDE.md", "README.md", "settings.json.template",
     "env.json.template", "setup.sh", "statusline.js",
     ".githooks", "agents", "bin", "codex", "commands", "hooks", "manifests",
-    "output-styles", "personas", "rules", "skills",
+    "personas", "rules", "skills",
 )
 CAN_CLONE = sys.platform == "darwin"
 

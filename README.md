@@ -61,7 +61,6 @@ bash setup.sh --claude
 | `bin/` | `~/.claude/bin/` | 起動ラッパー。`ccp` と `cxp` は個人アカウントで起動し、`claude-headless` は親と同じプロファイルで `claude -p` を起動する。`persona` は応答の口調を切り替える |
 | `hooks/` | `~/.claude/hooks/` | 危険コマンドブロック等のhooksスクリプト（Claude向けrtkフックはsettings.json.template側で管理） |
 | `statusline.js` | `~/.claude/statusline.js` | ステータスライン表示スクリプト |
-| `output-styles/` | `~/.claude/output-styles/` | カスタムアウトプットスタイル |
 
 - 所有権を確認できる管理対象は何度実行しても安全（冪等）
 - 未管理の既存ファイルとの衝突は、通常は変更せず停止する
@@ -257,7 +256,6 @@ Codex側ではpolicyで無効とする。詳細と全プラグインの判定は
 | `agents/` | Markdownを正本にし、`bin/generate-codex-agents.py` でモデル＋推論強度を明示した `codex/agents/*.toml` を生成する |
 | `hooks/` | スクリプト本体は共有し、イベント定義を `settings.json.template` と `codex/hooks.json` に分ける |
 | RTK | Claudeは`PreToolUse` hook、Codexは`AGENTS.md` + `RTK.md`の公式方式を使う |
-| `output-styles/` | Codexへ直接は配らない。必要な挙動をAGENTS、skills、plugin hooksへ分解する |
 | `statusline.js` | Claude payload専用。Codexには組み込み `/statusline` があるため別設定として扱う |
 | `settings.json` | Codexは `~/.codex/config.toml`。認証値を含むためファイル全体をリポジトリ管理しない |
 | Claude由来plugins | Codex側で互換性を再判定する。cacheの存在やClaude側enabledを実行許可とみなさない |
@@ -560,8 +558,6 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 │   ├── codex-model-switch.py    #   旧親モデル切替の診断・復旧
 │   ├── audit-codex-plugins.py   #   Codex plugin policyの監査
 │   └── configure_codex_*.py     #   Codexの config.toml へSSH署名とsubagent既定値を設定する
-├── output-styles/               # カスタムアウトプットスタイル
-│   └── fast.md                  #   高速実行（説明最小限）
 ├── learning/                    # 旧学習ログ（読み取り専用。新規記録は専用学習store）
 │   ├── entries/                 #   旧設計Predictの記録
 │   └── code/                    #   旧コード学習のschema（読み取り用）
