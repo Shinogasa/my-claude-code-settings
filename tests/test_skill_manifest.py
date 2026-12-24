@@ -305,13 +305,13 @@ class TestMattPocockSkillSubmodule(unittest.TestCase):
             self.assertNotIn("grill-me", manifest[host])
 
 
-# フォークの元にした上流のファイルの blob ハッシュ（mattpocock-skills 4ae2317）
+# フォークに取り込み済みの上流のファイルの blob ハッシュ（mattpocock-skills 688f28b）
 GRILLING_UPSTREAM_BLOBS = {
-    "skills/productivity/grilling/SKILL.md": "d2f09a18e6a6c65c55f1271ba08dfeaf06f0bed3",
+    "skills/productivity/grilling/SKILL.md": "bfbc297f16d840487f8682b91d40cd8004b1f8ce",
     "skills/productivity/grilling/agents/openai.yaml": "ddbdb96139c0c1dfe6bca698f39d0465674b8a39",
 }
 HANDOFF_UPSTREAM_BLOBS = {
-    "skills/productivity/handoff/SKILL.md": "a224edc643a20ddb989f9bca1547440169159810",
+    "skills/productivity/handoff/SKILL.md": "d71825f2bcfb10e2f60ef00866952c9d28213584",
     "skills/productivity/handoff/agents/openai.yaml": "6e1d8da121beceddc2f9ec7fa8714c1d914dd11a",
 }
 
@@ -331,7 +331,7 @@ def assert_upstream_unchanged_since_fork(case, blobs, skill, adr):
             case.assertEqual(result.returncode, 0, f"上流を読めなかった: {result.stderr.strip()}")
             case.assertEqual(
                 result.stdout.strip(), expected,
-                f"上流の {upstream_path} がフォークの元（4ae2317）から変わった。"
+                f"上流の {upstream_path} が、取り込み済みの版（688f28b）から変わった。"
                 f"差分を読んで skills/{skill} に取り込み、ハッシュを更新する（{adr}）",
             )
 
@@ -398,6 +398,12 @@ class TestGrillingFork(unittest.TestCase):
         # 学習モードは ADR 0073 で「予想とのずれ」に変わった。grilling 中に予想を重ねて頼まない
         self.assertIn("do not ask for separate learning-mode predictions", text)
 
+    def test_does_not_ask_ahead_while_exploring(self):
+        # 調査の途中で先に質問を出すと、ユーザーが答えを書いている間に質問が変わる（上流 #1553、#1574）
+        text = self.skill_md.read_text(encoding="utf-8")
+        self.assertNotIn("Don't block on it", text)
+        self.assertIn("every fact looked up", text)
+
     def test_upstream_unchanged_since_fork(self):
         assert_upstream_unchanged_since_fork(self, GRILLING_UPSTREAM_BLOBS, "grilling", "ADR 0057")
 
@@ -422,6 +428,11 @@ class TestHandoffFork(unittest.TestCase):
         self.assertIn("disable-model-invocation: true", text)
         openai = (self.skill_dir / "agents" / "openai.yaml").read_text(encoding="utf-8")
         self.assertIn("allow_implicit_invocation: false", openai)
+
+    def test_starts_with_written_time(self):
+        # 引き継ぎ先が、書いた後に動いたブランチや PR の状態を確かめずに使わないようにする（上流から取り込み）
+        self.assertIn("Start the document with the date and time you wrote it",
+                      self.skill_md.read_text(encoding="utf-8"))
 
     def test_upstream_unchanged_since_fork(self):
         assert_upstream_unchanged_since_fork(self, HANDOFF_UPSTREAM_BLOBS, "handoff", "ADR 0054")

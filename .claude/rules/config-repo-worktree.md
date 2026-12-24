@@ -12,11 +12,12 @@ worktreeの共通の決まり（置き場所など）は `rules/parallel-worktre
 ## 本体で作業するパス
 
 `setup.sh` がシンボリックリンクを張る元のパス。**正本は `setup.sh` のリンク定義（`add_link_target`）** で、
-次は2026-10-09時点の写しである。
+次は2026-12-24時点の写しである。
 
-- `CLAUDE.md`、`rules/`、`hooks/`、`agents/`、`commands/`、`output-styles/`、`bin/`、`statusline.js`、`skills/<各skill>`
+- `CLAUDE.md`、`rules/`、`hooks/`、`agents/`、`commands/`、`bin/`、`statusline.js`、`skills/<各skill>`
 - `codex/` のうちリンクするもの（`RTK.md`、`MODEL_ROUTING.md`、`hooks.json`、`agents/`）
-- サブモジュール `codex-cli-best-practice`
+- サブモジュール `codex-cli-best-practice` と、`skills/` のリンク先になっている
+  `agent-toolkit-for-aws`、`mattpocock-skills`、`vendor/yomiyasu`
 - `mods/` と `.claude-plugin/`。リンクではなく、手元のフォルダのマーケットプレイスとして本体のフォルダそのものが読まれる（ADR 0059）。
   worktree で直したときは、`claude --plugin-dir <worktree>/mods/<mod名>` で読み込めばマージ前に確かめられる
 

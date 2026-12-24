@@ -38,7 +38,7 @@ class WorktreeLocationContract(unittest.TestCase):
         self.assertNotIn("--show-toplevel", self.text)
 
     def test_claude_child_repo_session_starts_in_child(self):
-        # EnterWorktree はパスを受け取らない。親の作業ディレクトリのセッションから呼ぶと親に作られる
+        # 親の作業ディレクトリのセッションで EnterWorktree を使って新しく作ると、親の側に作られる
         self.assertIn("子repoでセッションを起動する", self.text)
 
     def test_ignore_check_before_create(self):
