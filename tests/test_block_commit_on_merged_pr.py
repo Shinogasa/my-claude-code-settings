@@ -113,7 +113,8 @@ class MergedPrHookTests(unittest.TestCase):
 
     def test_commit_after_separator_or_prefix_is_checked(self):
         merged = [{"number": 3, "state": "MERGED", "url": "u"}]
-        for command in ("git add . && git commit -m x", "GIT_EDITOR=true git commit", "git -c a=b commit -m x"):
+        for command in ("git add . && git commit -m x", "GIT_EDITOR=true git commit", "git -c a=b commit -m x",
+                        "git --config-env core.editor=GIT_EDITOR commit -m x"):
             with self.subTest(command=command):
                 self.assertEqual(self.decision(self.run_hook(command, prs=merged)[1]), "deny")
 
@@ -159,6 +160,20 @@ class MergedPrHookTests(unittest.TestCase):
                 reason = output["hookSpecificOutput"]["permissionDecisionReason"]
                 self.assertIn("merged-branch", reason)
                 self.assertIn(str(merged), reason)
+
+    def test_cd_in_subshell_applies_only_inside_it(self):
+        merged = self.make_repo("merged", "merged-branch", "MERGED")
+        opened = self.make_repo("opened", "opened-branch", "OPEN")
+        for cwd, command, expected in (
+            (opened, f"(cd {merged} && git status); git commit -m x", None),
+            (opened, f"(cd {merged} && git status) && git commit -m x", None),
+            (merged, f"(cd {opened} && git commit -m x)", None),
+            (merged, f"(cd {opened} && git status); git commit -m x", "deny"),
+            (opened, f"(cd {merged} && git commit -m x)", "deny"),
+            (opened, f"(cd {opened} && (cd {merged} && git commit -m x))", "deny"),
+        ):
+            with self.subTest(cwd=cwd.name, command=command):
+                self.assertEqual(self.decision(self.run_hook(command, cwd=cwd)[1]), expected)
 
     def test_every_commit_in_one_command_is_checked(self):
         merged = self.make_repo("merged", "merged-branch", "MERGED")

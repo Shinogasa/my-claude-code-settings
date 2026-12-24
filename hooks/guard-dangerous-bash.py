@@ -114,7 +114,7 @@ MERGE_STOP_OPTIONS = {"--abort", "--quit"}
 BRANCH_SWITCH_SUBCOMMANDS = {"switch", "checkout"}
 # 値を伴う git のグローバルオプション (サブコマンド探索時に2トークン読み飛ばす)
 GIT_GLOBAL_OPTS_WITH_VALUE = {
-    "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path",
+    "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env",
 }
 # 存在すれば --no-verify のスキップ対象となる検証フック
 VERIFICATION_HOOKS = ("pre-commit", "commit-msg", "prepare-commit-msg", "pre-push")

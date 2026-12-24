@@ -58,11 +58,18 @@ def commit_directories(command: str, cwd: str) -> Set[Optional[str]]:
     candidates = {os.path.abspath(cwd)}
     seen, directories = set(candidates), set()
     cdpath_possible = "CDPATH" in command or bool(os.environ.get("CDPATH"))
+    outer = []  # 外側のシェルの状態。サブシェルの中の cd は、括弧を出ると効かない
     for previous_op, words, next_op, _raw in guard.split_with_operators(tokens):
+        for char in previous_op:
+            if char == "(":
+                outer.append((candidates, seen))
+            elif char == ")" and outer:
+                candidates, seen = outer.pop()
+        previous_op = previous_op.replace("(", "").replace(")", "")  # 残りは、括弧の無いコマンドと同じ区切りとして扱う
         if guard.operator_kind(previous_op) in ("SEQ", "BREAK"):
             candidates = set(seen)
         candidates = guard.apply_directory_change(previous_op, words, next_op, candidates, cdpath_possible)
-        seen |= candidates
+        seen = seen | candidates  # 外側に積んだ集合を書き換えない
         if guard.is_git_commit(words):
             targets = guard.git_target_dirs(words, candidates)
             # 移動先を決められない cd の後は、移動前の場所も候補に残る。そこを調べても当て推量になるので外す
