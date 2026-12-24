@@ -422,6 +422,7 @@ frontmatterのmodelとeffortを使う。
             ("gpt-5.6-luna", "ultra"),
             ("gpt-6-luna", "ultra"),
             ("gpt-6-sol", "ultra"),
+            ("gpt-6.2-sol", "ultra"),
             ("gpt-5.5", "max"),
         ):
             with self.subTest(model=model, effort=effort):
@@ -442,6 +443,10 @@ frontmatterのmodelとeffortを使う。
             ("gpt-6-sol", "medium"),
             ("gpt-6-sol", "high"),
             ("gpt-6-astra", "high"),
+            ("gpt-6.2-sol", "medium"),
+            ("gpt-6.2-sol", "high"),
+            ("gpt-6.2-sol", "max"),
+            ("gpt-6.3-astra", "high"),
         ):
             with self.subTest(model=model, effort=effort):
                 self.write_handoff(

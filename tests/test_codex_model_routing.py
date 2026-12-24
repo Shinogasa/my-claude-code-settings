@@ -28,9 +28,15 @@ class CodexModelRoutingTests(unittest.TestCase):
         for effort in ('low', 'medium', 'high', 'max'):
             with self.subTest(effort=effort):
                 self.assertIn(effort, self.text)
-        for model in ('gpt-6-luna', 'gpt-6-sol', 'gpt-6-astra'):
+        for model in ('gpt-6-luna', 'gpt-6.2-sol', 'gpt-6.3-astra'):
             with self.subTest(model=model):
                 self.assertIn(model, self.text)
+
+    def test_astra_is_used_only_in_personal_codex_home(self):
+        """Astra を使えない環境があるので、昇格先を CODEX_HOME で分ける。"""
+        section = self.text.split('### Solで足りないときの昇格先', 1)[1].split('\n## ', 1)[0]
+        self.assertRegex(section, r"\| 個人用[^\n]*`~/\.codex-personal`[^\n]*`gpt-6\.3-astra` \+ `high`")
+        self.assertRegex(section, r"\| それ以外[^\n]*`gpt-6\.2-sol` \+ `max`")
 
     def test_user_confirmation_is_limited_to_existing_boundaries(self):
         self.assertIn('rules/security-review-policy.md', self.text)
@@ -61,7 +67,7 @@ class CodexModelRoutingTests(unittest.TestCase):
         self.assertIn('通常の意味的セキュリティレビュー', self.text)
         self.assertRegex(
             self.text,
-            r"通常の意味的セキュリティレビュー[^\n]*`gpt-6-sol`[^\n]*`high`",
+            r"通常の意味的セキュリティレビュー[^\n]*`gpt-6\.2-sol`[^\n]*`high`",
         )
         self.assertIn('Critical', self.text)
         self.assertIn('Confidence: insufficient', self.text)

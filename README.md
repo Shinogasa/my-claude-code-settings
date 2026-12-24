@@ -276,7 +276,7 @@ Codex側ではpolicyで無効とする。詳細と全プラグインの判定は
 各custom agentはモデルと推論強度を明示し、親AIは`~/.codex/MODEL_ROUTING.md`に従って
 深さ不足・探索範囲不足・設計判断不足を分けて自律的に昇降する。
 security boundaryに一致する通常の意味レビューは、OpenAI公式のモデル選択指針を踏まえて
-`security-reviewer`の`gpt-6-sol` + `high` + `read-only`を使う。
+`security-reviewer`の`gpt-6.2-sol` + `high` + `read-only`を使う。
 
 別モデルへ実装・探索・修正・レビューを移す前には、
 `.superpowers/handoffs/<task-id>.md`を作成する。Superpowersのtask brief / review packageが
