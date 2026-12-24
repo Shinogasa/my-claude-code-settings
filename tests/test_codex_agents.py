@@ -26,11 +26,11 @@ REQUIRED_FIELDS = ("name", "description", "developer_instructions")
 VALID_SANDBOX = {"read-only", "workspace-write"}
 VALID_REASONING_EFFORTS = {"low", "medium", "high", "max"}
 EXPECTED_PROFILES = {
-    "jp-doc-reviewer": ("gpt-6-sol", "high"),
-    "jp-tech-reviewer": ("gpt-6-sol", "high"),
-    "outside-reader": ("gpt-6-sol", "high"),
-    "principle-reviewer": ("gpt-6-sol", "high"),
-    "security-reviewer": ("gpt-6-sol", "high"),
+    "jp-doc-reviewer": ("gpt-6.2-sol", "high"),
+    "jp-tech-reviewer": ("gpt-6.2-sol", "high"),
+    "outside-reader": ("gpt-6.2-sol", "high"),
+    "principle-reviewer": ("gpt-6.2-sol", "high"),
+    "security-reviewer": ("gpt-6.2-sol", "high"),
 }
 EXPECTED_SECURITY_BOUNDARIES = {
     "authentication",
@@ -144,7 +144,7 @@ class TestPermissionMapping(unittest.TestCase):
         data = tomllib.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(
             (data["model"], data["model_reasoning_effort"]),
-            ("gpt-6-sol", "high"),
+            ("gpt-6.2-sol", "high"),
         )
         self.assertEqual(data["sandbox_mode"], "read-only")
 

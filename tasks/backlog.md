@@ -329,7 +329,7 @@ Claude Code だけにある仕組みを広げるか:
 
 モデルと agent の定義:
 
-- `codex/agents/*.toml` は4件とも `gpt-6-sol`・high のまま。新しい世代へ上げるか、role ごとに何を根拠に選ぶか（ADR 0018・0064）
+- `codex/agents/*.toml` は5件とも `gpt-6.2-sol`・high である。role ごとに何を根拠にモデルと推論強度を選ぶか（ADR 0018・0064）
 - 世代交代のたびに、生成元・validator・setup の既定値・文書・テストを別々に直している。基準のペアを1か所に寄せるか
 - 生成した agent が、実際に指定のモデル・推論強度・sandbox で動くかを確かめる（`docs/codex-runtime-smoke-test.md`）
 - `outside-reader` は、モデルか推論強度が親と違うと、設計書を読む前に受信ガード（ADR 0011）で止まる。例外にするか

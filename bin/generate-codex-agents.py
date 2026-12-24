@@ -21,11 +21,11 @@ OUTPUT_DIR = REPO_ROOT / "codex" / "agents"
 # Claude Code の model / effort は同ホスト向けの指定なので、Codex側は役割の性質から
 # 独立に割り当てる。動的な昇降条件は codex/MODEL_ROUTING.md が定める。
 CODEX_AGENT_PROFILES = {
-    "jp-doc-reviewer": ("gpt-6-sol", "high"),
-    "jp-tech-reviewer": ("gpt-6-sol", "high"),
-    "outside-reader": ("gpt-6-sol", "high"),
-    "principle-reviewer": ("gpt-6-sol", "high"),
-    "security-reviewer": ("gpt-6-sol", "high"),
+    "jp-doc-reviewer": ("gpt-6.2-sol", "high"),
+    "jp-tech-reviewer": ("gpt-6.2-sol", "high"),
+    "outside-reader": ("gpt-6.2-sol", "high"),
+    "principle-reviewer": ("gpt-6.2-sol", "high"),
+    "security-reviewer": ("gpt-6.2-sol", "high"),
 }
 
 # 書き込み系ツールを持つエージェントだけ workspace-write にする。
