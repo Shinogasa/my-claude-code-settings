@@ -21,27 +21,36 @@ class MergedPrHookTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name).resolve()
-        self.repo = self.base / "repo"
-        self.repo.mkdir()
-        self.git("init", "-q", "-b", "main")
-        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid",
-                 "commit", "-q", "--allow-empty", "-m", "init")
-        self.git("switch", "-q", "-c", "feature")
-        # スタブの gh。GH_STUB_OUTPUT を返し、GH_STUB_EXIT で終了する。呼ばれた引数を記録する
+        self.repo = self.make_repo("repo", "feature")
+        # スタブの gh。実行した場所に gh-prs.json があればその中身を、無ければ GH_STUB_OUTPUT を返し、
+        # GH_STUB_EXIT で終了する。呼ばれた引数を記録する
         self.bindir = self.base / "bin"
         self.bindir.mkdir()
         self.calls = self.base / "gh-calls.log"
         stub = self.bindir / "gh"
         stub.write_text(
             '#!/bin/sh\nprintf "%s\\n" "$*" >> "$GH_STUB_LOG"\n'
-            'printf "%s" "${GH_STUB_OUTPUT:-[]}"\nexit "${GH_STUB_EXIT:-0}"\n',
+            'if [ -f gh-prs.json ]; then cat gh-prs.json; else printf "%s" "${GH_STUB_OUTPUT:-[]}"; fi\nexit "${GH_STUB_EXIT:-0}"\n',
             encoding="utf-8",
         )
         stub.chmod(0o755)
 
-    def git(self, *args):
-        subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True,
+    def git(self, *args, repo=None):
+        subprocess.run(["git", "-C", str(repo or self.repo), *args], check=True, capture_output=True,
                        env={**os.environ, **GIT_ISOLATION})
+
+    def make_repo(self, name, branch, state=None):
+        """branch をチェックアウトしたリポジトリを作る。state を渡すと、そのPRの状態を gh が返す。"""
+        repo = self.base / name
+        repo.mkdir()
+        self.git("init", "-q", "-b", "main", repo=repo)
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                 "commit", "-q", "--allow-empty", "-m", "init", repo=repo)
+        self.git("switch", "-q", "-c", branch, repo=repo)
+        if state:
+            prs = [{"number": 9, "state": state, "url": "u"}]
+            (repo / "gh-prs.json").write_text(json.dumps(prs), encoding="utf-8")
+        return repo
 
     def run_hook(self, command, prs=None, gh_exit=0, cwd=None, with_gh=True):
         env = {**os.environ, **GIT_ISOLATION, "GH_STUB_LOG": str(self.calls), "GH_STUB_EXIT": str(gh_exit)}
@@ -104,7 +113,8 @@ class MergedPrHookTests(unittest.TestCase):
 
     def test_commit_after_separator_or_prefix_is_checked(self):
         merged = [{"number": 3, "state": "MERGED", "url": "u"}]
-        for command in ("git add . && git commit -m x", "GIT_EDITOR=true git commit", "git -c a=b commit -m x"):
+        for command in ("git add . && git commit -m x", "GIT_EDITOR=true git commit", "git -c a=b commit -m x",
+                        "git --config-env core.editor=GIT_EDITOR commit -m x"):
             with self.subTest(command=command):
                 self.assertEqual(self.decision(self.run_hook(command, prs=merged)[1]), "deny")
 
@@ -130,6 +140,59 @@ class MergedPrHookTests(unittest.TestCase):
     def test_queries_the_current_branch(self):
         self.run_hook("git commit -m x", prs=[])
         self.assertIn("--head feature", self.calls.read_text(encoding="utf-8"))
+
+    def test_cd_to_repository_with_open_pr_passes(self):
+        # cwd のブランチはマージ済みでも、コミット先のPRが開いていれば止めない（2026-12-24 に誤って止めた）
+        merged = self.make_repo("merged", "merged-branch", "MERGED")
+        opened = self.make_repo("opened", "opened-branch", "OPEN")
+        for command in (f"cd {opened} && git commit -m x", f"cd {opened} && git add . && git commit -m x",
+                        "cd ../opened && git commit -m x", f"cd {self.base} && git -C opened commit -m x"):
+            with self.subTest(command=command):
+                self.assertEqual(self.run_hook(command, cwd=merged), (0, {}))
+
+    def test_cd_to_repository_with_merged_pr_is_blocked(self):
+        merged = self.make_repo("merged", "merged-branch", "MERGED")
+        opened = self.make_repo("opened", "opened-branch", "OPEN")
+        for command in (f"cd {merged} && git commit -m x", f"cd {self.base} && git -C merged commit -m x"):
+            with self.subTest(command=command):
+                output = self.run_hook(command, cwd=opened)[1]
+                self.assertEqual(self.decision(output), "deny")
+                reason = output["hookSpecificOutput"]["permissionDecisionReason"]
+                self.assertIn("merged-branch", reason)
+                self.assertIn(str(merged), reason)
+
+    def test_cd_in_subshell_applies_only_inside_it(self):
+        merged = self.make_repo("merged", "merged-branch", "MERGED")
+        opened = self.make_repo("opened", "opened-branch", "OPEN")
+        for cwd, command, expected in (
+            (opened, f"(cd {merged} && git status); git commit -m x", None),
+            (opened, f"(cd {merged} && git status) && git commit -m x", None),
+            (merged, f"(cd {opened} && git commit -m x)", None),
+            (merged, f"(cd {opened} && git status); git commit -m x", "deny"),
+            (opened, f"(cd {merged} && git commit -m x)", "deny"),
+            (opened, f"(cd {opened} && (cd {merged} && git commit -m x))", "deny"),
+        ):
+            with self.subTest(cwd=cwd.name, command=command):
+                self.assertEqual(self.decision(self.run_hook(command, cwd=cwd)[1]), expected)
+
+    def test_every_commit_in_one_command_is_checked(self):
+        merged = self.make_repo("merged", "merged-branch", "MERGED")
+        opened = self.make_repo("opened", "opened-branch", "OPEN")
+        for first, second in ((opened, merged), (merged, opened)):
+            command = f"git -C {first} commit -m x && git -C {second} commit -m x"
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(self.run_hook(command)[1]), "deny")
+
+    def test_unresolvable_commit_target_warns_without_blocking(self):
+        # cwd のPRがマージ済みでも、コミット先が cwd とは限らないので、止めずに知らせる
+        merged = self.make_repo("merged", "merged-branch", "MERGED")
+        for command in ('cd "$DIR" && git commit -m x', "cd - && git commit -m x", "cd missing && git commit -m x",
+                        'git -C "$DIR" commit -m x', "git commit -m 'x"):
+            with self.subTest(command=command):
+                code, output = self.run_hook(command, cwd=merged)
+                self.assertEqual(code, 0)
+                self.assertIsNone(self.decision(output))
+                self.assertIn("確かめられなかった", output.get("systemMessage", ""))
 
 
 if __name__ == "__main__":
