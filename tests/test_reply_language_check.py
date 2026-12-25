@@ -218,7 +218,7 @@ class WiringTests(unittest.TestCase):
     def test_stop_runs_reply_language_check(self):
         stop = commands(self.settings["hooks"]["Stop"])
         self.assertTrue(any("reply-language-check.py stop" in command for command in stop))
-        for existing in ("skill-read-check.py", "principle-relay-check.py", "report-evidence-check.py"):
+        for existing in ("skill-read-check.py", "principle-relay-check.py"):
             self.assertTrue(any(existing in command for command in stop), existing)
 
     def test_ask_user_question_is_checked(self):

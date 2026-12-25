@@ -222,11 +222,6 @@
           },
           {
             "type": "command",
-            "command": "if [ -f ~/.claude/hooks/report-evidence-check.py ]; then python3 ~/.claude/hooks/report-evidence-check.py stop; else echo '{\"systemMessage\":\"フック（~/.claude/hooks/report-evidence-check.py）が見つからないので検査しなかった。設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi",
-            "timeout": 10
-          },
-          {
-            "type": "command",
             "command": "if [ -f ~/.claude/hooks/reply-language-check.py ]; then python3 ~/.claude/hooks/reply-language-check.py stop; else echo '{\"systemMessage\":\"フック（~/.claude/hooks/reply-language-check.py）が見つからないので検査しなかった。設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi",
             "timeout": 10
           }

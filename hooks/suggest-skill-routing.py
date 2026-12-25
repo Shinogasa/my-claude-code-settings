@@ -10,7 +10,7 @@
 
 差し込まない場合（何も出力しない）:
 - 非対話。CLAUDE_CODE_ENTRYPOINT が "sdk" で始まるとき。未知の値や未設定は対話として扱う。
-  判定は hooks/report-evidence-check.py（ADR 0065）に合わせた
+  2026-12-05 の実測で、claude -p は sdk-cli、対話の CLI は cli だった
 - submit で、先頭の空白を除いた発言がスラッシュコマンドの形のとき。ユーザーが手順を明示したターンなので
 - submit で、Claude Code が自分で始めたターン（バックグラウンドの完了通知）のとき
 

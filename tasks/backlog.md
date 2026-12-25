@@ -495,11 +495,23 @@ PreToolUse のフックがツールの実行を止めるのは、終了コード
 
 **着手するとき**: 定義の command に `|| exit 2` を足し、フックを壊した状態で Edit が止まることを確かめる。
 
+### コミットを止めるフックの文面に、後ろにつないだ `git push` も走っていないと書く
+
+`git commit && git push` のようなコマンドをフックが止めると、`git push` も走らない。エージェントがそれに気づかず「push した」と報告した誤りが、2件見つかっている（ADR 0080）。
+2件とも、PR 作成を含むコマンドをフックが止めたときに起き、そのフックの文面はコミット `806b2f6` で直した（`NOT_RUN_NOTE`）。コミットを止める次の2つには、同じ注意書きが無い。
+
+- `hooks/principle-review.py`: 前の段（`git add` など）が実行されていないことだけを書いている
+- `hooks/block-commit-on-merged-pr.py`: 注意書きが無い
+
+この2つのフックがきっかけの誤った報告は見つかっていない。誤った報告を見つけるフックは外したので（ADR 0080）、この2つのフックの文面で誤った報告を防ぐ。
+
+**着手するとき**: `NOT_RUN_NOTE` は `jp-doc-review.py` と `require-full-tests-before-pr.py` に同じ文が1つずつあるので、4つのフックで共有できる場所へ移すかも決める。
+
 ### P3: heredoc の本文を除く処理を、フック間で共通化する
 
 heredoc の本文を除く処理の写しが、3つのフックにある（`guard-agent-profile.py`、`guard-dangerous-bash.py`、
 `guard-secret-read.py`）。どれも似ているが、戻り値と、終端が見つからないときの扱いが少しずつ違う。
-`jp-doc-review.py`・`principle-review.py`・`report-evidence-check.py` は、`guard-dangerous-bash.py` の `strip_heredocs` を読み込んで使っている。
+`jp-doc-review.py`・`principle-review.py` は、`guard-dangerous-bash.py` の `strip_heredocs` を読み込んで使っている。
 4つ目の写しだった `code-learning-check.py` は、2026-12-09 にフックごと撤去した（ADR 0068）。`hook_support.py` は会話記録の読み取りに役割を絞っているので、heredoc の本文を除く処理をそこへは入れなかった。
 
 **決めること**: シェルの解析用に共有モジュールを新しく作るか。作るなら、3つの写しの違い（本文を返すか、引用した区切り語を区別するか）をどれに揃えるか。
