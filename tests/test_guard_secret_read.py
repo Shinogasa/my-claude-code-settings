@@ -17,6 +17,10 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GUARD = REPO_ROOT / "hooks" / "guard-secret-read.py"
+sys.path.insert(0, str(REPO_ROOT / "hooks"))
+
+from hook_support import NOT_RUN_NOTE  # noqa: E402
+
 
 ALLOW = 0
 BLOCK = 2
@@ -164,6 +168,17 @@ class BashTests(GuardSecretReadBase):
 
     def test_cat_owner_only_blocked(self):
         self.assert_exit(self.bash("cat ~/.zshrc.local"), BLOCK)
+
+    def test_reason_says_the_whole_command_did_not_run(self):
+        # 後ろの push まで走ったと誤読すると、していない push を「した」と報告する（ADR 0080）
+        result = self.bash(f"cat {self.token} && git push")
+        self.assert_exit(result, BLOCK)
+        self.assertTrue(result.stderr.rstrip().endswith(NOT_RUN_NOTE), result.stderr)
+
+    def test_reason_for_read_has_no_note_about_commands(self):
+        result = self.run_hook("Read", {"file_path": str(self.token)})
+        self.assert_exit(result, BLOCK)
+        self.assertNotIn(NOT_RUN_NOTE, result.stderr)
 
     def test_cat_world_readable_allowed(self):
         self.assert_exit(self.bash("cat ~/.config/starship.toml"), ALLOW)
@@ -965,6 +980,12 @@ class UndeterminedMessageTests(GuardSecretReadBase):
         self.assert_exit(result, BLOCK)
         self.assertIn("FileNotFoundError", result.stderr)
         self.assertIn(str(missing_template), result.stderr)
+
+    def test_bash_is_blocked_even_when_the_note_cannot_be_loaded(self):
+        # フックだけをコピーした配置には hook_support.py も無い
+        self.use_copied_hook_without_template()
+        token = self.make_file(self.home / ".config" / "app" / "token")
+        self.assert_exit(self.run_hook("Bash", {"command": f"cat {token}"}), BLOCK)
 
     def test_missing_deny_list_message_names_where_it_failed(self):
         self.use_copied_hook_without_template()
