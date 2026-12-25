@@ -156,7 +156,7 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0062](0062-code-learning-count-by-form.md) | コード学習を形式ごとに数え、ヒントの数を記録に持たせる | 2026-12-03 | superseded by 0073 |
 | [0063](0063-off-learning-observations.md) | 学習イベントの外で出た観測を、学習store に1件ずつ記録する | 2026-12-05 | accepted（毎ターンの一行・Stopフック・H1は0068で部分置換） |
 | [0064](0064-security-reviewer-cross-model-in-workspace.md) | security-reviewer を、作業リポジトリが同名の定義で別系列のモデルへ上書きできるようにする | 2026-12-05 | accepted |
-| [0065](0065-report-evidence-stop-hook.md) | push・PR作成・コミットの報告を、成功したコマンドで裏付ける Stop フック | 2026-12-05 | accepted |
+| [0065](0065-report-evidence-stop-hook.md) | push・PR作成・コミットの報告を、成功したコマンドで裏付ける Stop フック | 2026-12-05 | superseded by 0080 |
 | [0066](0066-persona-source-check-record.md) | ペルソナと原作との照合結果を `docs/research/` に残し、違和感が出たら読み直して追記する | 2026-11-03 | accepted（旧番号0047。0047の重複を2026-12-07に解消） |
 | [0067](0067-jp-doc-reviewer-launch-guard.md) | jp-doc-reviewer の起動時に、直せるファイルと差分を確かめて渡す | 2026-12-07 | accepted |
 | [0068](0068-learning-mode-subtraction.md) | 学習モードから測定アーティファクトと過剰な統制を取り除く | 2026-12-09 | accepted（決定1〜3・5は0073で置換。operationとStopフックの廃止、決定6は継続） |
@@ -171,3 +171,4 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0077](0077-remove-claude-code-best-practice.md) | submodule `claude-code-best-practice` を外し、Claude Code の仕様は公式ドキュメントで確かめる | 2026-12-23 | accepted |
 | [0078](0078-pr-review-with-light-reviewer.md) | PR作成時の日本語レビューを、規範を埋め込んだ軽いレビュワーで行う | 2026-12-24 | accepted |
 | [0079](0079-auto-rename-mod.md) | セッション名を、提案ではなく mod が自動で付ける | 2026-12-25 | accepted |
+| [0080](0080-remove-report-evidence-hook.md) | 報告の裏付けを確かめる Stop フックを外す | 2026-12-25 | accepted |

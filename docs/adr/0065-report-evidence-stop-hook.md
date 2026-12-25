@@ -1,7 +1,7 @@
 ---
 adr: 65
 date: 2026-12-05
-status: accepted
+status: superseded by 0080
 ---
 
 # push・PR作成・コミットの報告を、成功したコマンドで裏付ける Stop フック
