@@ -23,6 +23,10 @@ else:
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GUARD = REPO_ROOT / "hooks" / "guard-dangerous-bash.py"
+sys.path.insert(0, str(REPO_ROOT / "hooks"))
+
+from hook_support import NOT_RUN_NOTE  # noqa: E402
+
 
 ALLOW = 0
 BLOCK = 2
@@ -1502,6 +1506,30 @@ class TestUnmergedBranchDeletion(unittest.TestCase):
         for expected in ("unmerged", "gh pr view", "git fetch --prune", "端末"):
             with self.subTest(expected=expected):
                 self.assertIn(expected, result.stderr)
+
+
+class WrapperNoteTests(unittest.TestCase):
+    """ラッパー（guard-dangerous-bash.sh）が止めたとき、つないだコマンドも走っていないと伝える。
+
+    後ろの push まで走ったと誤読すると、していない push を「した」と報告する（ADR 0080）。
+    """
+
+    def run_wrapper(self, command, cwd):
+        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
+        return subprocess.run(["bash", str(GUARD.with_suffix(".sh"))], input=json.dumps(payload),
+                              capture_output=True, text=True, cwd=str(cwd))
+
+    def test_blocked_commit_says_the_whole_command_did_not_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(Path(tmp), with_hooks=False, branch="main")
+            result = self.run_wrapper('git commit -m "x" && git push', repo)
+        self.assertEqual(result.returncode, BLOCK, result.stderr)
+        self.assertIn("保護ブランチ", result.stderr)
+        self.assertTrue(result.stderr.rstrip().endswith(NOT_RUN_NOTE), result.stderr)
+
+    def test_allowed_command_has_no_note(self):
+        result = self.run_wrapper("git status", NEUTRAL_DIR)
+        self.assertEqual((result.returncode, result.stderr), (ALLOW, ""))
 
 
 if __name__ == "__main__":

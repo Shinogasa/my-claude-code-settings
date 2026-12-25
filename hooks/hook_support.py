@@ -9,6 +9,9 @@ from typing import List, Optional, Set, Tuple
 
 ToolUse = Tuple[str, dict]
 TASK_NOTIFICATION = "<task-notification>"  # バックグラウンドの作業の完了通知。userの行として残る
+# Bash を止めるフックが、理由の最後に付ける。前後のコマンドまで走ったと誤読し、していない push を報告した事例がある（ADR 0080）。
+# 同じ文を guard-dangerous-bash.sh にも直接書いている
+NOT_RUN_NOTE = "このコマンドは丸ごと実行していない。&& や ; でつないだ前後のコマンド（git add や git push など）も走っていない。"
 
 
 class TranscriptError(Exception):

@@ -26,11 +26,8 @@ from typing import Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 HOOK_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(HOOK_DIR))
 from hook_support import (  # noqa: E402
-    TranscriptError, completed_tool_use_ids, emit, read_entries, tool_use_ids, tool_uses, with_messages,
+    NOT_RUN_NOTE, TranscriptError, completed_tool_use_ids, emit, read_entries, tool_use_ids, tool_uses, with_messages,
 )
-
-# 止めたのはBashのコマンド全体。&& でつないだ前段まで走ったと誤読し、push 済みと報告した事例がある（2026-12-08）
-NOT_RUN_NOTE = "このコマンドは丸ごと実行していない。&& や ; でつないだ前後のコマンド（git push など）も走っていない。"
 
 
 def _deny_bash(reason: str) -> dict:

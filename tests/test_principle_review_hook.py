@@ -22,6 +22,10 @@ except ImportError:
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 HOOK = REPO_ROOT / "hooks" / "principle-review.py"
+sys.path.insert(0, str(REPO_ROOT / "hooks"))
+
+from hook_support import NOT_RUN_NOTE  # noqa: E402
+
 _spec = importlib.util.spec_from_file_location("principle_review", HOOK)
 principle_review = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(principle_review)
@@ -160,9 +164,17 @@ class BlockOnceTests(HookCase):
         # 「してよい」と許可の形にすると、commit だけを流し直す読み方が残る（原則レビューの問いP11a）
         self.assertIn("返ってきた問いをユーザーへ出してから、止めたコマンドを丸ごと実行し直す（", reason)
         self.assertNotIn("実行し直してよい", reason)
-        self.assertIn("&& や ; でつないだ前の段（git add など）も実行されていない", reason)
+        self.assertEqual(reason.count(NOT_RUN_NOTE), 1, reason)
         self.assertIn("Agent ツールが使えないときは、コミットせずに止まり、この文面を呼び出し元へ報告する", reason)
         self.assertIsNone(decision_of(self.run_hook("git commit -m x")[1]))
+
+    def test_reason_says_the_whole_command_did_not_run_when_data_is_missing(self):
+        # 後ろの push まで走ったと誤読すると、していない push を「した」と報告する（ADR 0080）
+        self.data.unlink()
+        self.stage("docs/specs/a.md")
+        output = self.run_hook("git commit -m x && git push")[1]
+        self.assertEqual(decision_of(output), "deny")
+        self.assertEqual(output["hookSpecificOutput"]["permissionDecisionReason"].count(NOT_RUN_NOTE), 1)
 
     def test_edited_after_review_is_not_denied_again(self):
         self.stage("docs/specs/a.md", "一版")

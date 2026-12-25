@@ -16,6 +16,8 @@ profile=0
 printf '%s' "$payload" | python3 "$hook_dir/guard-dangerous-bash.py" || dangerous=$?
 printf '%s' "$payload" | python3 "$hook_dir/guard-agent-profile.py" || profile=$?
 if [ "$dangerous" -eq 2 ] || [ "$profile" -eq 2 ]; then
+  # hook_support.py の NOT_RUN_NOTE と同じ文。書き出しに失敗しても必ず 2 で止める
+  echo "このコマンドは丸ごと実行していない。&& や ; でつないだ前後のコマンド（git add や git push など）も走っていない。" >&2 || true
   exit 2
 fi
 exit $((dangerous > profile ? dangerous : profile))

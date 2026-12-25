@@ -13,6 +13,10 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 HOOK = REPO_ROOT / "hooks" / "block-commit-on-merged-pr.py"
+sys.path.insert(0, str(REPO_ROOT / "hooks"))
+
+from hook_support import NOT_RUN_NOTE  # noqa: E402
+
 GIT_ISOLATION = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
 
 
@@ -78,6 +82,13 @@ class MergedPrHookTests(unittest.TestCase):
         reason = output["hookSpecificOutput"]["permissionDecisionReason"]
         self.assertIn("#12", reason)
         self.assertIn("feature", reason)
+
+    def test_reason_says_the_whole_command_did_not_run(self):
+        # 後ろの push まで走ったと誤読すると、していない push を「した」と報告する（ADR 0080）
+        _, output = self.run_hook("git commit -m x && git push", prs=[{"number": 12, "state": "MERGED", "url": "u"}])
+        self.assertEqual(self.decision(output), "deny")
+        reason = output["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertTrue(reason.endswith(NOT_RUN_NOTE), reason)
 
     def test_commit_with_open_pr_passes(self):
         code, output = self.run_hook("git commit -m x", prs=[
