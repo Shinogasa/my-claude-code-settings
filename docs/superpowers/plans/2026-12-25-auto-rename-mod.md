@@ -4,7 +4,7 @@
 
 **Goal:** ブランチを作ったターンの終わりに、mod がセッションへ `<作業内容> (<ブランチ名>)` の名前を付ける。`/rename` の提案を促すフックと、提案を求める決まりは外す。
 
-**Architecture:** mod `auto-rename` が `tool.call` でブランチ作成を検知し、`turn.complete` の後に `$.model.fork` で日本語の作業内容を作り、`$.command.run` で `/rename` を実行する。試作は Claude Code 2.1.358 の実セッションで名前を付けられた（2026-12-25）。
+**Architecture:** mod `auto-rename` が `tool.call` でブランチ作成を検知し、`turn.complete` の後に `$.model.fork` で日本語の作業内容を作り、`$.command.run` で `/rename` を実行する。試作では、Claude Code 2.1.358 の実セッションに名前を付けられた（2026-12-25）。
 
 **Tech Stack:** Claude Code の mod（TypeScript、`claude plugin test`）、Python 3 の unittest
 
@@ -14,9 +14,9 @@
 
 - 提案を目立たせる（入力欄の上の帯とボタン）のではなく、自動で名前を付ける（ユーザー決定、2026-12-25）。目立たせても、打つ手間と打ち忘れが残るため
 - 人が付けた名前は上書きしない。mod が付けた名前は、同じセッションで次のブランチを作ったら付け直す（AI の提案を、ユーザーが計画の承認で認めた、2026-12-25）
-- `--resume` で再開した後も、mod が付けた名前なら次のブランチで変え、新しい名前をトーストで知らせる（ユーザー決定、2026-12-25）。
+- `--resume` で再開した後も、mod が付けた名前なら次のブランチを作ったときに変え、新しい名前をトーストで知らせる（ユーザー決定、2026-12-25）。
   前の名前も並べると、実機のトーストで新しい名前が切れたので、新しい名前だけを出す。
-  人の名前とみなして残す案は、`/resume` の一覧で中身と名前が食い違うので採らない
+  再開後は人が付けた名前とみなして残す案は、`/resume` の一覧で会話の中身と名前が食い違うので採らない
 - モデルが答えなかったときは、手で `/rename` するようトーストで知らせる（ユーザー決定、2026-12-25）。この場面では、打つ手間と打ち忘れが残る
 - `bin/measure-rename-proposals.py` は、測る対象の提案が無くなるので消す（AI の提案を、ユーザーが計画の承認で認めた、2026-12-25）
 
@@ -32,7 +32,7 @@
 
 1. `EnterWorktree` でブランチを作った: `result.worktreeBranch` の名前が付く（Task 1）
 2. ブランチ作成が失敗した、またはサブエージェントが作った: 名前を付けない（Task 1）
-3. 名前を作っている間に、人が `/rename` した: 人の名前を残す（Task 1）
+3. 名前を作っている間に、人が `/rename` した: 人が付けた名前を残す（Task 1）
 4. モデルが答えなかった: `/rename` は実行せず、手で付けるようトーストで知らせる（Task 1）
 5. `claude -p` などの非対話実行でブランチを作った: モデルを呼ばず、名前も付けない（Task 1）
 
@@ -88,7 +88,7 @@
   エージェントは `/rename` を提案しない。名前を付けられなかったときは、mod がトーストで知らせる
 ```
 
-- [ ] **Step 3:** `docs/adr/0079-auto-rename-mod.md` を40行以内で書く。却下した案は、帯とボタンで目立たせる案、`UserPromptSubmit` の `sessionTitle` で付ける案（次の発言が無いと付かず、作業内容をAIに書かせると漏れる）、提案フックを続ける案の3つ。ADR 0053 の `status` と `docs/adr/README.md` の行を `superseded by 0079` に変え、0079 の行を足す
+- [ ] **Step 3:** `docs/adr/0079-auto-rename-mod.md` を40行以内で書く。却下した案は、帯とボタンで目立たせる案、`UserPromptSubmit` の `sessionTitle` で付ける案（ユーザーの次の発言が無いと名前が付かず、作業内容をAIに書かせるので、AIが書き忘れても名前が付かない）、提案フックを続ける案の3つ。ADR 0053 の `status` と `docs/adr/README.md` の行を `superseded by 0079` に変え、0079 の行を足す
 - [ ] **Step 4:** `tasks/backlog.md` の `bin/measure-rename-proposals.py` への参照（2か所）を、消えたスクリプトだと分かる書き方に直す（最後にあるコミットのハッシュを添える）
 - [ ] **Step 5:** `git grep -n -E "suggest-session-rename|measure-rename-proposals"` の結果が、ADR・過去の計画書・調査記録・backlog だけになることを確かめる
 - [ ] **Step 6:** `python3 -m unittest discover -s tests` で全件を1回流し、`refactor(hooks): /rename の提案フックを外し、mod の自動命名に任せる` でコミットする
