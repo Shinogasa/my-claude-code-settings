@@ -195,7 +195,7 @@ claude mcp add -s user aws-mcp -- uvx mcp-proxy-for-aws@latest https://aws-mcp.u
 ```
 
 - 認証の方法はサーバごとに違う。追加した後に `/mcp` を開いて、未認証のサーバを認証する
-- `context7` と `serena` はプラグインに同梱されているので、上の手順は要らない（[Claude Code 向けプラグイン](#claude-code-向けプラグイン)）
+- `context7` はプラグインに同梱されているので、上の手順は要らない（[Claude Code 向けプラグイン](#claude-code-向けプラグイン)）
 - 確認は `claude mcp list` で行う。読み込めなかった設定は、末尾の `MCP config diagnostics` に出る。
   `"type"` の無いリモート定義は、エラーにならず、気づかないうちにスキップされるので、ここで見つける
 - `~/.mcp.json` には書かない。ホーム直下の project スコープとして、ホーム配下のすべてのリポジトリで読み込まれるため、
