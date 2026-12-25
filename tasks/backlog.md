@@ -499,7 +499,7 @@ PreToolUse のフックがツールの実行を止めるのは、終了コード
 
 heredoc の本文を除く処理の写しが、3つのフックにある（`guard-agent-profile.py`、`guard-dangerous-bash.py`、
 `guard-secret-read.py`）。どれも似ているが、戻り値と、終端が見つからないときの扱いが少しずつ違う。
-`jp-doc-review.py`・`principle-review.py`・`report-evidence-check.py` は、`guard-dangerous-bash.py` の `strip_heredocs` を読み込んで使っている。
+`jp-doc-review.py`・`principle-review.py` は、`guard-dangerous-bash.py` の `strip_heredocs` を読み込んで使っている。
 4つ目の写しだった `code-learning-check.py` は、2026-12-09 にフックごと撤去した（ADR 0068）。`hook_support.py` は会話記録の読み取りに役割を絞っているので、heredoc の本文を除く処理をそこへは入れなかった。
 
 **決めること**: シェルの解析用に共有モジュールを新しく作るか。作るなら、3つの写しの違い（本文を返すか、引用した区切り語を区別するか）をどれに揃えるか。
