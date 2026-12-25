@@ -144,7 +144,7 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0050](0050-code-learning-judgment-line-hook.md) | コード学習の判定を、開示の前に一行で残させ、Stopフックで有無を確かめる（学習storeの `observed_at` の自動化を含む） | 2026-11-12 | accepted（判定の一行とStopフックは0068で廃止） |
 | [0051](0051-unify-worktree-location.md) | worktreeの置き場所を、ホストごとにrepoの中の1か所へ固定する | 2026-11-17 | accepted |
 | [0052](0052-code-learning-read-form.md) | AIが書いた正しいコードの読解を、コード学習の形式「Read」として切り出す | 2026-11-17 | superseded by 0073 |
-| [0053](0053-session-rename-nudge-hook.md) | ブランチ作成後の /rename 提案を、PostToolUse フックで促す | 2026-11-18 | accepted |
+| [0053](0053-session-rename-nudge-hook.md) | ブランチ作成後の /rename 提案を、PostToolUse フックで促す | 2026-11-18 | superseded by 0079 |
 | [0054](0054-handoff-fork-into-repo-tasks.md) | handoff skill を上流からフォークし、引き継ぎ資料を作業repoの `tasks/handoff/` に置く | 2026-11-19 | accepted |
 | [0055](0055-transcript-retention-one-year.md) | Claude Code のセッションログの保持期間 | 2026-11-19 | accepted |
 | [0056](0056-personal-overlay-non-env-keys.md) | 個人プロファイルのoverlayに、`env` 以外のキーも通す | 2026-11-19 | accepted |
@@ -170,3 +170,4 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0076](0076-retire-ecc-assets-for-opus-5-6.md) | ECC由来の資産を `security-reviewer` だけにし、指示を Opus 5.6 の挙動に合わせる | 2026-12-22 | accepted |
 | [0077](0077-remove-claude-code-best-practice.md) | submodule `claude-code-best-practice` を外し、Claude Code の仕様は公式ドキュメントで確かめる | 2026-12-23 | accepted |
 | [0078](0078-pr-review-with-light-reviewer.md) | PR作成時の日本語レビューを、規範を埋め込んだ軽いレビュワーで行う | 2026-12-24 | accepted |
+| [0079](0079-auto-rename-mod.md) | セッション名を、提案ではなく mod が自動で付ける | 2026-12-25 | accepted |
