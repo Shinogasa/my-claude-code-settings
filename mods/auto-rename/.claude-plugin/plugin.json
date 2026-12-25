@@ -1,0 +1,6 @@
+{
+  "name": "auto-rename",
+  "version": "0.1.0",
+  "description": "ブランチを作ったターンの終わりに、セッションへ「作業内容 (ブランチ名)」の名前を付ける",
+  "types": "./types/index.d.ts"
+}
