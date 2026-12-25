@@ -495,6 +495,18 @@ PreToolUse のフックがツールの実行を止めるのは、終了コード
 
 **着手するとき**: 定義の command に `|| exit 2` を足し、フックを壊した状態で Edit が止まることを確かめる。
 
+### コミットを止めるフックの文面に、後ろにつないだ `git push` も走っていないと書く
+
+`git commit && git push` のようなコマンドをフックが止めると、`git push` も走らない。エージェントがそれに気づかず「push した」と報告した誤りが、2件見つかっている（ADR 0080）。
+2件とも PR 作成を止めたフックで起き、その文面は `806b2f6` で直した（`NOT_RUN_NOTE`）。コミットを止める次の2つには、同じ注意書きが無い。
+
+- `hooks/principle-review.py`: 前の段（`git add` など）が実行されていないことだけを書いている
+- `hooks/block-commit-on-merged-pr.py`: 注意書きが無い
+
+この2つがきっかけの誤りは見つかっていない。報告の誤りを見つけるフックは外したので（ADR 0080）、文面で防ぐ。
+
+**着手するとき**: `NOT_RUN_NOTE` は `jp-doc-review.py` と `require-full-tests-before-pr.py` に同じ文が1つずつあるので、4つのフックで共有できる場所へ移すかも決める。
+
 ### P3: heredoc の本文を除く処理を、フック間で共通化する
 
 heredoc の本文を除く処理の写しが、3つのフックにある（`guard-agent-profile.py`、`guard-dangerous-bash.py`、
