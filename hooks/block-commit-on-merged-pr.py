@@ -32,6 +32,9 @@ from pathlib import Path
 from typing import Optional, Set, Tuple
 
 HOOK_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(HOOK_DIR))
+from hook_support import NOT_RUN_NOTE  # noqa: E402
+
 COMMIT_TEXT = re.compile(r"\bgit\b.*\bcommit\b", re.DOTALL)
 DEFAULT_BRANCHES = {"main", "master", "HEAD"}
 GH_TIMEOUT_SECONDS = 5
@@ -147,7 +150,7 @@ def main() -> int:
         output["hookSpecificOutput"] = {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
-            "permissionDecisionReason": "\n\n".join(reasons),
+            "permissionDecisionReason": "\n\n".join([*reasons, NOT_RUN_NOTE]),
         }
     if messages:
         output["systemMessage"] = "\n".join(messages)

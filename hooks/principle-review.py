@@ -495,8 +495,10 @@ def transcript_size(payload: dict) -> int:
 
 
 def deny(reason: str) -> dict:
+    from hook_support import NOT_RUN_NOTE
+
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                   "permissionDecisionReason": reason}}
+                                   "permissionDecisionReason": f"{reason}\n{NOT_RUN_NOTE}"}}
 
 
 def has_control(text: str) -> bool:
@@ -544,7 +546,6 @@ def review_request(pending: List[Tuple[str, str]]) -> str:
         "「ほかに引っかかった原則」と最後の2行もそのまま見せる。外した問いが無くても「決着済みとして外した問い: なし」と書く。外した判断が違えば、ユーザーが戻せる。直すかどうかはユーザーが決める。",
         "AskUserQuestion が使えないときは、返ってきた問いを要約せずにユーザーへ出す。",
         "返ってきた問いをユーザーへ出してから、止めたコマンドを丸ごと実行し直す（このファイルでは2回目は止めない）。",
-        "止めたのはコマンド全体なので、&& や ; でつないだ前の段（git add など）も実行されていない。",
         "Agent ツールが使えないときは、コミットせずに止まり、この文面を呼び出し元へ報告する。",
     ])
 
@@ -605,7 +606,8 @@ def handle(payload: dict) -> dict:
     if not notes:
         return output
     if "hookSpecificOutput" in output:
-        return deny("\n".join([output["hookSpecificOutput"]["permissionDecisionReason"], *notes]))
+        output["hookSpecificOutput"]["permissionDecisionReason"] += "\n" + "\n".join(notes)
+        return output
     return with_messages(output, [*filter(None, [output.get("systemMessage")]), *notes])
 
 

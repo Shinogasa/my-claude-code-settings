@@ -19,6 +19,13 @@ import hook_support  # noqa: E402
 COMPACT = {"type": "system", "subtype": "compact_boundary", "content": "Conversation compacted"}
 
 
+class NotRunNoteTests(unittest.TestCase):
+    def test_note_covers_commands_before_and_after(self):
+        for expected in ("丸ごと実行していない", "前後のコマンド", "git add", "git push"):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, hook_support.NOT_RUN_NOTE)
+
+
 def prompt(text):
     return {"type": "user", "message": {"role": "user", "content": text}}
 

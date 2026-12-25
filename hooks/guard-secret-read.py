@@ -1062,8 +1062,14 @@ def decide(data: dict, home: str):
     return None
 
 
-def block(reason: str) -> int:
+def block(reason: str, data=None) -> int:
     print(f"ブロック: {reason}。中身を出さずに構造だけ見るなら ~/.claude/bin/show-config-structure <path> を使って。", file=sys.stderr)
+    if isinstance(data, dict) and data.get("tool_name") == "Bash":
+        try:
+            from hook_support import NOT_RUN_NOTE
+            print(NOT_RUN_NOTE, file=sys.stderr)
+        except Exception:  # 注意書きを出せないことを理由に、読み取りを通さない
+            pass
     return BLOCK_EXIT
 
 
@@ -1102,9 +1108,9 @@ def main() -> int:
         reason = decide(data, home)
     except Exception as error:
         if suspicious_after_error(raw, data, home):
-            return block(f"入力を判定できませんでした（{describe_error(error)}）。対象範囲を指しうるので止めます")
+            return block(f"入力を判定できませんでした（{describe_error(error)}）。対象範囲を指しうるので止めます", data)
         return 0
-    return block(reason) if reason else 0
+    return block(reason, data) if reason else 0
 
 
 if __name__ == "__main__":
