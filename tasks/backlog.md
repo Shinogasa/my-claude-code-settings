@@ -324,7 +324,7 @@ Claude Code だけにある仕組みを広げるか:
 - 進め方の提案（UserPromptSubmit のフック）と、plan mode に当たる機能の有無（ADR 0070・0072）
 - 日本語文書のレビュー、Confluence の Markdown 上書きの停止、原則レビューのフックと助言スキル
 - `rules/skill-routing.md` で「提案しない」とした、blast-radius と create-verification-skill の代わり（ADR 0074）
-- 消した agent 7件の代わり（ADR 0076）、`context7` / `serena` の候補の評価
+- 消した agent 7件の代わり（ADR 0076）、`context7` の候補の評価
 - 学習外の観測の `session_id` を取る手段（今は `null` で記録する）
 
 モデルと agent の定義:
