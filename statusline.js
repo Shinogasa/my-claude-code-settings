@@ -10,6 +10,8 @@ const LITELLM_CACHE_TTL_MS = 60_000;
 // statusline は頻繁に描画されるので git は短く打ち切る。テストでは負荷で落ちないよう延ばす
 const GIT_TIMEOUT_MS = Number(process.env.STATUSLINE_GIT_TIMEOUT_MS) || 500;
 
+const DEFAULT_BRANCHES = ['main', 'master'];
+
 // ANSI カラー
 const C = {
   reset: '\x1b[0m',
@@ -157,7 +159,13 @@ function buildRepoRow(data) {
   if (prText) segs.push({ id: 'pr', text: prText });
 
   if (sessionName) {
-    segs.push({ id: 'session', name: sessionName, render: n => `${C.dim}📌 ${n}${C.reset}` });
+    // mod auto-rename が読み込まれないと、名前は付かず知らせも出ない。今のブランチ名が無い名前に印を付けて気づけるようにする（ADR 0079）
+    const isStale = git && !DEFAULT_BRANCHES.includes(git.branch) && !sessionName.includes(`(${git.branch})`);
+    segs.push({
+      id: 'session',
+      name: sessionName,
+      render: n => (isStale ? `${C.yellow}📌⚠ ${n}${C.reset}` : `${C.dim}📌 ${n}${C.reset}`),
+    });
   }
   if (agent) segs.push({ id: 'agent', text: `${C.magenta}🤝 ${agent}${C.reset}` });
 
