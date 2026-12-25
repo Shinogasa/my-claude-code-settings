@@ -23,6 +23,7 @@ test('ふだん書く形のコマンドから名前を取り出す', async () =>
 
 test('文章の中のコマンドは拾わない', async () => {
   expect(createdBranch("cat > a.md <<'E'\ngit switch -c feat/doc\nE")).toBe(undefined)
+  expect(createdBranch("cat > a.md <<'END-DOC'\ngit switch -c feat/doc\nEND-DOC")).toBe(undefined)
   expect(createdBranch('git commit -m "説明\ngit switch -c feat/doc"')).toBe(undefined)
   expect(createdBranch('git switch -c <branch-name>')).toBe(undefined)
   expect(createdBranch("cat > a.md <<'E'\n本文\nE\ngit switch -c feat/a")).toBe('feat/a')
@@ -223,5 +224,18 @@ test('ブランチを作った後の処理が失敗しても名前を付ける',
   const { engine, renamed, turn } = await setUp($, on)
   engine.tool = { result: "Switched to a new branch 'feat/a'\nnpm test: 1 failed", isError: true }
   await turn(bash('git switch -c feat/a && npm test'))
+  expect(renamed).toEqual(['名前の自動化 (feat/a)'])
+})
+
+test('終了コードが 0 でも、同じ名前のブランチがあって作れなければ名前を付けない', async ($, on) => {
+  const { engine, renamed, turn } = await setUp($, on)
+  engine.tool = { result: { stdout: "fatal: a branch named 'feat/a' already exists" } }
+  await turn(bash('git switch -c feat/a 2>&1 | tail -1'))
+  expect(renamed).toEqual([])
+  // 作れなくても、既にあるブランチへ移ったなら付ける
+  engine.tool = {
+    result: { stderr: "fatal: a branch named 'feat/a' already exists\nSwitched to branch 'feat/a'" },
+  }
+  await turn(bash('git switch -c feat/a || git switch feat/a'))
   expect(renamed).toEqual(['名前の自動化 (feat/a)'])
 })

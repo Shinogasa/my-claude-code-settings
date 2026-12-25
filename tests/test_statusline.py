@@ -276,6 +276,16 @@ class StatuslineTest(unittest.TestCase):
         self.assertIn("📌 作業 (feat/x)", line)
         self.assertNotIn("⚠", line)
 
+    def test_括弧の無いブランチ名が入ったセッション名にも印を付けない(self):
+        for name in ("feat/x の調査", "調査feat/x", "feat/x"):
+            with self.subTest(name=name):
+                self.assertNotIn("⚠", self.session_row("feat/x", name))
+
+    def test_別のブランチ名の一部に今のブランチ名があるだけなら印を付ける(self):
+        for name in ("作業 (feat/x-2)", "作業 (my-feat/x)", "作業 (feat/x/y)"):
+            with self.subTest(name=name):
+                self.assertIn("📌⚠", self.session_row("feat/x", name))
+
     def test_印は起動した場所ではなく今いる場所のブランチで決める(self):
         # EnterWorktree の後は、project_dir が本体、current_dir が worktree になる
         def row(session_name):

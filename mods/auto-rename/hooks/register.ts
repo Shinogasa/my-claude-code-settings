@@ -1,6 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-import { cleanSummary, createdBranch } from './branch'
+import { cleanSummary, createdBranch, failedToCreate } from './branch'
 
 const PROMPT =
   'この会話で進めている作業の内容を、後からセッション一覧で見つけるための日本語の名前にしてください。' +
@@ -74,8 +74,10 @@ export const register: Register = on => {
     if (e.agentId !== undefined || ran.deny !== undefined) return ran
     const branch = createdBranch(e.command)
     if (branch === undefined) return ran
+    const output = JSON.stringify(ran.result) ?? ''
+    if (failedToCreate(output, branch)) return ran
     // 「ブランチを作る && テスト」の後ろだけが失敗したときは、git の出力でブランチができたことを確かめる
-    if (ran.isError && !JSON.stringify(ran.result).includes(`new branch '${branch}'`)) return ran
+    if (ran.isError && !output.includes(`new branch '${branch}'`)) return ran
     pending = { branch, sessionId: await $.session.id() }
     return ran
   })

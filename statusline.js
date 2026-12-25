@@ -162,7 +162,7 @@ function buildRepoRow(data) {
     // mod auto-rename が読み込まれないと、名前は付かず知らせも出ない。今のブランチ名が無い名前に印を付けて気づけるようにする（ADR 0079）
     // worktree へ移った会話では project_dir が本体のままなので、今いる場所のブランチを見る
     const branch = !projectDir || currentDirPath === projectDir ? git?.branch : getBranch(currentDirPath);
-    const isStale = branch && !DEFAULT_BRANCHES.includes(branch) && !sessionName.includes(`(${branch})`);
+    const isStale = branch && !DEFAULT_BRANCHES.includes(branch) && !hasBranchName(sessionName, branch);
     segs.push({
       id: 'session',
       name: sessionName,
@@ -268,6 +268,12 @@ function buildMetricsRow(data) {
 }
 
 // ───── ヘルパー ─────
+// feat/x-2 のような別のブランチ名の一部は、feat/x が入っているとみなさない
+function hasBranchName(sessionName, branch) {
+  const escaped = branch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\w./-])${escaped}(?![\\w./-])`).test(sessionName);
+}
+
 function getBranch(dir) {
   try {
     // execFileSync は shell を経由しないため引数のシェル展開が起きない
