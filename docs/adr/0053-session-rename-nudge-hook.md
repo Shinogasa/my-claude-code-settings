@@ -1,7 +1,7 @@
 ---
 adr: 53
 date: 2026-11-18
-status: accepted
+status: superseded by 0079
 ---
 
 # ブランチ作成後の /rename 提案を、PostToolUse フックで促す

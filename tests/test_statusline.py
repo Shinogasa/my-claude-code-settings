@@ -261,6 +261,46 @@ class StatuslineTest(unittest.TestCase):
         self.assertIn("📁 not_a_repo ", line)
         self.assertIn("📌 " + "a" * 16 + "…" + "a" * 16, line)
 
+    def session_row(self, branch, session_name):
+        git(self.repo, "switch", "-q", "-C", branch)
+        line, _ = self.run_statusline({"cwd": str(self.repo), "session_name": session_name,
+                                       "workspace": self.workspace(self.repo)})
+        return line
+
+    def test_ブランチ名の無いセッション名には印を付ける(self):
+        # mod auto-rename が読み込まれないと、名前は付かず知らせも出ない（ADR 0079）
+        self.assertIn("📌⚠ 依頼文から作られた題", self.session_row("feat/x", "依頼文から作られた題"))
+
+    def test_今のブランチ名が入ったセッション名には印を付けない(self):
+        line = self.session_row("feat/x", "作業 (feat/x)")
+        self.assertIn("📌 作業 (feat/x)", line)
+        self.assertNotIn("⚠", line)
+
+    def test_括弧の無いブランチ名が入ったセッション名にも印を付けない(self):
+        for name in ("feat/x の調査", "調査feat/x", "feat/x"):
+            with self.subTest(name=name):
+                self.assertNotIn("⚠", self.session_row("feat/x", name))
+
+    def test_別のブランチ名の一部に今のブランチ名があるだけなら印を付ける(self):
+        for name in ("作業 (feat/x-2)", "作業 (my-feat/x)", "作業 (feat/x/y)"):
+            with self.subTest(name=name):
+                self.assertIn("📌⚠", self.session_row("feat/x", name))
+
+    def test_印は起動した場所ではなく今いる場所のブランチで決める(self):
+        # EnterWorktree の後は、project_dir が本体、current_dir が worktree になる
+        def row(session_name):
+            line, _ = self.run_statusline({
+                "cwd": str(self.worktree), "session_name": session_name,
+                "workspace": {"current_dir": str(self.worktree), "project_dir": str(self.repo)},
+            })
+            return line
+        self.assertIn("📌⚠ 依頼文から作られた題", row("依頼文から作られた題"))
+        git(self.repo, "switch", "-q", "-c", "feat/other")
+        self.assertNotIn("⚠", row("作業 (wt-branch)"))
+
+    def test_既定のブランチではセッション名に印を付けない(self):
+        self.assertNotIn("⚠", self.session_row("main", "調べもの"))
+
     def test_日本語のセッション名は全角2桁で数えて省略する(self):
         # 「📁 not_a_repo 📌 あ×30」は 13+1+63=77桁。COLUMNS=50 で名前は33桁 → あ×8 + … + あ×8
         line, _ = self.run_statusline(
@@ -304,7 +344,7 @@ class StatuslineTest(unittest.TestCase):
         self.assertIn("🪙", self.lines[2])
 
     def _long_names_row(self, columns):
-        # 「📁 origin_repo 🌲 W(29) ⎇ B(33) ● 📌 s×30」は 14+33+38+34=119桁
+        # 「📁 origin_repo 🌲 W(29) ⎇ B(33) ● 📌⚠ s×30」は 14+33+38+35=120桁
         wt = self.repo / ".claude" / "worktrees" / "wt3"
         git(self.repo, "worktree", "add", "-q", "-b", "feature/very-long-branch-name-xyz", str(wt))
         line, _ = self.run_statusline({
@@ -315,16 +355,16 @@ class StatuslineTest(unittest.TestCase):
         return line
 
     def test_1段目はセッション名を最小まで縮めてからブランチ名に進む(self):
-        # 98桁: セッション名だけが 4+…+4 になり、ブランチ名と worktree 名は完全な形で残る
-        line = self._long_names_row(98)
-        self.assertIn("📌 ssss…ssss", line)
+        # 99桁: セッション名だけが 4+…+4 になり、ブランチ名と worktree 名は完全な形で残る
+        line = self._long_names_row(99)
+        self.assertIn("📌⚠ ssss…ssss", line)
         self.assertIn("⎇ feature/very-long-branch-name-xyz ", line)
         self.assertIn("🌲 worktree-name-long-0123456789", line)
 
     def test_1段目はブランチ名の次にworktree名を縮める(self):
-        # 60桁: セッション名とブランチ名が最小になり、worktree 名は15桁（7+…+7）になる
-        line = self._long_names_row(60)
-        self.assertIn("📌 ssss…ssss", line)
+        # 61桁: セッション名とブランチ名が最小になり、worktree 名は15桁（7+…+7）になる
+        line = self._long_names_row(61)
+        self.assertIn("📌⚠ ssss…ssss", line)
         self.assertIn("⎇ feat…-xyz ", line)
         self.assertIn("🌲 worktre…3456789", line)
 

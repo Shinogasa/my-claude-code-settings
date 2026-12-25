@@ -10,6 +10,8 @@ const LITELLM_CACHE_TTL_MS = 60_000;
 // statusline は頻繁に描画されるので git は短く打ち切る。テストでは負荷で落ちないよう延ばす
 const GIT_TIMEOUT_MS = Number(process.env.STATUSLINE_GIT_TIMEOUT_MS) || 500;
 
+const DEFAULT_BRANCHES = ['main', 'master'];
+
 // ANSI カラー
 const C = {
   reset: '\x1b[0m',
@@ -157,7 +159,15 @@ function buildRepoRow(data) {
   if (prText) segs.push({ id: 'pr', text: prText });
 
   if (sessionName) {
-    segs.push({ id: 'session', name: sessionName, render: n => `${C.dim}📌 ${n}${C.reset}` });
+    // mod auto-rename が読み込まれないと、名前は付かず知らせも出ない。今のブランチ名が無い名前に印を付けて気づけるようにする（ADR 0079）
+    // worktree へ移った会話では project_dir が本体のままなので、今いる場所のブランチを見る
+    const branch = !projectDir || currentDirPath === projectDir ? git?.branch : getBranch(currentDirPath);
+    const isStale = branch && !DEFAULT_BRANCHES.includes(branch) && !hasBranchName(sessionName, branch);
+    segs.push({
+      id: 'session',
+      name: sessionName,
+      render: n => (isStale ? `${C.yellow}📌⚠ ${n}${C.reset}` : `${C.dim}📌 ${n}${C.reset}`),
+    });
   }
   if (agent) segs.push({ id: 'agent', text: `${C.magenta}🤝 ${agent}${C.reset}` });
 
@@ -258,16 +268,30 @@ function buildMetricsRow(data) {
 }
 
 // ───── ヘルパー ─────
-function getGitInfo(projectDir) {
-  if (!projectDir) return null;
+// feat/x-2 のような別のブランチ名の一部は、feat/x が入っているとみなさない
+function hasBranchName(sessionName, branch) {
+  const escaped = branch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\w./-])${escaped}(?![\\w./-])`).test(sessionName);
+}
+
+function getBranch(dir) {
   try {
     // execFileSync は shell を経由しないため引数のシェル展開が起きない
-    const branch = execFileSync('git', ['branch', '--show-current'], {
-      cwd: projectDir,
+    return execFileSync('git', ['branch', '--show-current'], {
+      cwd: dir,
       encoding: 'utf8',
       timeout: GIT_TIMEOUT_MS,
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
+  } catch {
+    return null;
+  }
+}
+
+function getGitInfo(projectDir) {
+  if (!projectDir) return null;
+  try {
+    const branch = getBranch(projectDir);
     if (!branch) return null;
 
     const status = execFileSync('git', ['status', '--porcelain'], {
