@@ -7,8 +7,10 @@ const PROMPT =
   '25文字以内の体言止めで、名前だけを1行で返してください。ブランチ名、記号、説明は書かないでください。' +
   'ツールは使わず、すぐに答えてください。'
 
-// このターンで作られたブランチ。名前を付けるまで持つ
-let pending: string | undefined
+// 作られたブランチと、作った会話。名前を付けるまで持つ。
+// 中断したターンの後に /resume や /clear で会話が変わることがあるので、会話も控えて取り違えを防ぐ
+type Created = { branch: string; sessionId: string }
+let pending: Created | undefined
 // 人が付けた名前を上書きしないために、今の名前と、この mod が付けた名前を分けて持つ。
 // own は /clear の後も残るが、再開すると消える。保存した値（OWN）はその逆なので、両方で見分ける
 let current: string | undefined
@@ -23,11 +25,13 @@ async function isNamedByPerson($: EngineInterface): Promise<boolean> {
   return current !== (await $.state.get(OWN)).value
 }
 
-async function rename($: EngineInterface, branch: string): Promise<void> {
+async function rename($: EngineInterface, { branch, sessionId }: Created): Promise<void> {
   try {
     const before = current
     if (await isNamedByPerson($)) return
     const reply = await $.model.fork({ prompt: PROMPT })
+    // 名前を作っている間に、別の会話へ切り替わった場合
+    if ((await $.session.id()) !== sessionId) return
     const summary = reply.isAnswered ? cleanSummary(reply.text) : undefined
     if (summary === undefined) {
       $.ui.toast(`セッション名を作れませんでした。/rename で付けてください（${branch}）`)
@@ -70,27 +74,31 @@ export const register: Register = on => {
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const ran = await next(e)
     // サブエージェントのブランチは、この会話の作業とは限らない
-    if (e.agentId === undefined && ran.deny === undefined && !ran.isError) {
-      pending = createdBranch(e.command) ?? pending
-    }
+    if (e.agentId !== undefined || ran.deny !== undefined) return ran
+    const branch = createdBranch(e.command)
+    if (branch === undefined) return ran
+    // 「ブランチを作る && テスト」の後ろだけが失敗したときは、git の出力でブランチができたことを確かめる
+    if (ran.isError && !JSON.stringify(ran.result).includes(`new branch '${branch}'`)) return ran
+    pending = { branch, sessionId: await $.session.id() }
     return ran
   })
 
   on('tool.call', { tool: 'EnterWorktree' }, async ($, e, next) => {
     const ran = await next(e)
-    if (e.agentId === undefined && ran.deny === undefined && !ran.isError) {
-      pending = ran.result.worktreeBranch ?? pending
-    }
+    if (e.agentId !== undefined || ran.deny !== undefined || ran.isError) return ran
+    const branch = ran.result.worktreeBranch
+    if (branch !== undefined) pending = { branch, sessionId: await $.session.id() }
     return ran
   })
 
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
     if (e.agentId !== undefined || e.reason !== 'answer' || pending === undefined) return done
-    const branch = pending
+    const created = pending
     pending = undefined
+    if (created.sessionId !== (await $.session.id())) return done
     // /rename はターンが終わらないと動かないので、待たずにタイマーへ渡す
-    if (isInteractive) await $.clock.after(300, () => rename($, branch))
+    if (isInteractive) await $.clock.after(300, () => rename($, created))
     return done
   })
 }

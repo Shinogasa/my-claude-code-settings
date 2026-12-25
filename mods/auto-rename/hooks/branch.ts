@@ -1,19 +1,33 @@
-// コマンドの先頭か、区切り（; & | 改行 括弧）の直後にある git だけを見る。echo の引用符の中などは拾わない
+// 1つのコマンドの先頭（区切り ; & | 改行 括弧 の直後）にある git だけを見る
 const GIT = String.raw`(?:^|[;&|\n(])\s*git\s+(?:-C\s+\S+\s+)?`
-const NAME = String.raw`["']?([^\s"';&|()]+)`
-const PATTERNS = [
-  new RegExp(String.raw`${GIT}switch\s+(?:-c|-C|--create|--force-create)\s+${NAME}`),
-  new RegExp(String.raw`${GIT}checkout\s+(?:-b|-B)\s+${NAME}`),
-  new RegExp(String.raw`${GIT}worktree\s+add\s[^\n;&|]*?-[bB]\s+${NAME}`),
-]
+const OPTIONS = String.raw`(?:--?[\w-]+(?:=\S+)?\s+)*?`
+// 変数や <branch-name> のような見本は、名前として読まない
+const NAME = String.raw`["']?([^\s"';&|()<>\\$` + '`' + String.raw`]+)["']?(?=[\s;&|)]|$)`
+const CREATES = new RegExp(
+  GIT +
+    '(?:' +
+    [
+      String.raw`switch\s+${OPTIONS}(?:-c|-C|--create|--force-create)\s+${NAME}`,
+      String.raw`checkout\s+${OPTIONS}(?:-b|-B)\s+${NAME}`,
+      String.raw`worktree\s+add\s[^\n;&|]*?-[bB]\s+${NAME}`,
+      // 今のブランチの改名。引数が2つの形は、別のブランチの改名かもしれないので見ない
+      String.raw`branch\s+(?:-m|-M|--move)\s+${NAME}(?=\s*(?:[;&|)\n]|$))`,
+    ].join('|') +
+    ')',
+  'g',
+)
 
-/** コマンドが作るブランチの名前。ブランチを作らないか、名前が変数で読めなければ undefined。 */
+/** 実行されない文章（ヒアドキュメントの本文と、空白を含む引用符の中）を除き、\ で継いだ行をつなぐ。 */
+const withoutProse = (command: string): string =>
+  command
+    .replace(/<<-?\s*["']?(\w+)["']?([^\n]*)\n(?:[\s\S]*?\n)?[ \t]*\1(?=\n|$)/g, ' $2')
+    .replace(/\\\n/g, ' ')
+    .replace(/"(?:\\[\s\S]|[^"\\])*"|'[^']*'/g, quoted => (/\s/.test(quoted) ? 'Q' : quoted))
+
+/** コマンドが最後に作るブランチの名前。ブランチを作らないか、名前を読めなければ undefined。 */
 export const createdBranch = (command: string): string | undefined => {
-  for (const pattern of PATTERNS) {
-    const name = pattern.exec(command)?.[1]
-    if (name !== undefined && !name.includes('$')) return name
-  }
-  return undefined
+  const last = [...withoutProse(command).matchAll(CREATES)].at(-1)
+  return last?.slice(1).find(name => name !== undefined)
 }
 
 /** モデルの返答から作業内容の1行を取り出す。使えない返答なら undefined。 */

@@ -160,7 +160,9 @@ function buildRepoRow(data) {
 
   if (sessionName) {
     // mod auto-rename が読み込まれないと、名前は付かず知らせも出ない。今のブランチ名が無い名前に印を付けて気づけるようにする（ADR 0079）
-    const isStale = git && !DEFAULT_BRANCHES.includes(git.branch) && !sessionName.includes(`(${git.branch})`);
+    // worktree へ移った会話では project_dir が本体のままなので、今いる場所のブランチを見る
+    const branch = !projectDir || currentDirPath === projectDir ? git?.branch : getBranch(currentDirPath);
+    const isStale = branch && !DEFAULT_BRANCHES.includes(branch) && !sessionName.includes(`(${branch})`);
     segs.push({
       id: 'session',
       name: sessionName,
@@ -266,16 +268,24 @@ function buildMetricsRow(data) {
 }
 
 // ───── ヘルパー ─────
-function getGitInfo(projectDir) {
-  if (!projectDir) return null;
+function getBranch(dir) {
   try {
     // execFileSync は shell を経由しないため引数のシェル展開が起きない
-    const branch = execFileSync('git', ['branch', '--show-current'], {
-      cwd: projectDir,
+    return execFileSync('git', ['branch', '--show-current'], {
+      cwd: dir,
       encoding: 'utf8',
       timeout: GIT_TIMEOUT_MS,
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
+  } catch {
+    return null;
+  }
+}
+
+function getGitInfo(projectDir) {
+  if (!projectDir) return null;
+  try {
+    const branch = getBranch(projectDir);
     if (!branch) return null;
 
     const status = execFileSync('git', ['status', '--porcelain'], {

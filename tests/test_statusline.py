@@ -276,6 +276,18 @@ class StatuslineTest(unittest.TestCase):
         self.assertIn("📌 作業 (feat/x)", line)
         self.assertNotIn("⚠", line)
 
+    def test_印は起動した場所ではなく今いる場所のブランチで決める(self):
+        # EnterWorktree の後は、project_dir が本体、current_dir が worktree になる
+        def row(session_name):
+            line, _ = self.run_statusline({
+                "cwd": str(self.worktree), "session_name": session_name,
+                "workspace": {"current_dir": str(self.worktree), "project_dir": str(self.repo)},
+            })
+            return line
+        self.assertIn("📌⚠ 依頼文から作られた題", row("依頼文から作られた題"))
+        git(self.repo, "switch", "-q", "-c", "feat/other")
+        self.assertNotIn("⚠", row("作業 (wt-branch)"))
+
     def test_既定のブランチではセッション名に印を付けない(self):
         self.assertNotIn("⚠", self.session_row("main", "調べもの"))
 
