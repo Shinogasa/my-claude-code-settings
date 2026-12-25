@@ -44,11 +44,8 @@ async function rename($: EngineInterface, { branch, sessionId }: Created): Promi
     own = title
     current = title
     await $.state.set(OWN, title, { lasts: 'transcript' })
-    $.ui.toast(
-      before === undefined
-        ? `セッション名を付けました: ${title}`
-        : `セッション名を変えました: ${before} → ${title}`,
-    )
+    // トーストは3行ほどで切れる。前の名前も並べると、新しい名前が最後まで出ない
+    $.ui.toast(`セッション名を${before === undefined ? '付けました' : '変えました'}: ${title}`)
   } catch (error) {
     $.ui.toast(`セッション名を付けられませんでした: ${String(error).slice(0, 120)}`)
   }

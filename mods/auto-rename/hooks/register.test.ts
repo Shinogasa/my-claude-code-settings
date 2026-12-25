@@ -160,7 +160,7 @@ test('再開後も、mod が付けた名前なら次のブランチで変えて�
   await turn(bash('git switch -c feat/new'), '前の作業 (feat/old)')
   expect(renamed).toEqual(['名前の自動化 (feat/new)'])
   expect(toasts.length).toBe(1)
-  expect(toasts[0]).toContain('セッション名を変えました: 前の作業 (feat/old) → 名前の自動化 (feat/new)')
+  expect(toasts[0]).toContain('セッション名を変えました: 名前の自動化 (feat/new)')
 })
 
 test('再開後に人が付け直した名前は変えない', async ($, on) => {
