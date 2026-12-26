@@ -191,8 +191,11 @@ ADR 0048 は成功の判定を2つ決めた。「未確認（読んだだけ）�
 - `test_principle_review_hook` の `test_only_excluded_paths_pass_with_message`: 素通しを期待した場面で `deny` が返った（2026-10-11）。次に落ちたら、`deny` の理由を残す
 - `test_block_commit_on_merged_pr` の `test_commit_on_branch_with_only_merged_pr_is_blocked`: 2026-10-14 に `--all` で1回落ちた
 
-2026-12-26、ブランチ `perf/test-speed` で全件を6回続けて流すと、118秒と126秒かかった2回だけ、4件ずつ落ちた（ほかの4回は49〜81秒で全件通った）。
-出力の最後の1行しか残さず、テスト名は分からない。同じ時間帯に、マシンのセキュリティ監視のプロセスが再起動していた。
+2026-12-26、ブランチ `perf/test-speed` で、全件に118〜134秒かかった3回だけ、4件ずつ落ちた（ふだんは65〜80秒で全件通る）。
+ログを残せた1回では、4件とも `test_guard_dangerous_bash.py` だった（`test_omitted_refspec_with_simple_push_default_is_allowed` が1件と、
+`test_quoted_operator_in_message_does_not_hide_flags` のサブテストが3件）。サブテスト3件の原因は、フックの git の照会が3秒（`GIT_TIMEOUT_SEC`）以内に終わらなかったことである。
+フックは設計どおり「判定できない」として止めるので、別の理由で止まると期待するテストが落ちる。残る1件は「対象のブランチを特定できません」で止まり、同じ原因かは確かめていない。
+ReviewerDiffTests と同じく、時間の制限を確かめないテストでは制限を延ばす、という直し方がある。
 
 **決めること**: 落ちたテストが分かったあと、直すか、並列から外すか、再実行で吸収するか。
 
