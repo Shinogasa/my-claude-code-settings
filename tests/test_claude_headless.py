@@ -9,6 +9,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+if __package__:
+    from tests.stub_command import write_stub
+else:
+    from stub_command import write_stub
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = REPO_ROOT / "bin" / "claude-headless"
 
@@ -26,8 +31,7 @@ class ClaudeHeadlessTests(unittest.TestCase):
         bindir.mkdir()
         self.log = self.base / "claude-args.log"
         stub = bindir / "claude"
-        stub.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$CLAUDE_ARGS_LOG"\n', encoding="utf-8")
-        stub.chmod(0o755)
+        write_stub(stub, 'printf "%s\\n" "$@" > "$CLAUDE_ARGS_LOG"\n')
         self.path = f"{bindir}{os.pathsep}{os.environ['PATH']}"
 
     def run_script(self, profile=None, *args):

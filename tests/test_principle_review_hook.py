@@ -17,8 +17,10 @@ from pathlib import Path
 
 try:
     from tests.git_fixture import git
+    from tests.stub_command import write_stub
 except ImportError:
     from git_fixture import git
+    from stub_command import write_stub
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 HOOK = REPO_ROOT / "hooks" / "principle-review.py"
@@ -414,10 +416,9 @@ class SlowGitTests(HookCase):
         bin_dir.mkdir()
         script = bin_dir / "git"
         pid_file = self.base / "grandchild.pid"
-        script.write_text("#!/bin/sh\n"
-                          f'case " $* " in *" diff-index "*) sleep 60 & echo $! > {pid_file}; {body} ;; esac\n'
-                          f'exec {real} "$@"\n', encoding="utf-8")
-        script.chmod(0o755)
+        write_stub(script,
+                   f'case " $* " in *" diff-index "*) sleep 60 & echo $! > {pid_file}; {body} ;; esac\n'
+                   f'exec {real} "$@"\n')
         return {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}, pid_file
 
     def assert_killed(self, pid_file):

@@ -17,6 +17,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from repository_copy import copy_repository  # noqa: E402
+from stub_command import write_stub  # noqa: E402
 
 STATE_MODULE = ROOT / "bin" / "setup-state.py"
 REAL_GIT = shutil.which("git")
@@ -61,11 +62,10 @@ def make_stub_commands(base: Path) -> Path:
     for name in ("claude", "codex"):
         path = bindir / name
         output = '{"installed":[]}' if name == "codex" else '[]'
-        path.write_text(f"#!/bin/sh\nprintf '%s' '{output}'\n", encoding="utf-8")
-        path.chmod(0o755)
+        write_stub(path, f"printf '%s' '{output}'\n")
     git = bindir / "git"
-    git.write_text(
-        "#!/bin/sh\n"
+    write_stub(
+        git,
         # setup.shのworktree判定（読み取りだけ）は記録せず、本物のgitで判定させる（ADR 0031）。
         # ガードが渡す引数列と完全に一致するときだけ通し、ほかのrev-parseはコマンドログに残す
         f"if [ \"$*\" = \"-C $SETUP_SUBMODULE_REPOSITORY {GUARD_REV_PARSE}\" ]; then exec \"{REAL_GIT}\" \"$@\"; fi\n"
@@ -75,9 +75,7 @@ def make_stub_commands(base: Path) -> Path:
         # submodule初期化の代わりに、skills/ のsymlinkが指す先（submodule内のスキル）も作る
         "if [ \"$*\" = \"-C $SETUP_SUBMODULE_REPOSITORY submodule update --init --recursive\" ]; then mkdir -p \"$SETUP_SUBMODULE_ROOT/codex-cli-best-practice\"; for l in \"$SETUP_SUBMODULE_ROOT\"/skills/*; do if [ -L \"$l\" ] && [ ! -e \"$l\" ]; then mkdir -p \"$SETUP_SUBMODULE_ROOT/skills/$(readlink \"$l\")\" && : > \"$l/SKILL.md\"; fi; done; fi\n"
         "exit 0\n",
-        encoding="utf-8",
     )
-    git.chmod(0o755)
     return bindir
 
 
@@ -1053,16 +1051,14 @@ class SetupPreflightTests(unittest.TestCase):
         settings = self.home / ".claude" / "settings.json"
         late_content = '{"late": "user-edit"}\n'
         fake_ln = self.home.parent / "bin" / "ln"
-        fake_ln.write_text(
-            "#!/bin/sh\n"
+        write_stub(
+            fake_ln,
             "if [ ! -e \"$SETUP_MUTATION_MARKER\" ]; then\n"
             "  printf '%s' \"$SETUP_LATE_CONTENT\" > \"$SETUP_LATE_PATH\"\n"
             "  : > \"$SETUP_MUTATION_MARKER\"\n"
             "fi\n"
             "exec /bin/ln \"$@\"\n",
-            encoding="utf-8",
         )
-        fake_ln.chmod(0o755)
 
         result = run_setup(
             self.repository,
@@ -1085,16 +1081,14 @@ class SetupPreflightTests(unittest.TestCase):
         wrong_source = self.home.parent / "wrong-source"
         wrong_source.write_text("user-owned\n", encoding="utf-8")
         fake_mkdir = self.home.parent / "bin" / "mkdir"
-        fake_mkdir.write_text(
-            "#!/bin/sh\n"
+        write_stub(
+            fake_mkdir,
             "if [ \"$*\" = \"-p $SETUP_LATE_PARENT\" ]"
             " && [ ! -e \"$SETUP_LATE_LINK\" ]; then\n"
             "  /bin/ln -s \"$SETUP_LATE_TARGET\" \"$SETUP_LATE_LINK\"\n"
             "fi\n"
             "exec /bin/mkdir \"$@\"\n",
-            encoding="utf-8",
         )
-        fake_mkdir.chmod(0o755)
 
         result = run_setup(
             self.repository,

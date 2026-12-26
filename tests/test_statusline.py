@@ -28,8 +28,10 @@ from pathlib import Path
 
 if __package__:
     from tests.git_fixture import git
+    from tests.stub_command import write_stub
 else:
     from git_fixture import git
+    from stub_command import write_stub
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 STATUSLINE = REPO_ROOT / "statusline.js"
@@ -62,12 +64,11 @@ class StatuslineTest(unittest.TestCase):
         self.git_log = self.tmp / "git-calls.log"
         real_git = shutil.which("git")
         shim = self.shim_dir / "git"
-        shim.write_text(
-            "#!/bin/sh\n"
+        write_stub(
+            shim,
             f'echo "$*" >> "{self.git_log}"\n'
-            f'exec "{real_git}" "$@"\n'
+            f'exec "{real_git}" "$@"\n',
         )
-        shim.chmod(0o755)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)

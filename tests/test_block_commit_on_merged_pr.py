@@ -11,6 +11,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+if __package__:
+    from tests.stub_command import write_stub
+else:
+    from stub_command import write_stub
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 HOOK = REPO_ROOT / "hooks" / "block-commit-on-merged-pr.py"
 sys.path.insert(0, str(REPO_ROOT / "hooks"))
@@ -32,12 +37,11 @@ class MergedPrHookTests(unittest.TestCase):
         self.bindir.mkdir()
         self.calls = self.base / "gh-calls.log"
         stub = self.bindir / "gh"
-        stub.write_text(
-            '#!/bin/sh\nprintf "%s\\n" "$*" >> "$GH_STUB_LOG"\n'
+        write_stub(
+            stub,
+            'printf "%s\\n" "$*" >> "$GH_STUB_LOG"\n'
             'if [ -f gh-prs.json ]; then cat gh-prs.json; else printf "%s" "${GH_STUB_OUTPUT:-[]}"; fi\nexit "${GH_STUB_EXIT:-0}"\n',
-            encoding="utf-8",
         )
-        stub.chmod(0o755)
 
     def git(self, *args, repo=None):
         subprocess.run(["git", "-C", str(repo or self.repo), *args], check=True, capture_output=True,

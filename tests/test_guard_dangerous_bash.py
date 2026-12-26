@@ -18,8 +18,10 @@ from pathlib import Path
 
 if __package__:
     from tests.git_fixture import git
+    from tests.stub_command import write_stub
 else:
     from git_fixture import git
+    from stub_command import write_stub
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GUARD = REPO_ROOT / "hooks" / "guard-dangerous-bash.py"
@@ -1314,11 +1316,10 @@ class TestSlowGitFailsClosed(unittest.TestCase):
         shim_dir = base / "bin"
         shim_dir.mkdir()
         shim = shim_dir / "git"
-        shim.write_text(
-            "#!/bin/bash\n"
+        write_stub(
+            shim,
             'case " $* " in *"$SLOW_GIT_MATCH"*) sleep "$SLOW_GIT_SEC" ;; esac\n'
             f'exec "{shutil.which("git")}" "$@"\n')
-        shim.chmod(0o755)
         self.shim_dir = shim_dir
         for name in ("main", "hooks", "custom", "feature"):
             (base / name).mkdir()
