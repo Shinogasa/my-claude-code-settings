@@ -45,6 +45,36 @@ def head(repository: Path) -> str:
     return git(repository, "rev-parse", "HEAD").stdout.strip()
 
 
+SCOPE_FILE = "tests/full-run-scope.json"
+SCOPE = {"skip_dirs": ["docs", "tasks"], "read_by_tests": ["docs/read.md"]}
+
+
+def commit_files(repository: Path, files: dict[str, str | None]) -> None:
+    """files を書いてコミットする。値が None のファイルは消す。"""
+    for relative, content in files.items():
+        path = repository / relative
+        if content is None:
+            path.unlink()
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    git(repository, "add", "-A")
+    git(repository, "commit", "-q", "-m", "change")
+
+
+def make_recorded_repository(base: Path, scope: object = SCOPE) -> Path:
+    """範囲ファイルと文書とコードをコミットし、その HEAD を通過記録に書いたリポジトリ。scope が文字列なら、そのまま書く。"""
+    repository = make_repository(base)
+    commit_files(repository, {
+        SCOPE_FILE: scope if isinstance(scope, str) else json.dumps(scope),
+        "docs/read.md": "読む\n",
+        "docs/note.md": "読まない\n",
+        "src.py": "x = 1\n",
+    })
+    stamp_path(repository).write_text(head(repository) + "\n", encoding="utf-8")
+    return repository
+
+
 def run_all_without_uv(repository: Path, base: Path) -> subprocess.CompletedProcess[str]:
     # uvを外したPATHで逐次実行させ、ネットワークを使わずに記録の挙動だけを確かめる
     bindir = base / "bin"
@@ -156,6 +186,86 @@ class RequireFullTestsHookTests(unittest.TestCase):
         stamp_path(repository).write_text("0" * 40 + "\n", encoding="utf-8")
         result = run_hook("gh pr create --fill", repository)
         self.assertEqual(decision(result), "deny", result.stdout + result.stderr)
+
+    def assert_denied(self, repository: Path, *expected: str) -> None:
+        result = run_hook("gh pr create --fill", repository)
+        self.assertEqual(decision(result), "deny", result.stdout + result.stderr)
+        for text in expected:
+            self.assertIn(text, result.stdout)
+
+    def assert_allowed(self, repository: Path) -> None:
+        result = run_hook("gh pr create --fill", repository)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIsNone(decision(result), result.stdout)
+
+    def test_doc_only_change_after_record_is_allowed(self):
+        repository = make_recorded_repository(self.base)
+        commit_files(repository, {"docs/note.md": "直した\n", "tasks/メモ 1.md": "足した\n"})
+        self.assert_allowed(repository)
+
+    def test_change_to_doc_read_by_tests_is_denied(self):
+        repository = make_recorded_repository(self.base)
+        commit_files(repository, {"docs/read.md": "直した\n", "docs/note.md": "直した\n"})
+        self.assert_denied(repository, "docs/read.md", "bash tests/run.sh --all")
+
+    def test_change_under_directory_read_by_tests_is_denied(self):
+        # テストがフォルダの一覧を取るなら、その中のどのファイルを足しても結果が変わりうる
+        scope = {"skip_dirs": ["docs"], "read_by_tests": ["docs/adr"]}
+        repository = make_recorded_repository(self.base, scope)
+        commit_files(repository, {"docs/adr-x.md": "名前の前半が同じだけ\n"})
+        self.assert_allowed(repository)
+        commit_files(repository, {"docs/adr/a.md": "足した\n"})
+        self.assert_denied(repository, "docs/adr/a.md")
+
+    def test_change_outside_skip_dirs_is_denied(self):
+        for index, path in enumerate(("src.py", "docsx/a.md")):
+            with self.subTest(path=path):
+                repository = make_recorded_repository(self.base / str(index))
+                commit_files(repository, {"docs/note.md": "直した\n", path: "変えた\n"})
+                self.assert_denied(repository, path)
+
+    def test_file_moved_into_docs_is_denied(self):
+        repository = make_recorded_repository(self.base)
+        commit_files(repository, {"src.py": None, "docs/src.py": "x = 1\n"})
+        self.assert_denied(repository, "流し直しが要る変更: src.py")
+
+    def test_submodule_change_is_denied_even_if_diff_ignores_submodules(self):
+        repository = make_recorded_repository(self.base)
+        git(repository, "config", "diff.ignoreSubmodules", "all")
+        git(repository, "update-index", "--add", "--cacheinfo", f"160000,{head(repository)},vendor/x")
+        git(repository, "commit", "-q", "-m", "submodule")
+        self.assert_denied(repository, "vendor/x")
+
+    def test_broken_scope_file_is_denied(self):
+        broken = ("{", "[]", '{"skip_dirs": "docs", "read_by_tests": []}', '{"skip_dirs": [""], "read_by_tests": []}',
+                  '{"skip_dirs": ["docs"]}')
+        for index, scope in enumerate(broken):
+            with self.subTest(scope=scope):
+                repository = make_recorded_repository(self.base / str(index), scope)
+                commit_files(repository, {"docs/note.md": "直した\n"})
+                self.assert_denied(repository, "full-run-scope.json")
+
+    def test_uncommitted_scope_change_is_ignored(self):
+        repository = make_recorded_repository(self.base)
+        commit_files(repository, {"src.py": "変えた\n"})
+        widened = {"skip_dirs": ["docs", "tasks", "src.py"], "read_by_tests": []}
+        (repository / SCOPE_FILE).write_text(json.dumps(widened), encoding="utf-8")
+        self.assert_denied(repository, "src.py")
+        (repository / SCOPE_FILE).unlink()
+        self.assert_denied(repository, "src.py")
+
+    def test_malformed_record_is_denied(self):
+        repository = make_recorded_repository(self.base)
+        stamp_path(repository).write_text("--output=x\n", encoding="utf-8")
+        commit_files(repository, {"docs/note.md": "直した\n"})
+        self.assert_denied(repository)
+        self.assertFalse((repository / "x").exists())
+
+    def test_scope_file_lists_existing_documents(self):
+        scope = json.loads((ROOT / SCOPE_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(scope["skip_dirs"], ["docs", "tasks"])
+        for path in scope["read_by_tests"]:
+            self.assertTrue((ROOT / path).exists(), path)
 
     def test_pr_creation_in_cd_target_without_run_script_is_allowed(self):
         # cwd ではなく、cd した先のリポジトリでPRを作る。cwd 側の記録で止めない
