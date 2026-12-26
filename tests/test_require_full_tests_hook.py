@@ -64,7 +64,7 @@ def commit_files(repository: Path, files: dict[str, str | None]) -> None:
             continue
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
-    git(repository, "add", "-A")
+    git(repository, "add", "-A", "--", *files)  # テストの実行でできた __pycache__ は含めない
     git(repository, "commit", "-q", "-m", "change")
 
 
@@ -174,6 +174,15 @@ class RunScriptStampTests(unittest.TestCase):
         stderr = self.assert_run_fails_without_record(repository)
         [line] = [line for line in stderr.splitlines() if line.strip().startswith('"read_by_tests": ')]
         self.assertEqual(json.loads("{" + line + "}")["read_by_tests"], ["docs/note.md", "docs/read.md"])
+
+    def test_failing_run_discards_older_record(self):
+        # 残すと、文書だけの変更で全件テストが失敗しても、前の記録で PR を作れてしまう
+        body = "self.assertEqual(__import__('subprocess').check_output(['cat', 'docs/note.md'], text=True), '文書\\n')"
+        repository = make_repository(self.base, test_body=body, docs=True)
+        self.assertEqual(run_all_without_uv(repository, self.base).returncode, 0)
+        commit_files(repository, {"docs/note.md": "直した\n"})
+        self.assertNotEqual(run_all_without_uv(repository, self.base).returncode, 0)
+        self.assertEqual(decision(run_hook("gh pr create --fill", repository)), "deny")
 
     def test_watch_that_never_started_fails(self):
         # 見張れなかったことを「読み取りなし」に畳まない

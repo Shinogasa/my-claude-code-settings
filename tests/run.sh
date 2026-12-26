@@ -85,6 +85,9 @@ if [ -f "$SCOPE_FILE" ]; then
     "DOC_READ_WATCH_DIRS=$WATCH_DIRS" "DOC_READ_WATCH_LOG=$WATCH_LOG" "${COMMAND[@]}")
 fi
 
+# 失敗か中断で終わったら、前の記録も使わせない。残すと、文書だけの変更で失敗しても、フックが前の記録を認めてしまう
+rm -f "$(git rev-parse --git-path "$TESTS_ALL_PASSED_STAMP")"
+
 STARTED_AT="$(clean_head)"
 STATUS=0
 "${COMMAND[@]}" || STATUS=$?
