@@ -30,25 +30,28 @@ def copy_repository(base: Path, root: Path = ROOT, paths=REPOSITORY_PATHS,
                     use_clone: bool = CAN_CLONE) -> Path:
     repository = base / "repository"
     repository.mkdir()
-    for relative in paths:
-        copy_path(root / relative, repository / relative, use_clone)
+    copy_paths([root / relative for relative in paths], repository, use_clone)
     for relative in ignored_untracked(root, paths):
         remove_path(repository / relative)
     return repository
 
 
-def copy_path(source: Path, target: Path, use_clone: bool) -> None:
+def copy_paths(sources: list, directory: Path, use_clone: bool) -> None:
+    """sources を、同じ名前で directory の直下へ写す。"""
     if use_clone:
-        result = subprocess.run(["cp", "-c", "-p", "-R", "-P", str(source), str(target)],
+        result = subprocess.run(["cp", "-c", "-p", "-R", "-P", *map(str, sources), str(directory)],
                                 capture_output=True)
         if result.returncode == 0:
             return
         # 一時ディレクトリが別のボリュームにあるなど、clone できないときは通常のコピーに戻す
-        remove_path(target)
-    if source.is_dir() and not source.is_symlink():
-        shutil.copytree(source, target, symlinks=True)
-    else:
-        shutil.copy2(source, target, follow_symlinks=False)
+        for source in sources:
+            remove_path(directory / source.name)
+    for source in sources:
+        target = directory / source.name
+        if source.is_dir() and not source.is_symlink():
+            shutil.copytree(source, target, symlinks=True)
+        else:
+            shutil.copy2(source, target, follow_symlinks=False)
 
 
 def ignored_untracked(root: Path, paths) -> list:

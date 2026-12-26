@@ -131,6 +131,35 @@ host_root() {
 }
 state_path() { printf '%s/.my-claude-code-settings/ownership.json' "$(host_root "$1")"; }
 
+# 対象ごとに呼ぶ関数では、プロセスを起動しないよう、結果を変数で返す（ADR 0030）。
+# 親のディレクトリを PARENT_DIR に入れる。末尾に / の無いパスでは dirname と同じ場所を指す。
+set_parent_dir() {
+  case "$1" in
+    */*) PARENT_DIR="${1%/*}"; PARENT_DIR="${PARENT_DIR:-/}" ;;
+    *) PARENT_DIR=. ;;
+  esac
+}
+
+# 相対パスの . と .. を、実体を見ずに字句だけでまとめて NORMALIZED_PATH に入れる（os.path.normpath と同じ結果）。
+set_normalized_path() {
+  local rest="$1/" part result=""
+  while [ -n "$rest" ]; do
+    part="${rest%%/*}"
+    rest="${rest#*/}"
+    case "$part" in
+      ''|.) ;;
+      ..)
+        case "$result" in
+          ''|..|*/..) result="${result:+$result/}.." ;;
+          */*) result="${result%/*}" ;;
+          *) result="" ;;
+        esac ;;
+      *) result="${result:+$result/}$part" ;;
+    esac
+  done
+  NORMALIZED_PATH="${result:-.}"
+}
+
 # 移行は配置を書き換えるため、判定だけを先に行い、競合で止まるなら何も変えない。
 detect_legacy_skill_parents() {
   local parent result
@@ -181,7 +210,7 @@ validate_host_directories() {
 }
 
 is_declared_submodule_source() {
-  local source="$1" relative target declared
+  local source="$1" relative target line declared
   relative="${source#"$SCRIPT_DIR"/}"
   [ -f "$SCRIPT_DIR/.gitmodules" ] || return 1
   if [ ! -L "$source" ]; then
@@ -191,13 +220,16 @@ is_declared_submodule_source() {
   # symlinkは、リンク先がリポジトリ内の宣言済みsubmoduleの配下にあるときだけ許す
   target="$(readlink "$source")" || return 1
   case "$target" in /*) return 1 ;; esac
-  relative="$(python3 -c 'import os, sys; print(os.path.normpath(os.path.join(os.path.dirname(sys.argv[1]), sys.argv[2])))' \
-    "$relative" "$target")" || return 1
+  set_parent_dir "$relative"
+  set_normalized_path "$PARENT_DIR/$target"
+  relative="$NORMALIZED_PATH"
   case "$relative" in ..|../*) return 1 ;; esac
-  while IFS= read -r declared; do
+  while IFS= read -r line || [ -n "$line" ]; do
+    [[ "$line" =~ ^[[:space:]]*path[[:space:]]*=[[:space:]]*(.*)$ ]] || continue
+    declared="${BASH_REMATCH[1]}"
     [ -n "$declared" ] || continue
     case "$relative" in "$declared"|"$declared"/*) return 0 ;; esac
-  done < <(sed -n 's/^[[:space:]]*path[[:space:]]*=[[:space:]]*//p' "$SCRIPT_DIR/.gitmodules")
+  done < "$SCRIPT_DIR/.gitmodules"
   return 1
 }
 
@@ -535,7 +567,8 @@ validate_directory_path() {
       fi
       return 0
     fi
-    current="$(dirname "$current")"
+    set_parent_dir "$current"
+    current="$PARENT_DIR"
   done
 }
 
@@ -600,7 +633,8 @@ PY
 validate_apply_paths() {
   local index
   for index in "${!TARGET_DESTINATIONS[@]}"; do
-    validate_directory_path "$(dirname "${TARGET_DESTINATIONS[$index]}")" || return 1
+    set_parent_dir "${TARGET_DESTINATIONS[$index]}"
+    validate_directory_path "$PARENT_DIR" || return 1
   done
   validate_destinations_outside_repository || return 1
   validate_link_target_topology || return 1
@@ -956,9 +990,9 @@ record_failure() { FAILURES+=("$1"); }
 # 照会（claude plugin list）だけで、導入はしない。dry-run と本番で同じ判定を使う
 claude_plugin_plan() {
   command -v claude >/dev/null 2>&1 || return 1
-  local wanted installed plugin_id
+  local installed
   installed="$(claude plugin list --json)" || return 1
-  if ! python3 -c '
+  python3 -c '
 import json
 import sys
 
@@ -971,37 +1005,14 @@ if not isinstance(plugins, list) or not all(
     for plugin in plugins
 ):
     raise SystemExit(1)
-' <<< "$installed"; then
-    return 1
-  fi
-  wanted="$(python3 - "$SCRIPT_DIR/settings.json.template" <<'PY'
-import json
-import sys
+installed = {plugin["id"] for plugin in plugins}
 with open(sys.argv[1], encoding="utf-8") as template_file:
-    plugins = json.load(template_file).get("enabledPlugins", {})
-for plugin_id, enabled in plugins.items():
+    wanted = json.load(template_file).get("enabledPlugins", {})
+for plugin_id, enabled in wanted.items():
     if enabled:
-        print(plugin_id)
-PY
-)" || return 1  # || の左辺で呼ばれるので set -e が効かない。失敗を「導入するものは無い」に畳まない
-  while IFS= read -r plugin_id; do
-    [ -n "$plugin_id" ] || continue
-    if python3 -c '
-import json
-import sys
-
-target = sys.argv[1]
-try:
-    plugins = json.load(sys.stdin)
-except ValueError:
-    raise SystemExit(1)
-raise SystemExit(0 if any(plugin.get("id") == target for plugin in plugins) else 1)
-' "$plugin_id" <<< "$installed"; then
-      printf 'installed\t%s\n' "$plugin_id"
-    else
-      printf 'install\t%s\n' "$plugin_id"
-    fi
-  done <<< "$wanted"
+        action = "installed" if plugin_id in installed else "install"
+        print(f"{action}\t{plugin_id}")
+' "$SCRIPT_DIR/settings.json.template" <<< "$installed" || return 1
 }
 
 # 導入予定（claude_plugin_plan の出力）を標準入力で受け、導入するプラグインがある
@@ -1140,15 +1151,14 @@ remove_stale_skill_links() {
   wanted="$(read_manifest_skills "$host")" || return 1
   for link in "$skills_dir"/*; do
     [ -L "$link" ] || continue
+    case $'\n'"$wanted"$'\n' in *$'\n'"${link##*/}"$'\n'*) continue ;; esac
     target="$(readlink "$link")"
     case "$target" in
       "$SCRIPT_DIR/skills/"*) ;;
       *) continue ;;
     esac
-    if ! grep -qxF "${link##*/}" <<< "$wanted"; then
-      rm "$link" || return 1
-      yellow "manifest から外した skill のリンクを消しました: $link"
-    fi
+    rm "$link" || return 1
+    yellow "manifest から外した skill のリンクを消しました: $link"
   done
 }
 
