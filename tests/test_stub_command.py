@@ -40,10 +40,12 @@ class WriteStubTests(unittest.TestCase):
         self.assertEqual(self.run_stub().stdout, "two\n")
         self.assertEqual(LAUNCHER.read_bytes(), launcher)
 
-    def test_writing_through_the_stub_fails_instead_of_breaking_the_launcher(self):
+    def test_launcher_is_read_only(self):
+        # 偽コマンドへの write_text を、symlink の先の起動役を書き換える前に失敗させるため。
+        # root は権限で拒まれず、実際に書くと起動役が壊れたまま残るので、書かずに確かめる
+        LAUNCHER.chmod(0o755)
         write_stub(self.stub, "exit 0\n")
-        with self.assertRaises(PermissionError):
-            self.stub.write_text("exit 3\n", encoding="utf-8")
+        self.assertEqual(LAUNCHER.stat().st_mode & 0o222, 0)
 
 
 if __name__ == "__main__":
