@@ -1009,7 +1009,7 @@ installed = {plugin["id"] for plugin in plugins}
 with open(sys.argv[1], encoding="utf-8") as template_file:
     wanted = json.load(template_file).get("enabledPlugins", {})
 for plugin_id, enabled in wanted.items():
-    if enabled:
+    if plugin_id and enabled:
         action = "installed" if plugin_id in installed else "install"
         print(f"{action}\t{plugin_id}")
 ' "$SCRIPT_DIR/settings.json.template" <<< "$installed" || return 1
