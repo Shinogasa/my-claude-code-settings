@@ -16,10 +16,14 @@ ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / "hooks" / "require-full-tests-before-pr.py"
 RUN_SCRIPT = ROOT / "tests" / "run.sh"
 SETTINGS_TEMPLATE = ROOT / "settings.json.template"
+READ_WATCH = ROOT / "tests" / "read_watch"
 STAMP_NAME = "tests-all-passed"
+SCOPE_FILE = "tests/full-run-scope.json"
+SCOPE = {"skip_dirs": ["docs", "tasks"], "read_by_tests": ["docs/read.md"]}
 
 
-def make_repository(base: Path, *, with_run_script: bool = True, test_body: str = "pass") -> Path:
+def make_repository(base: Path, *, with_run_script: bool = True, test_body: str = "pass",
+                    docs: bool = False) -> Path:
     repository = base / "repository"
     (repository / "tests").mkdir(parents=True)
     if with_run_script:
@@ -30,6 +34,12 @@ def make_repository(base: Path, *, with_run_script: bool = True, test_body: str 
         f"    def test_sample(self):\n        {test_body}\n",
         encoding="utf-8",
     )
+    if docs:  # 文書の読み取りを見張る構成
+        shutil.copytree(READ_WATCH, repository / "tests" / "read_watch", ignore=shutil.ignore_patterns("__pycache__"))
+        (repository / SCOPE_FILE).write_text(json.dumps(SCOPE), encoding="utf-8")
+        (repository / "docs").mkdir()
+        for name in ("read.md", "note.md"):
+            (repository / "docs" / name).write_text("文書\n", encoding="utf-8")
     git(repository, "init", "-q", "-b", "main")
     git(repository, "add", ".")
     git(repository, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "init")
@@ -43,10 +53,6 @@ def stamp_path(repository: Path) -> Path:
 
 def head(repository: Path) -> str:
     return git(repository, "rev-parse", "HEAD").stdout.strip()
-
-
-SCOPE_FILE = "tests/full-run-scope.json"
-SCOPE = {"skip_dirs": ["docs", "tasks"], "read_by_tests": ["docs/read.md"]}
 
 
 def commit_files(repository: Path, files: dict[str, str | None]) -> None:
@@ -85,6 +91,7 @@ def run_all_without_uv(repository: Path, base: Path) -> subprocess.CompletedProc
             link.symlink_to(shutil.which(tool))
     env = os.environ.copy()
     env["PATH"] = f"{bindir}{os.pathsep}/usr/bin{os.pathsep}/bin"
+    env.pop("PYTEST_CURRENT_TEST", None)  # 残すと、読み取りの見張りが外側のテストの名前を出す
     return subprocess.run(["bash", "tests/run.sh", "--all"], cwd=repository, text=True,
                           capture_output=True, env=env, check=False)
 
@@ -132,6 +139,47 @@ class RunScriptStampTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(stamp_path(repository).exists())
         self.assertIn("記録しない", result.stderr)
+
+    def assert_run_fails_without_record(self, repository: Path, *expected: str) -> str:
+        result = run_all_without_uv(repository, self.base)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(stamp_path(repository).exists())
+        self.assertIn("\nOK\n", result.stderr)  # 落ちたのはテストではなく見張り
+        for text in expected:
+            self.assertIn(text, result.stderr)
+        return result.stderr
+
+    def test_reading_unlisted_document_fails_and_does_not_record(self):
+        reads = (("open('docs/note.md').close()", "docs/note.md"),
+                 ("__import__('os').listdir('docs')", "docs\t"),
+                 ("list(__import__('pathlib').Path('docs').glob('*.md'))", "docs\t"))
+        for index, (body, expected) in enumerate(reads):
+            with self.subTest(body=body):
+                repository = make_repository(self.base / str(index), test_body=body, docs=True)
+                self.assert_run_fails_without_record(repository, expected, "test_sample.py")
+
+    def test_child_python_reading_unlisted_document_fails(self):
+        body = "__import__('subprocess').run(['python3', '-c', \"open('docs/note.md').close()\"], check=True)"
+        repository = make_repository(self.base, test_body=body, docs=True)
+        self.assert_run_fails_without_record(repository, "docs/note.md")
+
+    def test_reading_listed_document_records_head(self):
+        repository = make_repository(self.base, test_body="open('docs/read.md').close()", docs=True)
+        result = run_all_without_uv(repository, self.base)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(stamp_path(repository).read_text(encoding="utf-8").strip(), head(repository))
+
+    def test_failure_prints_scope_list_to_paste(self):
+        repository = make_repository(self.base, test_body="open('docs/note.md').close()", docs=True)
+        stderr = self.assert_run_fails_without_record(repository)
+        [line] = [line for line in stderr.splitlines() if line.strip().startswith('"read_by_tests": ')]
+        self.assertEqual(json.loads("{" + line + "}")["read_by_tests"], ["docs/note.md", "docs/read.md"])
+
+    def test_watch_that_never_started_fails(self):
+        # 見張れなかったことを「読み取りなし」に畳まない
+        repository = make_repository(self.base, docs=True)
+        commit_files(repository, {"tests/read_watch/sitecustomize.py": ""})
+        self.assert_run_fails_without_record(repository, "見張り")
 
 
 class RequireFullTestsHookTests(unittest.TestCase):

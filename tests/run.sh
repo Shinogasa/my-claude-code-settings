@@ -74,11 +74,25 @@ clean_head() {
   git rev-parse HEAD 2>/dev/null || true
 }
 
+# 文書だけの変更では流し直しを求めないので、テストがどの文書を読むかを見張る（ADR 0081）
+SCOPE_FILE="tests/full-run-scope.json"
+WATCH_LOG=""
+if [ -f "$SCOPE_FILE" ]; then
+  WATCH_DIRS="$(python3 tests/read_watch/report.py dirs "$ROOT")"
+  WATCH_LOG="$(mktemp)"
+  trap 'rm -f "$WATCH_LOG"' EXIT
+  COMMAND=(env "PYTHONPATH=$ROOT/tests/read_watch${PYTHONPATH:+:$PYTHONPATH}"
+    "DOC_READ_WATCH_DIRS=$WATCH_DIRS" "DOC_READ_WATCH_LOG=$WATCH_LOG" "${COMMAND[@]}")
+fi
+
 STARTED_AT="$(clean_head)"
 STATUS=0
 "${COMMAND[@]}" || STATUS=$?
 if [ "$STATUS" -ne 0 ]; then
   exit "$STATUS"
+fi
+if [ -n "$WATCH_LOG" ]; then
+  python3 tests/read_watch/report.py check "$ROOT" "$WATCH_LOG"
 fi
 
 if [ -n "$STARTED_AT" ] && [ "$(clean_head)" = "$STARTED_AT" ]; then
