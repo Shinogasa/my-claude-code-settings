@@ -51,7 +51,8 @@
 
 **Interfaces:**
 - Produces: 範囲ファイルの書式 `{"skip_dirs": ["docs", "tasks"], "read_by_tests": ["docs/adr/0073-learning-by-prediction-gaps.md", "docs/codex-compatibility-audit.md"]}`。
-  `skip_dirs` はリポジトリからの相対パスで、末尾に `/` を付けない。両方とも必須で、空でない文字列のリスト
+  `skip_dirs` はリポジトリからの相対パスで、末尾に `/` を付けない。両方とも必須で、空でない文字列のリスト。
+  `read_by_tests` にはファイルとフォルダを書ける。フォルダを書くと、その中のすべてのファイルが例外になる（テストがフォルダの一覧を取る場合に使う）
 
 - [ ] **Step 1: 失敗するテストを書く**
 
@@ -73,6 +74,7 @@ def make_recorded_repository(base: Path, scope: object = SCOPE) -> Path:
 |---|---|---|
 | `test_doc_only_change_after_record_is_allowed` | `docs/note.md` を変え、`tasks/メモ 1.md` を足す | `decision` が `None` |
 | `test_change_to_doc_read_by_tests_is_denied` | `docs/read.md` を変える | `deny`。出力に `docs/read.md` を含む |
+| `test_change_under_directory_read_by_tests_is_denied` | 範囲ファイルの `read_by_tests` を `["docs/adr"]` にして作り、`docs/adr/a.md` を足す。別の subTest で `docs/adr-x.md` を足す | 前者は `deny`、後者は `None` |
 | `test_change_outside_skip_dirs_is_denied` | `docs/note.md` と `src.py` を変える。別の subTest で `docsx/a.md` を足す | `deny` |
 | `test_file_moved_into_docs_is_denied` | `src.py` を同じ中身のまま `docs/src.py` へ移す | `deny`。出力に `src.py` を含む |
 | `test_submodule_change_is_denied_even_if_diff_ignores_submodules` | `git config diff.ignoreSubmodules all` の後、`git update-index --add --cacheinfo 160000,<HEADのsha>,vendor/x` でコミットする | `deny` |
@@ -87,7 +89,7 @@ def test_scope_file_lists_existing_documents(self):
     scope = json.loads((ROOT / "tests" / "full-run-scope.json").read_text(encoding="utf-8"))
     self.assertEqual(scope["skip_dirs"], ["docs", "tasks"])
     for path in scope["read_by_tests"]:
-        self.assertTrue((ROOT / path).is_file(), path)
+        self.assertTrue((ROOT / path).exists(), path)
 ```
 
 既存の `test_pr_creation_with_record_for_older_commit_is_denied`（範囲ファイルが無く、記録のコミットも無い）は変えない。
@@ -153,6 +155,7 @@ Expected: `OK`
 | `test_reading_unlisted_document_fails_and_does_not_record` | `open('docs/note.md').read()`。subTest で `__import__('os').listdir('docs')` も見る | 終了コードが0でない。標準エラーに `docs/note.md`（一覧取得は `docs`）と `test_sample.py` を含む。通過記録が無い |
 | `test_child_python_reading_unlisted_document_fails` | `__import__('subprocess').run(['python3', '-c', "open('docs/note.md').read()"], check=True)` | 同上（`test_sample.py` は求めない） |
 | `test_reading_listed_document_records_head` | `open('docs/read.md').read()` | 終了コード0。通過記録が HEAD と一致する |
+| `test_failure_prints_scope_list_to_paste` | `open('docs/note.md').read()` | 標準エラーの `"read_by_tests": ` で始まる行の値を JSON として読むと `["docs/note.md", "docs/read.md"]` になる |
 | `test_watch_that_never_started_fails` | `pass`。`sitecustomize.py` を空にしてコミットする | 終了コードが0でない。標準エラーに `見張り` を含む。通過記録が無い |
 
 - [ ] **Step 2: 落ちることを確かめる**
@@ -172,10 +175,13 @@ Expected: 新しいテストが、`tests/read_watch` が無いためにエラー
 - 見張りの中の例外は、テストへ伝えずに `error` の行として記録する。見張りの中で起きたイベントは記録しない
 
 `report.py check` は、`started` の行が無いか `error` の行があれば「見張りが動かなかった」として終了コード1にする。
-例外に無い読み取りは重複を除いて並べ、「`tests/full-run-scope.json` の `read_by_tests` に足す」と添える。
+例外に無い読み取りは重複を除いて並べる。続けて、今の例外に見つかったパスを足して並べ替えた一覧を `"read_by_tests": [...]` の1行で出し、
+「`tests/full-run-scope.json` のこの行を置き換えてコミットし、全件テストを流し直す」と添える。範囲ファイルは自動では書き換えない
+（文書を読んだことが意図どおりかを、テストを書いた人が見て決めるため）。
 
 `tests/run.sh` は、`tests/full-run-scope.json` があるときだけ、記録用の一時ファイルを作って終了時に消し、
 `PYTHONPATH` の先頭に `$ROOT/tests/read_watch` を足して実行する。テストが通った後、通過記録を書く前に `report.py check` を呼び、失敗ならその終了コードで終わる。
+見張りで失敗すると全件テストの流し直しが1回増えるが、`docs/`・`tasks/` を読むテストを新しく足したときに限るので受け入れる（Shinogasa が決定、2026-12-27、Claude Code での対話）。
 
 - [ ] **Step 4: 通ることと、かかる時間を確かめる**
 
@@ -213,7 +219,7 @@ Expected: 足した2つの確認だけが `not found in` で落ちる
 - 全件テストのフックの文: 「同じ gh pr create が日本語レビューや設計書の読み手確認でも止まったなら、その直しをすべてコミットした後に1回だけ流す。」
 - 日本語レビューのフックの文: 「PRの前に全件テストが要るリポジトリでは、直しをコミットした後に流す（先に流すと、流し直しになる）。」
 - `.claude/rules/full-test-runs.md`: 設計判断の 1 の順番（日本語の文書を含む場合と含まない場合）、途中は変えた箇所のテストだけを流すこと、
-  PR 作成後はコードを直したときだけ最後の push の前に1回流すこと、`docs/`・`tasks/` を読むテストを足したら範囲ファイルに書くこと。20行以内
+  PR 作成後はコードを直したときだけ最後の push の前に1回流すこと、`docs/`・`tasks/` を読むテストを足したら、全件テストの前に範囲ファイルへ書くこと。20行以内
 - `README.md`: 範囲ファイルによる判定と、見張りで失敗したときの直し方を2〜3行で足す
 - ADR 0081: `docs/adr/README.md` の書式で40行以内。ADR 0029 の決定5のうち「記録と HEAD が一致しなければ止める」を改めることと、
   設計書の「設計判断」にある退けた案（順番だけを変える、`.md` ならどこでも認める、見張らない、レビューを先に始めるコマンドを作る）と理由、見直す条件（1か月後の集計）を書く
