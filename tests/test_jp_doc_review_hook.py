@@ -256,6 +256,7 @@ class PrReviewTests(GitRepoCase):
         self.assertIn(str(path), auto)
         self.assertNotIn(str(path), ask)
         self.assertIn("jp-tech-reviewer", reason)
+        self.assertIn("全件テストが要るリポジトリでは、直しをコミットした後に流す", reason)
         self.assertIn("main", reason)
 
     def test_reason_says_the_whole_command_did_not_run(self):

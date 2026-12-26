@@ -171,7 +171,8 @@ def check(root: Path) -> Optional[str]:
                 return None
             state += f"。{_describe_changes(changes)}"
     return (f"このリポジトリ（{root}）は、PRの前に全件テストの通過が要る（{state}）。"
-            f"未コミットの変更が無い状態で `{RUN_ALL}` を流し、通ったらもう一度 gh pr create を実行して。")
+            f"未コミットの変更が無い状態で `{RUN_ALL}` を流し、通ったらもう一度 gh pr create を実行して。"
+            "同じ gh pr create が日本語レビューや設計書の読み手確認でも止まったなら、その直しをすべてコミットした後に1回だけ流す。")
 
 
 def _check_targets(command: str, cwd: str) -> Optional[str]:

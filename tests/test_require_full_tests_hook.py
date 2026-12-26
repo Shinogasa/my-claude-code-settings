@@ -215,6 +215,12 @@ class RequireFullTestsHookTests(unittest.TestCase):
         self.assertEqual(decision(result), "deny", result.stdout + result.stderr)
         self.assertIn("bash tests/run.sh --all", result.stdout)
 
+    def test_denial_tells_to_finish_review_fixes_first(self):
+        # 日本語レビューの直しで HEAD が変わり、流し直しになっていた（日本語レビューで止まった後の実行が115回。2026-12-26 の集計）
+        repository = make_repository(self.base)
+        result = run_hook("gh pr create --fill", repository)
+        self.assertIn("直しをすべてコミットした後に1回だけ流す", result.stdout)
+
     def test_denial_says_the_whole_command_did_not_run(self):
         # 前段の push まで走ったと誤読して「push 済み」と報告した（2026-12-08）
         repository = make_repository(self.base)
