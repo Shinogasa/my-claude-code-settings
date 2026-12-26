@@ -12,6 +12,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+if __package__:
+    from tests.stub_command import write_stub
+else:
+    from stub_command import write_stub
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CXP = REPO_ROOT / "bin" / "cxp"
 
@@ -31,11 +36,10 @@ class TestCxp(unittest.TestCase):
         bindir.mkdir()
         self.record = base / "codex-launch.txt"
         stub = bindir / "codex"
-        stub.write_text(
-            f'#!/bin/bash\nprintf "%s\\n" "$CODEX_HOME" "$@" > "{self.record}"\n',
-            encoding="utf-8",
+        write_stub(
+            stub,
+            f'printf "%s\\n" "$CODEX_HOME" "$@" > "{self.record}"\n',
         )
-        stub.chmod(0o755)
         self.path = f"{bindir}{os.pathsep}{os.environ['PATH']}"
 
     def run_cxp(self, *args, codex_home=None):

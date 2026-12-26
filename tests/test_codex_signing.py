@@ -14,6 +14,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+if __package__:
+    from tests.stub_command import write_stub
+else:
+    from stub_command import write_stub
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "bin" / "configure_codex_signing.py"
@@ -54,13 +59,11 @@ class CodexSigningTests(unittest.TestCase):
 
     def install_ssh_add(self, exit_code: int = 0):
         ssh_add = self.bin / "ssh-add"
-        ssh_add.write_text(
-            "#!/bin/sh\n"
+        write_stub(
+            ssh_add,
             "printf 'agent-output-must-not-leak\n'\n"
             f"exit {exit_code}\n",
-            encoding="utf-8",
         )
-        ssh_add.chmod(0o755)
 
     def run_helper(self, *extra_args: str):
         stdout = io.StringIO()

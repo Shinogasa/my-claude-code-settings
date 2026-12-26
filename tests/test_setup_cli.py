@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from git_fixture import git  # noqa: E402
 from repository_copy import copy_repository  # noqa: E402
+from stub_command import write_stub  # noqa: E402
 
 # setup.sh の refuse_worktree が git -C <repository> の後ろに渡す引数列
 GUARD_REV_PARSE = "rev-parse --path-format=absolute --git-dir --git-common-dir"
@@ -29,8 +30,9 @@ def make_stub_commands(base: Path) -> Path:
     bindir = base / "bin"
     bindir.mkdir(exist_ok=True)
     claude = bindir / "claude"
-    claude.write_text(
-        "#!/bin/sh\n" + RECORD_CHILD_ENV + "printf 'claude %s\\n' \"$*\" >> \"$SETUP_COMMAND_LOG\"\n"
+    write_stub(
+        claude,
+        RECORD_CHILD_ENV + "printf 'claude %s\\n' \"$*\" >> \"$SETUP_COMMAND_LOG\"\n"
         "if [ \"$1 $2\" = 'plugin list' ]; then printf '%s' \"${CLAUDE_PLUGIN_LIST:-[]}\"; exit 0; fi\n"
         "if [ \"$1 $2\" = 'plugin install' ] && [ \"${CLAUDE_FAIL_PLUGIN:-}\" = \"$3\" ]; then exit 9; fi\n"
         # 再適用の記録（state の保存）だけを失敗させるため、install のついでに state のディレクトリを書き込み禁止にする
@@ -59,23 +61,20 @@ def make_stub_commands(base: Path) -> Path:
         "  *) grep -q '^claude plugin marketplace add ' \"$SETUP_COMMAND_LOG\" || exit 9 ;;\n"
         "esac; fi\n"
         "exit 0\n",
-        encoding="utf-8",
     )
-    claude.chmod(0o755)
     codex = bindir / "codex"
-    codex.write_text(
-        "#!/bin/sh\n" + RECORD_CHILD_ENV + "printf 'codex %s\\n' \"$*\" >> \"$SETUP_COMMAND_LOG\"\n"
+    write_stub(
+        codex,
+        RECORD_CHILD_ENV + "printf 'codex %s\\n' \"$*\" >> \"$SETUP_COMMAND_LOG\"\n"
         "if [ -n \"${CODEX_PLUGIN_LIST:-}\" ]; then printf '%s' \"$CODEX_PLUGIN_LIST\"; "
         "else printf '%s' '{\"installed\":[]}'; fi\n",
-        encoding="utf-8",
     )
-    codex.chmod(0o755)
     ssh_add = bindir / "ssh-add"
-    ssh_add.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-    ssh_add.chmod(0o755)
+    write_stub(ssh_add, "exit 0\n")
     git = bindir / "git"
-    git.write_text(
-        "#!/bin/sh\n" + RECORD_CHILD_ENV +
+    write_stub(
+        git,
+        RECORD_CHILD_ENV +
         # worktreeの判定（読み取りだけ）は、ガードが渡す引数列と完全に一致するときだけ別のログに分ける。
         # SETUP_REAL_GITがあれば本物のgitに渡し、無ければGitの作業ツリーでないときと同じ128を返す。
         # 一致しないrev-parseは、ほかのgit操作と同じくコマンドログに残る
@@ -89,9 +88,7 @@ def make_stub_commands(base: Path) -> Path:
         # submodule初期化の代わりに、skills/ のsymlinkが指す先（submodule内のスキル）も作る
         "if [ \"$*\" = \"-C $SETUP_SUBMODULE_REPOSITORY submodule update --init --recursive\" ]; then mkdir -p \"$SETUP_SUBMODULE_ROOT/codex-cli-best-practice\"; for l in \"$SETUP_SUBMODULE_ROOT\"/skills/*; do if [ -L \"$l\" ] && [ ! -e \"$l\" ]; then mkdir -p \"$SETUP_SUBMODULE_ROOT/skills/$(readlink \"$l\")\" && : > \"$l/SKILL.md\"; fi; done; fi\n"
         "exit 0\n",
-        encoding="utf-8",
     )
-    git.chmod(0o755)
     return bindir
 
 

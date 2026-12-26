@@ -13,6 +13,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+if __package__:
+    from tests.stub_command import write_stub
+else:
+    from stub_command import write_stub
+
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE_TOOL = ROOT / "bin" / "setup-state.py"
@@ -181,13 +186,11 @@ class ApplyLinksTests(BatchTestCase):
         self.log = self.base / "commands.log"
         for name in ("mkdir", "ln"):
             stub = self.bindir / name
-            stub.write_text(
-                "#!/bin/sh\n"
+            write_stub(
+                stub,
                 f"printf '%s\\n' \"{name} $*\" >> \"$APPLY_LOG\"\n"
                 f"exec /bin/{name} \"$@\"\n",
-                encoding="utf-8",
             )
-            stub.chmod(0o755)
         self.env = {
             **os.environ,
             "PATH": f"{self.bindir}{os.pathsep}{os.environ['PATH']}",
@@ -238,11 +241,10 @@ class ApplyLinksTests(BatchTestCase):
         wrong = self.base / "wrong"
         wrong.write_text("user\n", encoding="utf-8")
         # mkdir の直後に別プロセスがリンクを作った状況を再現する。
-        (self.bindir / "mkdir").write_text(
-            "#!/bin/sh\n"
+        write_stub(
+            self.bindir / "mkdir",
             f"/bin/ln -s {wrong} {destination}\n"
             "exec /bin/mkdir \"$@\"\n",
-            encoding="utf-8",
         )
 
         result = self.apply(str(self.source), str(destination), compact({"kind": "missing"}))
@@ -252,7 +254,7 @@ class ApplyLinksTests(BatchTestCase):
         self.assertEqual(destination.resolve(), wrong.resolve())
 
     def test_ln_failure_stops_with_its_status(self):
-        (self.bindir / "ln").write_text("#!/bin/sh\nexit 3\n", encoding="utf-8")
+        write_stub(self.bindir / "ln", "exit 3\n")
         first = self.home / "first"
         second = self.home / "second"
 

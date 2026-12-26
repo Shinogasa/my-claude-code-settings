@@ -16,6 +16,11 @@ import time
 import unittest
 from pathlib import Path
 
+if __package__:
+    from tests.stub_command import write_stub
+else:
+    from stub_command import write_stub
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 HOOK = REPO_ROOT / "hooks" / "check-rtk-exclusions.py"
 SETTINGS = json.loads((REPO_ROOT / "settings.json.template").read_text(encoding="utf-8"))
@@ -56,8 +61,7 @@ class CheckRtkExclusions(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         fake = Path(self.tmp.name) / "rtk"
-        fake.write_text(FAKE_RTK, encoding="utf-8")
-        fake.chmod(0o755)
+        write_stub(fake, FAKE_RTK)
 
     def tearDown(self):
         self.tmp.cleanup()
