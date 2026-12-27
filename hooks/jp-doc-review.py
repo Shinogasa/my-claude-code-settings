@@ -96,7 +96,7 @@ COMMAND_PREFIXES = {"command", "builtin", "exec", "env", "time", "nohup", "noglo
 PR_CREATE_WORDS = ["pr", "create"]  # gh の後の、フラグを除いた最初の2語
 GH_FLAGS_WITH_VALUE = {"-R", "--repo"}  # 値を次の語に取る gh のフラグ。値を pr / create と取り違えない
 SHELLS = {"bash", "sh", "zsh"}
-QUOTED_HEREDOC = re.compile(r"<<(['\"])(\w+)\1")  # 終端の語に引用符があり、本文が展開されないもの
+HEREDOC_OPENING = re.compile(r"<<\s*(['\"]?)(\w+)\1(?=[\s;&|<>)]|$)")  # 終端の語に引用符があれば、本文は展開されない
 DOCUMENT_WRITE = re.compile(r"(?:cat\s*>>?\s*|tee\s+(?:-a\s+)?)[\"']?[^\s\"'<>|;&()`]+\.(?:md|txt)[\"']?")
 COMMAND_JOINT = re.compile(r"&&|\|\||;")
 CLAUDE_TRAILER = re.compile(r"^Co-Authored-By:\s*Claude\b", re.IGNORECASE | re.MULTILINE)
@@ -494,14 +494,11 @@ def _is_gh_pr_create(words: List[str]) -> bool:
     return positionals == PR_CREATE_WORDS
 
 
-def _document_heredoc_end(line: str) -> Optional[str]:
-    """文書を書き出すだけのヒアドキュメントの開始行なら、終端の語を返す。"""
-    opening = QUOTED_HEREDOC.search(line)
-    if not opening or line.count("<<") != 1:
-        return None
+def _writes_document_only(line: str, opening: "re.Match[str]") -> bool:
+    """ヒアドキュメントの開始行が、展開されない本文を文書（.md / .txt）へ書き出すだけか。"""
     before = COMMAND_JOINT.split(line[:opening.start()])[-1]
     after = COMMAND_JOINT.split(line[opening.end():])[0]
-    return opening.group(2) if DOCUMENT_WRITE.fullmatch(f"{before} {after}".strip()) else None
+    return bool(opening.group(1) and DOCUMENT_WRITE.fullmatch(f"{before} {after}".strip()))
 
 
 def _quotes_closed(text: str) -> bool:
@@ -513,24 +510,29 @@ def _quotes_closed(text: str) -> bool:
 
 
 def _drop_document_bodies(command: str) -> str:
-    """文書（.md / .txt）を書き出すヒアドキュメントの本文を取り除く。
+    """文書を書き出すヒアドキュメントの本文を取り除く。ほかのヒアドキュメントの本文は残す。
 
-    実行されうる本文を落とすとPR作成を見逃すので、言い切れない形（シェルへ渡す、スクリプトへ書き出すなど）に
-    出会ったら、そこから後ろはそのまま残す。
+    実行されうる本文を落とすとPR作成を見逃すので、本文の範囲を決められない形に出会ったら、そこから後ろはそのまま残す。
     """
     lines = command.split("\n")
     kept: List[str] = []
+    outside: List[str] = []  # 本文を除いた行。引用符が閉じているかを調べる
     index = 0
     while index < len(lines):
         line = lines[index]
         kept.append(line)
+        outside.append(line)
         index += 1
         if "<<" not in line:
             continue
-        end = _document_heredoc_end(line)
-        if end is None or end not in lines[index:] or not _quotes_closed("\n".join(kept)):
+        opening = HEREDOC_OPENING.search(line)
+        if (not opening or line.count("<<") != 1 or opening.group(2) not in lines[index:]
+                or not _quotes_closed("\n".join(outside))):
             return "\n".join(kept + lines[index:])
-        index = lines.index(end, index) + 1
+        body_end = lines.index(opening.group(2), index) + 1
+        if not _writes_document_only(line, opening):
+            kept += lines[index:body_end]
+        index = body_end
     return "\n".join(kept)
 
 

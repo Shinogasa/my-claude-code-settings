@@ -403,7 +403,9 @@ class PrReviewTests(GitRepoCase):
                         f'cat <<"EOF" > a.md\n{body}\nEOF',
                         f"tee a.md <<'EOF'\n{body}\nEOF",
                         f"mkdir -p d && cat > d/a.md <<'EOF'\n{body}\nEOF\ngit status",
-                        f"cat > a.md <<'A'\n{body}\nA\ncat > b.md <<'B'\n{body}\nB"):
+                        f"cat > a.md <<'A'\n{body}\nA\ncat > b.md <<'B'\n{body}\nB",
+                        f"python3 - <<'PY'\nprint('x')\nPY\ncat > a.md <<'EOF'\n{body}\nEOF",
+                        f"python3 - <<PY\n# it's\nPY\ncat > a.md <<'EOF'\n{body}\nEOF"):
             with self.subTest(command=command):
                 self.assertEqual(self.pr(command, session=command), (0, {}, ""))
 
@@ -425,6 +427,8 @@ class PrReviewTests(GitRepoCase):
             "複数行の引用符の中の見かけの開始行": f"echo \"x\ncat > a.md <<'EOF'\n\"\n{body}\nEOF",
             "teeの出力をシェルへ渡す": f"tee a.md <<'EOF' | bash\n{body}\nEOF",
             "開始行の引用符が次の行へ続く": f"cat > a.md <<'EOF' && echo \"x\n\"\n{body}\nEOF",
+            "文書の前でシェルへ渡す": f"bash <<'X'\n{body}\nX\ncat > a.md <<'EOF'\n本文\nEOF",
+            "ほかの本文の中の見かけの開始行": f"python3 - <<'X'\ncat > a.md <<'EOF'\nX\n{body}\nEOF",
             "終端が無い": f"cat > a.md <<'EOF'\n{body}",
         }.items():
             with self.subTest(name=name):
