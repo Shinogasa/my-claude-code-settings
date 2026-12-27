@@ -55,23 +55,17 @@ class ClassifyTests(unittest.TestCase):
             with self.subTest(path):
                 self.assertIsNone(principle_review.classify(path))
 
-    def test_uses_all_flag(self):
-        f = principle_review.uses_all_flag
-        self.assertTrue(f(["git", "commit", "-a", "-m", "x"]))
-        self.assertTrue(f(["git", "commit", "-am", "x"]))
-        self.assertTrue(f(["git", "commit", "--all"]))
-        self.assertFalse(f(["git", "commit", "-m", "-a"]))
-        self.assertFalse(f(["git", "commit", "-m", "add all"]))
-
     def test_includes_worktree(self):
         f = principle_review.includes_worktree
         for tokens in (["git", "commit", "-o", "-m", "x"], ["git", "commit", "--only"], ["git", "commit", "-i"],
                        ["git", "commit", "-m", "x", "a.md"], ["git", "commit", "--", "a.md"],
-                       ["git", "-C", "r", "commit", "-am", "x"]):
+                       ["git", "-C", "r", "commit", "-am", "x"],
+                       ["git", "commit", "-a", "-m", "x"], ["git", "commit", "--all"]):
             with self.subTest(tokens):
                 self.assertTrue(f(tokens))
         for tokens in (["git", "commit", "-m", "x"], ["git", "commit", "-uno", "-m", "x"],
-                       ["git", "commit", "--author", "a b", "-m", "x"], ["git", "commit", "-m", "-o"]):
+                       ["git", "commit", "--author", "a b", "-m", "x"], ["git", "commit", "-m", "-o"],
+                       ["git", "commit", "-m", "-a"], ["git", "commit", "-m", "add all"]):
             with self.subTest(tokens):
                 self.assertFalse(f(tokens))
 

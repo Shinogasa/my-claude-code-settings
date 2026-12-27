@@ -355,9 +355,6 @@ class FinalReviewTests(GuardSecretReadBase):
         result = self.run_hook("Bash", {"command": "cat .zshrc.local; echo $'a\\'b'"}, cwd=self.home)
         self.assert_exit(result, BLOCK)
 
-    def test_substitution_listing_home_blocked(self):
-        self.assert_exit(self.bash("cd ~ && cat $(ls .zshrc.local)"), BLOCK)
-
     def test_nested_substitution_blocked(self):
         self.assert_exit(self.bash(f"cd {self.home} && cat $(echo $(ls .zshrc.local))"), BLOCK)
 

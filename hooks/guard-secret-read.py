@@ -103,8 +103,7 @@ DEFERRED_EXPANDERS = frozenset({
 # HOME の差し替え先として通す、作ったばかりの一時ディレクトリ（$(mktemp -d) など）
 MKTEMP_BODY = re.compile(r"^\s*mktemp(?:\s+[\w./%-]+)*\s*$")
 TEMP_ROOTS = ("/tmp", "/private/tmp")
-# 環境変数を一覧で出すコマンド。引数なしで動かすと値まで出る
-ENV_DUMPERS = frozenset({"env", "printenv"})
+# シェルの変数を一覧で出すコマンド。引数なしで動かすと値まで出る
 SHELL_DUMPERS = frozenset({"set", "export", "declare", "typeset"})
 # 引数や本文をコードとして実行するコマンド。文字列の中に書かれたパスを読みうる
 INTERPRETER = re.compile(

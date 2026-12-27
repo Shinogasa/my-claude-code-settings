@@ -105,12 +105,6 @@ def classify(relative: str) -> Optional[str]:
     return None
 
 
-def uses_all_flag(tokens: List[str]) -> bool:
-    """git commit に -a / --all があるか。-m の値として書かれた -a は数えない。"""
-    shorts, longs, _positional = commit_options(guard().extract_subcommand(tokens)[1])
-    return "a" in shorts or "--all" in longs
-
-
 def includes_worktree(tokens: List[str]) -> bool:
     """git commit が未ステージの変更もコミットに入れうるか。-a のほか、pathspec・-o・-i もそうなる。"""
     shorts, longs, positional = commit_options(guard().extract_subcommand(tokens)[1])
