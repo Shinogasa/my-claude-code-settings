@@ -2,7 +2,7 @@
 
 tests/run.sh --all が PYTHONPATH にこのフォルダを足すので、テストを動かす Python と、環境変数を引き継いだ
 子プロセスの Python が、起動時に自動で読み込む。DOC_READ_WATCH_* の環境変数が無ければ何もしない。
-bash や git など、Python 以外からの読み取りは記録できない。
+bash や git など Python 以外からの読み取りと、-I か -S を付けて起動した Python の読み取りは記録できない。
 """
 import os
 import sys
@@ -41,7 +41,7 @@ def _install(directories, log_path):
             if target is None:  # os.listdir() は今のフォルダを見る
                 target = "."
             if not isinstance(target, (str, bytes)):
-                return  # ファイル記述子。開いたときに記録している
+                return  # ファイル記述子。ファイルは開いたときに記録しているが、フォルダの一覧は記録できない
             path = os.path.abspath(os.fsdecode(target))
             if not any(path == directory or path.startswith(directory + "/") for directory in directories):
                 return

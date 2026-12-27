@@ -184,6 +184,14 @@ class RunScriptStampTests(unittest.TestCase):
         self.assertNotEqual(run_all_without_uv(repository, self.base).returncode, 0)
         self.assertEqual(decision(run_hook("gh pr create --fill", repository)), "deny")
 
+    def test_failure_before_tests_start_discards_older_record(self):
+        # 見張りの準備で止まったときも、失敗した全件テストとして前の記録を使わせない
+        repository = make_repository(self.base, docs=True)
+        self.assertEqual(run_all_without_uv(repository, self.base).returncode, 0)
+        (repository / SCOPE_FILE).write_text("{", encoding="utf-8")
+        self.assertNotEqual(run_all_without_uv(repository, self.base).returncode, 0)
+        self.assertFalse(stamp_path(repository).exists())
+
     def test_watch_that_never_started_fails(self):
         # 見張れなかったことを「読み取りなし」に畳まない
         repository = make_repository(self.base, docs=True)

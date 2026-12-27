@@ -74,6 +74,9 @@ clean_head() {
   git rev-parse HEAD 2>/dev/null || true
 }
 
+# 失敗か中断で終わったら、前の記録も使わせない。残すと、文書だけの変更で失敗しても、フックが前の記録を認めてしまう
+rm -f "$(git rev-parse --git-path "$TESTS_ALL_PASSED_STAMP")"
+
 # 文書だけの変更では流し直しを求めないので、テストがどの文書を読むかを見張る（ADR 0081）
 SCOPE_FILE="tests/full-run-scope.json"
 WATCH_LOG=""
@@ -84,9 +87,6 @@ if [ -f "$SCOPE_FILE" ]; then
   COMMAND=(env "PYTHONPATH=$ROOT/tests/read_watch${PYTHONPATH:+:$PYTHONPATH}"
     "DOC_READ_WATCH_DIRS=$WATCH_DIRS" "DOC_READ_WATCH_LOG=$WATCH_LOG" "${COMMAND[@]}")
 fi
-
-# 失敗か中断で終わったら、前の記録も使わせない。残すと、文書だけの変更で失敗しても、フックが前の記録を認めてしまう
-rm -f "$(git rev-parse --git-path "$TESTS_ALL_PASSED_STAMP")"
 
 STARTED_AT="$(clean_head)"
 STATUS=0
