@@ -395,6 +395,41 @@ class PrReviewTests(GitRepoCase):
                 self.assertEqual(self.pr(command), (0, {}, ""))
         self.assertEqual(decision_of(self.pr()), "deny")
 
+    def test_pr_create_in_written_document_is_not_detected(self):
+        # 設計書を書き出すコマンドが、PR作成とみなされて止まった（2026-12-26）
+        self.commit_file("docs/a.md", JP_LONG)
+        body = "手順:\ngh pr create --fill\nit's done"
+        for command in (f"cat > a.md <<'EOF'\n{body}\nEOF",
+                        f'cat <<"EOF" > a.md\n{body}\nEOF',
+                        f"tee a.md <<'EOF'\n{body}\nEOF",
+                        f"mkdir -p d && cat > d/a.md <<'EOF'\n{body}\nEOF\ngit status",
+                        f"cat > a.md <<'A'\n{body}\nA\ncat > b.md <<'B'\n{body}\nB"):
+            with self.subTest(command=command):
+                self.assertEqual(self.pr(command, session=command), (0, {}, ""))
+
+    def test_pr_create_around_or_run_from_heredoc_is_detected(self):
+        # 取り除いてよいのは、実行されないと言い切れる本文だけ。迷う形は止める
+        self.commit_file("docs/a.md", JP_LONG)
+        body = "gh pr create --fill"
+        for name, command in {
+            "開始行の続き": f"cat > a.md <<'EOF' && {body}\n本文\nEOF",
+            "終端の後": f"cat > a.md <<'EOF'\n本文\nEOF\n{body}",
+            "終端に似た行の後": f"cat > a.md <<'EOF'\n本文\n EOF\nEOF\n{body}",
+            "シェルへ渡す": f"bash <<'EOF'\n{body}\nEOF",
+            "パイプでシェルへ渡す": f"cat <<'EOF' | bash\n{body}\nEOF",
+            "書き出して実行する": f"cat > a.sh <<'EOF'\n{body}\nEOF\nbash a.sh",
+            "実行権限を付けて実行する": f"cat > a.sh <<'EOF'\n{body}\nEOF\nchmod +x a.sh && ./a.sh",
+            "読み込んで実行する": f"cat > a.sh <<'EOF'\n{body}\nEOF\n. ./a.sh",
+            "本文が展開される": f"cat > a.md <<EOF\n$(\n{body}\n)\nEOF",
+            "引用符の中の見かけの開始行": f"echo \"cat > a.md <<'EOF'\"\n{body}\nEOF",
+            "複数行の引用符の中の見かけの開始行": f"echo \"x\ncat > a.md <<'EOF'\n\"\n{body}\nEOF",
+            "teeの出力をシェルへ渡す": f"tee a.md <<'EOF' | bash\n{body}\nEOF",
+            "開始行の引用符が次の行へ続く": f"cat > a.md <<'EOF' && echo \"x\n\"\n{body}\nEOF",
+            "終端が無い": f"cat > a.md <<'EOF'\n{body}",
+        }.items():
+            with self.subTest(name=name):
+                self.assertEqual(decision_of(self.pr(command, session=name)), "deny")
+
     def test_pr_create_after_separator_or_prefix_is_detected(self):
         self.commit_file("docs/a.md", JP_LONG)
         for index, command in enumerate(("git push && gh pr create --fill",
