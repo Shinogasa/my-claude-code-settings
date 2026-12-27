@@ -1,0 +1,4 @@
+{
+  "skip_dirs": ["docs", "tasks"],
+  "read_by_tests": ["docs/adr/0073-learning-by-prediction-gaps.md", "docs/codex-compatibility-audit.md"]
+}

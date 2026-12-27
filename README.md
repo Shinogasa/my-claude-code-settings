@@ -814,6 +814,9 @@ bash tests/run.sh --dry-run --all  # 実行するコマンドを表示するだ�
 
 未コミットの変更が無い状態で `--all` が通ると、HEADを `.git/tests-all-passed` に記録する。
 PR作成時のhookはこの記録とHEADを照らし合わせ、一致しなければ `gh pr create` を止める。
+ただし、記録の後の変更が `docs/`・`tasks/` の中の、テストが読まないファイルだけなら止めない（ADR 0081）。
+テストが読む文書は `tests/full-run-scope.json` の `read_by_tests` に書く。書いていない文書をテストが読むと `--all` は失敗し、
+書き足す行を表示する。
 
 uvが無い環境では、通知を出したうえで逐次のunittestへ切り替わる。並列化せずに全件を流すコマンドは、従来と変わらない（約24分）。
 

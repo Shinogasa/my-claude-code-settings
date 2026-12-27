@@ -120,7 +120,7 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0026](0026-codex-separate-personal-home.md) | Codexの個人用に `CODEX_HOME` を分ける | 2026-10-04 | accepted |
 | [0027](0027-code-learning-focus-area-cap.md) | 本人が宣言した重点学習領域だけコード学習の上限を上げる | 2026-10-08 | superseded by 0068 |
 | [0028](0028-work-principles-delivery.md) | 仕事の原則集を、書き出したコピーと独立したレビュワーで届ける | 2026-10-08 | accepted |
-| [0029](0029-test-runner-split-and-parallel.md) | テストを遅い組と分けて、uvの一時環境で並列に実行する | 2026-10-09 | accepted |
+| [0029](0029-test-runner-split-and-parallel.md) | テストを遅い組と分けて、uvの一時環境で並列に実行する | 2026-10-09 | accepted（文書だけの変更での流し直しは0081で部分置換） |
 | [0030](0030-setup-state-batch-invocation.md) | setup.sh から setup-state.py を対象ごとではなく一括で呼ぶ | 2026-10-09 | accepted |
 | [0031](0031-config-repo-worktree-scope.md) | 設定リポジトリでworktreeを使ってよい範囲を、動作中の設定に効かない作業へ広げる | 2026-10-09 | accepted |
 | [0032](0032-jp-doc-review-pr-target-from-cd.md) | 日本語文書のレビューで、PRを作るリポジトリを cd の移動先から決める | 2026-10-09 | accepted |
@@ -172,3 +172,4 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0078](0078-pr-review-with-light-reviewer.md) | PR作成時の日本語レビューを、規範を埋め込んだ軽いレビュワーで行う | 2026-12-24 | accepted |
 | [0079](0079-auto-rename-mod.md) | セッション名を、提案ではなく mod が自動で付ける | 2026-12-25 | accepted |
 | [0080](0080-remove-report-evidence-hook.md) | 報告の裏付けを確かめる Stop フックを外す | 2026-12-25 | accepted |
+| [0081](0081-full-test-record-survives-doc-changes.md) | テストが読まない文書だけの変更では、全件テストの通過記録を無効にしない | 2026-12-27 | accepted |

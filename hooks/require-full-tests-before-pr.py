@@ -10,23 +10,30 @@
   リポジトリは cwd ではなく、同じコマンドの中の cd を追った移動先で決める。移動先を確定できなければ止める。
   tests/run.sh --all は、未コミットの変更が無い状態で全件が通るとHEADを .git の下へ記録する。
   記録がHEADと一致すれば通し、無いか古ければ止める（テストは流さないので、確認は一瞬で終わる）。
+  記録が古くても、その後の変更がテストの読まない文書だけなら通す（ADR 0081）。どの文書かは、全リポジトリに効く
+  このフックではなく、リポジトリの tests/full-run-scope.json で決める。このファイルが無ければ、古い記録は常に止める。
   gitの照会に失敗するなど、確かめられなかったときも止める。検査できなかったことを問題なしに畳まない。
 """
 import functools
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Optional
+from typing import List, NamedTuple, Optional
 
 HOOKS_DIR = Path(__file__).resolve().parent
 RUN_SCRIPT = Path("tests") / "run.sh"
 # tests/run.sh が記録先のファイル名を持つ変数。これがあるリポジトリだけを対象にする
 MARKER = "TESTS_ALL_PASSED_STAMP"
 STAMP_NAME = "tests-all-passed"
+SCOPE_FILE = "tests/full-run-scope.json"
+COMMIT_ID = re.compile(r"[0-9a-f]{40,64}")
+CONTROL_CHAR = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+MAX_LISTED_CHANGES = 5
 GIT_TIMEOUT_SECONDS = 5
 TIME_BUDGET_SECONDS = 20  # settings.json の timeout（30秒）より先に、自分で止める。打ち切られたフックは止めたことにならない
 STARTED = time.monotonic()
@@ -97,6 +104,50 @@ def _deny(reason: str) -> None:
     }}, ensure_ascii=False))
 
 
+class Scope(NamedTuple):
+    """全件テストの流し直しを求めないフォルダと、その中でテストが読むもの（ファイルかフォルダ）。"""
+    skip_dirs: List[str]
+    read_by_tests: List[str]
+
+
+def _load_scope(root: Path) -> Optional[Scope]:
+    """HEADに入っている範囲ファイル。HEADに無ければNone。作業ツリーの内容は、コミットされていないので使わない。"""
+    if not _git(root, "ls-tree", "--name-only", "HEAD", "--", SCOPE_FILE):
+        return None
+    try:
+        data = json.loads(_git(root, "show", f"HEAD:{SCOPE_FILE}"))
+        scope = Scope(data["skip_dirs"], data["read_by_tests"])
+    except (ValueError, KeyError, TypeError) as error:
+        raise CheckError(f"{SCOPE_FILE} を読めない: {type(error).__name__}: {error}") from error
+    for paths in scope:
+        if not isinstance(paths, list) or not all(isinstance(path, str) and path for path in paths):
+            raise CheckError(f"{SCOPE_FILE} の skip_dirs と read_by_tests は、空でない文字列のリストにする")
+    return scope
+
+
+def _is_under(path: str, parents: List[str]) -> bool:
+    return any(path == parent or path.startswith(f"{parent}/") for parent in parents)
+
+
+def _changes_needing_rerun(root: Path, recorded: str, scope: Scope) -> List[str]:
+    """recorded からHEADまでに変わったファイルのうち、全件テストの流し直しが要るもの。"""
+    if not COMMIT_ID.fullmatch(recorded):
+        raise CheckError("通過の記録がコミットのIDではない")
+    # git diff は利用者の設定（submoduleの無視や名前変更の検出）で結果が変わるので、diff-tree を使う
+    output = _git(root, "diff-tree", "-r", "--name-only", "--no-renames", "--ignore-submodules=none", "-z",
+                  recorded, "HEAD")
+    changed = [path for path in output.split("\0") if path]
+    return [path for path in changed
+            if not _is_under(path, scope.skip_dirs) or _is_under(path, scope.read_by_tests)]
+
+
+def _describe_changes(paths: List[str]) -> str:
+    # ファイル名の改行などで、止める文に偽の指示を書き込めないようにする
+    listed = "、".join(CONTROL_CHAR.sub("?", path) for path in paths[:MAX_LISTED_CHANGES])
+    rest = len(paths) - MAX_LISTED_CHANGES
+    return f"流し直しが要る変更: {listed}" + (f"、ほか {rest} 件" if rest > 0 else "")
+
+
 def check(root: Path) -> Optional[str]:
     """PRを作ってよければNone、止めるなら理由を返す。"""
     head = _git(root, "rev-parse", "HEAD")
@@ -109,9 +160,19 @@ def check(root: Path) -> Optional[str]:
         raise CheckError(f"{stamp}: {type(error).__name__}") from error
     if recorded == head:
         return None
-    state = "記録が無い" if recorded is None else f"記録は {recorded[:12]} のもので、HEADは {head[:12]}"
+    if recorded is None:
+        state = "記録が無い"
+    else:
+        state = f"記録は {recorded[:12]} のもので、HEADは {head[:12]}"
+        scope = _load_scope(root)
+        if scope is not None:
+            changes = _changes_needing_rerun(root, recorded, scope)
+            if not changes:
+                return None
+            state += f"。{_describe_changes(changes)}"
     return (f"このリポジトリ（{root}）は、PRの前に全件テストの通過が要る（{state}）。"
-            f"未コミットの変更が無い状態で `{RUN_ALL}` を流し、通ったらもう一度 gh pr create を実行して。")
+            f"未コミットの変更が無い状態で `{RUN_ALL}` を流し、通ったらもう一度 gh pr create を実行して。"
+            "同じ gh pr create が日本語レビューや設計書の読み手確認でも止まったなら、その直しをすべてコミットした後に1回だけ流す。")
 
 
 def _check_targets(command: str, cwd: str) -> Optional[str]:
