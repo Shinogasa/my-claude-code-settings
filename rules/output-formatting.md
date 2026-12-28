@@ -40,7 +40,7 @@ alwaysApply: true
 作業が終わったら、作業ブランチの push と PR の作成は確認を取らずに進め、PR の URL を報告する。本人は GitHub の PR で差分をレビューする。
 ただし、次のときは push の前に止まって確認を取る。
 
-- テストが落ちているとき
+- テストが落ちているか、流すべきテストを実行できなかったとき
 - `security-reviewer` が Critical findings か `Confidence: insufficient` を報告したとき
 
 force push と PR のマージは、いつも確認を取る。
