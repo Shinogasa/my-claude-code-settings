@@ -488,7 +488,7 @@ PR #208 の全体レビューで、直さずに残した指摘（2026-12-20）�
 
 1. `learning/code/README.md` に、ADR 0073 で消えた節（`rules/learning-mode.md` の「共通方針」）への参照が残っている。
 2. `learning/README.md` の旧CLIの注意が、`setup.sh` の再実行も要るように読める。`bin` はディレクトリごとのリンクなので、pull だけで足りる。
-3. `tests/test_learning_mode_contract.py` の一部が、文言の有無しか見ていない。`test_rule_asks_before_a_plan_is_written` は generate の行に、`test_every_ask_template_starts_with_the_marker` は引用の先頭行に絞る。ADR 0074 の案のテストは、却下の理由まで確かめる。`TestAdrLanguageReason` は言語以外のテストも持つので、名前を変える。
+3. `tests/test_learning_mode_contract.py` の `test_every_ask_template_starts_with_the_marker` は、引用のどこかに目印があれば通る。引用の先頭行だけを見るように絞る。
 4. `observations.md` は層の表を「ADR 0073 でここへ移した」と書いているが、ADR 0073 にその記述が無い。`CLAUDE.md` の学習モードの要約にも、`★ 予想` と「計画の前に頼む」が無い。
 5. AIが書いたコードは、編集の差分が先に画面に出るので、読む前の予想を頼む前に本人が見てしまう。
 
@@ -669,7 +669,6 @@ worktree から実行されたときに、本体のセッションも出すか�
 ツールの説明では、子repoの worktree は「起動した場所から最初に入るとき」に限って対象になっている。実際に入れるかは試していない。
 
 **決めること**: 「子repoのブランチを扱うときは、子repoでセッションを起動する」という決まりを残すか、`path` で入る形に変えるか。
-`tests/test_worktree_location_contract.py` の `test_claude_child_repo_session_starts_in_child` も一緒に見る。
 
 ---
 
