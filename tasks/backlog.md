@@ -196,27 +196,27 @@ ADR 0048 は成功の判定を2つ決めた。「未確認（読んだだけ）�
 このテストは、マシン（Core i5-8500、6コア）が混むと繰り返し落ちる。並列数ごとの結果は次のとおり。
 
 - 並列数6（既定）: 2回流し、2回ともこの1件だけが落ちた（310秒、356秒）
-- 並列数3: 2回流し、1回はこの1件だけが落ちた（273秒、401秒）
+- 並列数3: 2回流し、1回は全件通り、もう1回はこの1件だけが落ちた（273秒、401秒）
 - 並列数2: 1回流し、全件通った（381秒）
 
 原因について、測って分かったことは次のとおり。
 
 - `hooks/guard-secret-read.py` の判定が重い。テストと同じ入力（パス300個）で、マシンが空いていても約2.5秒かかる。
   時間はパスの数にほぼ比例する（75個で0.64秒、150個で1.26秒、300個で2.45秒）
-- プロファイルでは、`os.path.realpath` が約2万1千回、`lstat` が約52万回呼ばれる。
+- 同じパス300個の入力でプロファイルを取ると、`os.path.realpath` が約2万1千回、`lstat` が約50万回呼ばれる。
   呼び出し元は `is_exempt_reference` → `is_exempt_path` → `is_denied` と `guarded_area` である
 - `--all` のときだけ付く文書の見張り（`tests/read_watch`）は原因ではない。付けても外しても、時間は約2.5秒で変わらない
 
 並列数6と3のときに load average が100〜370まで上がった理由は、分かっていない。
 `realpath` の結果を使い回せば判定が速くなる、というのは推測で、試していない。
 
-このフックを直すときは、次の点に注意する。
+`hooks/guard-secret-read.py` を直すときは、次の点に注意する。
 
 - 秘密情報の読み取りを止めるフックなので、判定の結果を変えない。`security-reviewer` のレビューが要る
 - テストの制限時間は延ばさない。フック自体が10秒で打ち切られるので、延ばすとこのテストで確かめる意味が薄れる
-- `hooks/` は動作中の設定に効くので、本体で作業する（`.claude/rules/config-repo-worktree.md`）
+- `hooks/` は動作中の設定に効くので、worktree ではなく本体の作業ツリーで作業する（`.claude/rules/config-repo-worktree.md`）
 
-直すまでは、`PYTEST_XDIST_AUTO_NUM_WORKERS=2 bash tests/run.sh --all` で並列数を下げて流す。
+このフックを直すまでは、`PYTEST_XDIST_AUTO_NUM_WORKERS=2 bash tests/run.sh --all` で、並列数を2に下げて全件テストを流す。
 
 2026-12-26、ブランチ `perf/test-speed` で全件テストを流すと、118〜134秒かかった3回だけ、テストが4件ずつ落ちた（ふだんは65〜80秒で全件通る）。
 ログを残せた1回では、4件とも `test_guard_dangerous_bash.py` だった（`test_omitted_refspec_with_simple_push_default_is_allowed` が1件と、
