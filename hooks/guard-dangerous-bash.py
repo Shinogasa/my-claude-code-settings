@@ -741,13 +741,21 @@ def is_git_branch_switch(tokens: list) -> bool:
     return subcommand in BRANCH_SWITCH_SUBCOMMANDS
 
 
-def branch_switched_to(tokens: list) -> str:
+def branch_switched_to(tokens: list, directories: set):
     """git switch / checkout の切り替え先のブランチ名を返す。文字列から分からなければ空文字列。
 
+    ファイルを戻すだけの checkout はブランチを変えないので None を返す。
     `-c feat/y main` のように新しいブランチを作る形でも、先に来る名前が切り替え先になる。
     """
-    _, args = extract_subcommand(tokens)
+    subcommand, args = extract_subcommand(tokens)
     names = [a for a in args if not a.startswith("-")]
+    creates = any(short_cluster_has(a, {"b", "B"}) for a in args)
+    if subcommand == "checkout" and not creates:
+        # 名前が2つ以上なら、2つ目からはファイル（git checkout <tree-ish> <path>）
+        if "--" in args or len(names) > 1:
+            return None
+        if names and any(os.path.exists(os.path.join(d, names[0])) for d in directories if d is not UNRESOLVED):
+            return None
     return names[0] if names else ""
 
 
@@ -767,8 +775,8 @@ def pulled_branches(tokens: list) -> set:
         if not args[i].startswith("-"):
             positional.append(args[i])
         i += 1
-    # 取り込むのは refspec の左側（src:dst の src）
-    return {spec.lstrip("+").split(":", 1)[0].removeprefix(LOCAL_BRANCH_PREFIX) for spec in positional[1:]}
+    # 取り込むのは refspec の左側（src:dst の src）。HEAD はリモートの既定のブランチなので、別のブランチに数えない
+    return {spec.lstrip("+").split(":", 1)[0].removeprefix(LOCAL_BRANCH_PREFIX) for spec in positional[1:]} - {"HEAD"}
 
 
 class GitQueryFailed(Exception):
@@ -1334,7 +1342,9 @@ def run_checks(payload) -> int:
             pulls.append((pulled, switched_to, git_target_dirs(simple_command, candidates)))
         if is_git_branch_switch(simple_command):
             branch_switched = True
-            switched_to = branch_switched_to(simple_command)
+            target_branch = branch_switched_to(simple_command, git_target_dirs(simple_command, candidates))
+            if target_branch is not None:
+                switched_to = target_branch
 
     if merge_after_switch:
         print("ブロック: ブランチを切り替えた後の git merge は、マージ先のブランチを判定できません。",
@@ -1362,8 +1372,9 @@ def run_checks(payload) -> int:
                   file=sys.stderr)
             print("  保護ブランチ (main / master) をリモートに合わせるだけなら、次で更新できます:", file=sys.stderr)
             print("      git pull --ff-only", file=sys.stderr)
-            print("  作業ブランチへの取り込みなら、ブランチの切り替えや cd と、pull を別のコマンドに分けてください。",
+            print("  作業ブランチへの取り込みなら、切り替えと pull を別のコマンドに分けるか、対象を明示してください:",
                   file=sys.stderr)
+            print("      git -C <リポジトリのパス> pull origin <branch-name>", file=sys.stderr)
             return 2
 
     # git config の参照は毎回の Bash 呼び出しに載せたくないため、

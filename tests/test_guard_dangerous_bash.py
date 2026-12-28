@@ -835,7 +835,7 @@ class TestProtectedBranchMerge(unittest.TestCase):
 
     def test_pull_on_main_is_allowed(self):
         # main をリモートに合わせる形。オプションの値（-X theirs など）を取り込む ref と読まない
-        for command in ("git pull", "git pull --ff-only", "git pull origin",
+        for command in ("git pull", "git pull --ff-only", "git pull origin", "git pull origin HEAD",
                         "git pull origin main", "git pull --ff-only origin main",
                         "git pull --rebase origin main", "git pull origin refs/heads/main",
                         "git pull -X theirs origin main", "git pull --depth 1 origin main",
@@ -872,6 +872,25 @@ class TestProtectedBranchMerge(unittest.TestCase):
                         "git switch feat/x && git pull origin main",
                         'git switch "$B" && git pull origin "$B"',
                         'cd "$REPO" && git pull --ff-only origin main'):
+            with self.subTest(command=command):
+                self.assertEqual(run_guard(command, cwd=self.on_main), ALLOW)
+
+    def test_checkout_that_restores_files_is_not_a_switch(self):
+        # ファイルを戻す checkout はブランチを変えないので、実行前のブランチで判定する
+        for repo in (self.on_main, self.on_feature):
+            (repo / "lock.json").write_text("{}")
+        for restore in ("git checkout .", "git checkout lock.json", "git checkout -- lock.json",
+                        "git checkout HEAD -- lock.json", "git checkout feat/x -- lock.json",
+                        "git checkout feat/x lock.json"):
+            command = f"{restore} && git pull origin feat/x"
+            with self.subTest(command=command):
+                self.assertEqual(run_guard(command, cwd=self.on_main), BLOCK)
+        for command in ("git checkout main -- lock.json && git pull origin feat/x",
+                        "git checkout main && git checkout . && git pull origin main"):
+            with self.subTest(command=command):
+                self.assertEqual(run_guard(command, cwd=self.on_feature), ALLOW)
+        for command in ("git checkout feat/x && git pull origin feat/x",
+                        "git checkout -b feat/y origin/feat/x && git pull origin feat/x"):
             with self.subTest(command=command):
                 self.assertEqual(run_guard(command, cwd=self.on_main), ALLOW)
 
