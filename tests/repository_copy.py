@@ -18,7 +18,7 @@ from git_fixture import git  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY_PATHS = (
-    ".gitmodules", "CLAUDE.md", "README.md", "settings.json.template",
+    ".claude-plugin", ".gitmodules", "CLAUDE.md", "README.md", "settings.json.template",
     "env.json.template", "setup.sh", "statusline.js",
     ".githooks", "agents", "bin", "codex", "commands", "hooks", "manifests",
     "personas", "rules", "skills",

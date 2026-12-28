@@ -54,10 +54,9 @@ def make_stub_commands(base: Path) -> Path:
         "    entry.pop(\"autoUpdate\", None)\n"
         "json.dump(settings, open(path, \"w\"))\n"
         "' \"$HOME/.claude/settings.json\"; fi\n"
-        # 本物の CLI と同じく、手元に無いマーケットプレイスのプラグインは導入できない。
-        # 公式と、ADR 0059 で手で足すフォルダのマーケットプレイスは、登録済みとみなす
+        # 本物の CLI と同じく、手元に無いマーケットプレイスのプラグインは導入できない。公式は登録済みとみなす
         "if [ \"$1 $2\" = 'plugin install' ]; then case \"${3##*@}\" in\n"
-        "  claude-plugins-official|my-claude-code-settings) ;;\n"
+        "  claude-plugins-official) ;;\n"
         "  *) grep -q '^claude plugin marketplace add ' \"$SETUP_COMMAND_LOG\" || exit 9 ;;\n"
         "esac; fi\n"
         "exit 0\n",
@@ -381,8 +380,7 @@ class SetupCliTests(unittest.TestCase):
         settings["theme"] = "user-chosen"
         settings_path.write_text(json.dumps(settings), encoding="utf-8")
         self._drop_from_template("theme")
-        # 手で書き換えた settings.json は衝突になるので、--replace-conflicts で取り込む
-        result = run_setup(self.repository, self.home, "--claude", "--replace-conflicts")
+        result = run_setup(self.repository, self.home, "--claude")
         self.assertEqual(result.returncode, 0, result.stderr)
         settings = json.loads(settings_path.read_text(encoding="utf-8"))
         self.assertEqual(settings["theme"], "user-chosen")
@@ -391,6 +389,46 @@ class SetupCliTests(unittest.TestCase):
         result = run_setup(self.repository, self.home, "--claude")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("の theme は", result.stderr)
+
+    def test_rerun_keeps_keys_claude_code_wrote_after_apply(self):
+        # Claude Code は setup の後も settings.json に書く（出力スタイル、/plugin marketplace add など）
+        (self.home / ".claude").mkdir()
+        result = run_setup(self.repository, self.home, "--claude")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        settings_path = self.home / ".claude" / "settings.json"
+        settings = json.loads(settings_path.read_text(encoding="utf-8"))
+        settings["outputStyle"] = "Learning"
+        settings_path.write_text(json.dumps(settings), encoding="utf-8")
+        result = run_setup(self.repository, self.home, "--claude")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("conflict:", result.stderr)
+        settings = json.loads(settings_path.read_text(encoding="utf-8"))
+        self.assertEqual(settings["outputStyle"], "Learning")
+
+    def test_rerun_stops_when_personal_settings_were_edited(self):
+        # 個人用は毎回テンプレートから作り直すので、編集を黙って消さないよう衝突として止める
+        (self.home / ".claude").mkdir()
+        result = run_setup(self.repository, self.home, "--claude")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        personal_path = self.home / ".claude" / "settings.personal.json"
+        personal = json.loads(personal_path.read_text(encoding="utf-8"))
+        personal["mine"] = True
+        personal_path.write_text(json.dumps(personal), encoding="utf-8")
+        result = run_setup(self.repository, self.home, "--claude")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("conflict: host=claude destination=" + str(personal_path), result.stderr)
+        self.assertTrue(json.loads(personal_path.read_text(encoding="utf-8"))["mine"])
+
+    def test_settings_declare_repository_as_mod_marketplace(self):
+        # mod のマーケットプレイスは、このリポジトリのフォルダそのもの（ADR 0059）
+        (self.home / ".claude").mkdir()
+        result = run_setup(self.repository, self.home, "--claude")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        settings = json.loads((self.home / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            settings["extraKnownMarketplaces"]["my-claude-code-settings"],
+            {"source": {"source": "directory", "path": str(self.repository)}},
+        )
 
     def test_profiles_pin_codex_home_for_child_codex(self):
         # 個人プロファイルのセッションから素の codex を起動しても、個人用の CODEX_HOME で動くようにする（ADR 0036）
@@ -933,9 +971,24 @@ class SetupCliTests(unittest.TestCase):
         install = lines.index("claude plugin install pstack@cursor-plugins")
         self.assertLess(add, install)
 
+    def test_mod_marketplace_is_added_before_mods_are_installed(self):
+        # 新しいマシンでも、手で登録せずに mod まで入る
+        (self.home / ".claude").mkdir()
+        result = run_setup(self.repository, self.home, "--claude")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = (self.home.parent / "commands.log").read_text(encoding="utf-8").splitlines()
+        add = lines.index(f"claude plugin marketplace add {self.repository}")
+        for mod in ("paste-blocks", "auto-rename"):
+            with self.subTest(mod=mod):
+                self.assertLess(add, lines.index(f"claude plugin install {mod}@my-claude-code-settings"))
+
     def test_marketplace_is_not_added_when_its_plugins_are_installed(self):
         (self.home / ".claude").mkdir()
-        installed = json.dumps([{"id": "pstack@cursor-plugins"}])
+        installed = json.dumps([
+            {"id": "pstack@cursor-plugins"},
+            {"id": "paste-blocks@my-claude-code-settings"},
+            {"id": "auto-rename@my-claude-code-settings"},
+        ])
         result = run_setup(self.repository, self.home, "--claude", extra_env={"CLAUDE_PLUGIN_LIST": installed})
         self.assertEqual(result.returncode, 0, result.stderr)
         commands = (self.home.parent / "commands.log").read_text(encoding="utf-8")

@@ -112,11 +112,13 @@ add_link_target() {
   TARGET_GENERATED+=("false")
 }
 
+# 4つ目の引数 merged は、既存の中身にテンプレートを重ねて作る生成物を表す。
+# Claude Code も書き込むファイルなので、前回の記録があれば中身が変わっていても衝突にしない
 add_generated_target() {
   TARGET_HOSTS+=("$1")
   TARGET_SOURCES+=("$2")
   TARGET_DESTINATIONS+=("$3")
-  TARGET_GENERATED+=("true")
+  TARGET_GENERATED+=("${4:-true}")
 }
 
 selected_claude() { [ "$SELECTOR" = "--claude" ] || [ "$SELECTOR" = "--all" ]; }
@@ -286,7 +288,7 @@ build_targets() {
     while IFS= read -r skill; do
       add_link_target claude "$SCRIPT_DIR/skills/$skill" "$CLAUDE_DIR/skills/$skill"
     done < <(read_manifest_skills claude)
-    add_generated_target claude "$SCRIPT_DIR/settings.json.template" "$CLAUDE_DIR/settings.json"
+    add_generated_target claude "$SCRIPT_DIR/settings.json.template" "$CLAUDE_DIR/settings.json" merged
     add_generated_target claude "$SCRIPT_DIR/env.json.template" "$CLAUDE_DIR/settings.personal.json"
   fi
   if selected_codex; then
@@ -475,7 +477,7 @@ classify_targets() {
       continue
     fi
     state=""
-    if [ "${TARGET_GENERATED[$index]}" = true ]; then
+    if [ "${TARGET_GENERATED[$index]}" != false ]; then
       state="$(state_path "${TARGET_HOSTS[$index]}")"
     fi
     indices+=("$index")
@@ -768,7 +770,7 @@ prepare_claude_files() {
   SETUP_ENV_JSON="$SETUP_ENV_JSON" python3 - "$SCRIPT_DIR/settings.json.template" "$CLAUDE_DIR/settings.json" \
     "$SCRIPT_DIR/env.json.template" "$CLAUDE_SETTINGS_STAGED" \
     "$CLAUDE_PERSONAL_STAGED" "$SETUP_MERGE_ENV" "$CODEX_DIR" "$CODEX_PERSONAL_DIR" \
-    "$STATE_TOOL" "$(state_path claude)" "$mode" <<'PY'
+    "$STATE_TOOL" "$(state_path claude)" "$mode" "$SCRIPT_DIR" <<'PY'
 import importlib.util
 import json
 import os
@@ -777,7 +779,7 @@ from pathlib import Path
 
 (
     settings_template, settings_destination, env_template, settings_staged, personal_staged, merge_env,
-    codex_home, codex_personal_home, state_tool, state_file, mode,
+    codex_home, codex_personal_home, state_tool, state_file, mode, repository,
 ) = sys.argv[1:]
 spec = importlib.util.spec_from_file_location("setup_state", state_tool)
 state_module = importlib.util.module_from_spec(spec)
@@ -829,6 +831,10 @@ if isinstance(existing_permissions, dict) and "permissions" in template:
         else:
             permissions[key] = value
     settings["permissions"] = permissions
+# mod のマーケットプレイスは、このリポジトリのフォルダそのもの（ADR 0059）。
+# パスはマシンごとに違うのでテンプレートには書けず、ここで足す（ADR 0082）
+local_name, local_entry = state_module.local_marketplace_entry(repository)
+settings["extraKnownMarketplaces"] = {**settings.get("extraKnownMarketplaces", {}), local_name: local_entry}
 env_template_document = json.loads(Path(env_template).read_text(encoding="utf-8"))
 env_template_values = env_template_document["env"]
 if merge_env == "true":
@@ -1019,12 +1025,20 @@ for plugin_id, enabled in wanted.items():
 # extraKnownMarketplaces のマーケットプレイスごとに「名前<TAB>source」を出す。
 # 宣言はセッション開始後にしか取得されないので、非対話の install の前に足す必要がある
 claude_marketplace_plan() {
-  python3 -c '
+  # dry-run でも呼ぶので、読み込んだ setup-state.py のバイトコードをリポジトリに書かない（-B）
+  python3 -B -c '
+import importlib.util
 import json
 import sys
 
+spec = importlib.util.spec_from_file_location("setup_state", sys.argv[2])
+state_module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(state_module)
 with open(sys.argv[1], encoding="utf-8") as template_file:
     marketplaces = json.load(template_file).get("extraKnownMarketplaces", {})
+# mod のマーケットプレイス（このリポジトリのフォルダ）も、テンプレートの宣言と同じく導入の前に足す
+local_name, local_entry = state_module.local_marketplace_entry(sys.argv[3])
+marketplaces = {**marketplaces, local_name: local_entry}
 needed = set()
 for line in sys.stdin:
     action, _, plugin_id = line.rstrip("\n").partition("\t")
@@ -1034,9 +1048,9 @@ for name, entry in marketplaces.items():
     if name not in needed:
         continue
     source = entry["source"]
-    location = source["repo"] if source["source"] == "github" else source["url"]
-    print(f"{name}\t{location}")
-' "$SCRIPT_DIR/settings.json.template"
+    location = {"github": "repo", "git": "url", "directory": "path"}[source["source"]]
+    print(f"{name}\t{source[location]}")
+' "$SCRIPT_DIR/settings.json.template" "$STATE_TOOL" "$SCRIPT_DIR"
 }
 
 setup_claude_plugins() {
