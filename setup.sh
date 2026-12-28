@@ -737,18 +737,18 @@ PY
 # 会社用と同じ実体のときは、prepare_claude_files が番兵を書いて止める
 check_personal_codex_home() {
   if [ ! -d "$CODEX_PERSONAL_DIR" ]; then
-    yellow "個人用の CODEX_HOME（$CODEX_PERSONAL_DIR）が見つかりません。ccp のセッションから起動する codex はエラーで止まります。"
+    yellow "個人用の CODEX_HOME（${CODEX_PERSONAL_DIR}）が見つかりません。ccp のセッションから起動する codex はエラーで止まります。"
     return 0
   fi
   if [ -d "$CODEX_DIR" ] \
     && [ "$(cd "$CODEX_PERSONAL_DIR" && pwd -P)" = "$(cd "$CODEX_DIR" && pwd -P)" ]; then
-    yellow "個人用の CODEX_HOME（$CODEX_PERSONAL_DIR）の実体が会社用の $CODEX_DIR と同じです。会社用で動かないよう、ccp のセッションから起動する codex はエラーで止めます。別のディレクトリにしてください。"
+    yellow "個人用の CODEX_HOME（${CODEX_PERSONAL_DIR}）の実体が会社用の $CODEX_DIR と同じです。会社用で動かないよう、ccp のセッションから起動する codex はエラーで止めます。別のディレクトリにしてください。"
     return 0
   fi
   local mode
   mode="$(stat -f '%Lp' "$CODEX_PERSONAL_DIR" 2>/dev/null || stat -c '%a' "$CODEX_PERSONAL_DIR")"
   if [ "$mode" != 700 ]; then
-    yellow "個人用の CODEX_HOME（$CODEX_PERSONAL_DIR）の権限が $mode です。個人の認証情報を置くので 700 にしてください（chmod 700 $CODEX_PERSONAL_DIR）。"
+    yellow "個人用の CODEX_HOME（${CODEX_PERSONAL_DIR}）の権限が $mode です。個人の認証情報を置くので 700 にしてください（chmod 700 ${CODEX_PERSONAL_DIR}）。"
   fi
 }
 
