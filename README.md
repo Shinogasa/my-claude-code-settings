@@ -31,7 +31,8 @@ bash setup.sh --claude --dry-run
 
 `conflict` は、`setup.sh` が管理していない既存のファイルが配布先にあることを表す。
 `setup.sh` が前に置いた後で、`setup.sh` の外から書き換えられたファイルも含む。
-ただし `~/.claude/settings.json` は、Claude Code も書き込むファイルなので、前に置いた記録があれば書き換えられていても `conflict` にしない（ADR 0082）。
+ただし `~/.claude/settings.json` は、Claude Code も書き込むファイルなので、前に置いた記録があれば書き換えられていても `conflict` にしない。
+置き換える前に下と同じ退避先へ写しを残し、標準エラーで知らせる（ADR 0082）。
 `conflict` が1件でもあると、`setup.sh` は何も変更せずに止まる。既存のファイルを退避して置き換えるには、
 `--replace-conflicts` を付けて実行する。
 

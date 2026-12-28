@@ -9,8 +9,8 @@ status: accepted
 ## 背景
 
 `setup.sh` は `~/.claude/settings.json` のハッシュを記録し、次の実行で1バイトでも違えば `conflict` として止まっていた。
-一方で、重ねるときは既存のキーを残す作り（ADR 0041）なので、Claude Code が後から書くキー（出力スタイル、`/plugin marketplace add` の登録など）は消えない。
-止まる理由が無いのに止まっていた。2026-12-28 に、`outputStyle` と mod のマーケットプレイスの登録が書き足されたあとの `bash setup.sh --claude` が止まった。
+一方で、重ねるときはテンプレートに無いキーを残す作り（ADR 0041）なので、Claude Code が後から書くキーの多く（出力スタイルなど）は消えない。
+止まっても、`--replace-conflicts` で置き換える以外の道が無かった。2026-12-28 に、`outputStyle` と mod のマーケットプレイスの登録が書き足されたあとの `bash setup.sh --claude` が止まった。
 
 また、`extraKnownMarketplaces` はテンプレートのキーなので、setup のたびにテンプレートの値で丸ごと置き換わる。
 ADR 0059 が手で足すと決めた mod のマーケットプレイスの登録は、衝突を通しても setup のたびに消える。
@@ -20,6 +20,8 @@ ADR 0059 が手で足すと決めた mod のマーケットプレイスの登録
 決めたのはユーザー（2026-12-28）。Claude が下の案を並べ、ユーザーが選んだ。
 
 - 既存の中身にテンプレートを重ねて作る生成物（`settings.json`）は、前回の記録があり普通のファイルなら、中身が変わっていても `managed-update` にする
+- 中身が前回の記録から変わっていたら、置き換える前に `<設定ディレクトリ>/backups/<実行日時>/` へ写しを残して知らせる。
+  重ねるときにテンプレートのキー（`hooks`・`enabledPlugins` など）はトップレベルごと置き換わるので、そこへ `/plugin` や `/hooks` が足した中身と、壊れた JSON は消えるため（security-reviewer の指摘）
 - 毎回作り直す `settings.personal.json` は、今までどおり変わっていれば `conflict` にする。作り直すと編集が退避なしで消えるため
 - setup が、このリポジトリのフォルダを指す登録（`source: directory`）を `extraKnownMarketplaces` に足し、mod を入れる前に `claude plugin marketplace add` する。ADR 0059 の「手で登録する」を置き換える
 
@@ -33,7 +35,8 @@ ADR 0059 が手で足すと決めた mod のマーケットプレイスの登録
 ## 結果
 
 - 良くなること: Claude Code が設定を書いても setup が止まらない。新しいマシンでも、手で登録せずに mod まで入る
-- 諦めること: テンプレートのキーを手で変えていても、setup は知らせずにテンプレートの値へ戻す。以前は止まって `--replace-conflicts` で退避してから戻していたので、退避が無くなった
+- 諦めること: テンプレートのキーを手で変えていても、setup は止まらずにテンプレートの値へ戻す。戻した値は写しから手で拾い直す。
+  Claude Code が何か書くたびに、次の setup で写しが1つ増える
 - 登録のパスは setup を実行した作業ツリー（`SCRIPT_DIR`）になる。setup は worktree では実行を拒むので、本体のパスになる
 
 ## 根拠
