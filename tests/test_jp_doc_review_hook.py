@@ -2059,6 +2059,21 @@ class ConfluenceV2Tests(HookCase):
                 self.assertEqual(self.state_keys(), [f"{self.EXECUTE}:{name}:{key}"])
                 self.assertEqual([path.suffix for path in self.drafts()], [".md"])
 
+    def test_page_write_via_execute_write_is_denied(self):
+        body = {"format": "html", "value": f"<p>{JP_LONG}</p>"}
+        for name, inputs, key in (
+            ("createConfluenceContent", {"title": "t", "body": body}, "title:t"),
+            ("updateConfluenceContent", {"contentId": "42", "body": body}, "contentId:42"),
+            ("updateConfluenceContent", {"contentId": "42", "edits": [{"name": "replaceNode", "value": JP_LONG}]},
+             "contentId:42"),
+        ):
+            with self.subTest(name=name, inputs=list(inputs)):
+                shutil.rmtree(self.state, ignore_errors=True)
+                tool_input = {"cloudId": "c", "name": name, "inputs": inputs}
+                self.assertEqual(decision_of(self.pre(self.EXECUTE, tool_input)), "deny")
+                self.assertEqual(self.state_keys(), [f"{self.EXECUTE}:{name}:{key}"])
+                self.assertEqual(len(self.drafts()), 1)
+
     def test_other_execute_write_operations_pass(self):
         # Jira など Confluence コメント以外の書き込みは、日本語レビューの対象にしない
         tool_input = {"cloudId": "c", "name": "createJiraIssue", "inputs": {"description": JP_LONG}}

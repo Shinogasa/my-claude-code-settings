@@ -8,12 +8,15 @@ jp-doc-review の pre-tool-use-confluence と同じ呼び出しで並列に動�
 そのため、日本語レビューを先に済ませてから変換する順番も、理由に書いて指示する（ADR 0046）。
 
 終了コード1やタイムアウトでは止まらずに送られるので、入力を読めなかったときは ask にする。
+構文エラーなどで起動できないときは、settings.json.template の登録が終了コードを2に変えて止める。
 """
 import json
 import sys
 
 # 旧 atlassian-http は updateConfluencePage、公式 Atlassian MCP v2 は updateConfluenceContent
 UPDATE_TOOL_SUFFIXES = ("__updateConfluencePage", "__updateConfluenceContent")
+# 公式 Atlassian MCP v2 の汎用ツール。操作名を name に、その操作の入力を inputs に入れて呼ぶ
+EXECUTE_WRITE_SUFFIX = "__executeWrite"
 BLOCKED_FORMAT = "markdown"
 CONVERTER = "~/.claude/bin/md-to-confluence-html.py"
 
@@ -57,12 +60,16 @@ def main() -> None:
         tool_input = payload.get("tool_input") or {}
         if not isinstance(tool_input, dict):
             raise TypeError("tool_input がオブジェクトではない")
+        if tool_name.endswith(EXECUTE_WRITE_SUFFIX):
+            tool_name, tool_input = f"__{tool_input.get('name')}", tool_input.get("inputs") or {}
+        if not tool_name.endswith(UPDATE_TOOL_SUFFIXES):
+            return
+        if not isinstance(tool_input, dict):
+            raise TypeError("inputs がオブジェクトではない")
     except Exception as error:  # 検査できなかったときは通さず、ユーザーに確かめる
         print(f"guard-confluence-markdown: {type(error).__name__}: {error}", file=sys.stderr)
         decide("ask", f"Confluence へ送る本文の形式を検査できなかった（{type(error).__name__}: {error}）。"
                       "このまま送ってよいかを確かめて。")
-        return
-    if not tool_name.endswith(UPDATE_TOOL_SUFFIXES):
         return
     if content_format_of(tool_input).strip().lower() == BLOCKED_FORMAT:
         decide("deny", REASON)

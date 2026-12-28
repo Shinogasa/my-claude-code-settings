@@ -69,9 +69,11 @@ def guard():
 
 MIN_JP_CHARS = 100
 DRAFT_SUFFIXES = {"markdown": ".md", "adf": ".json"}  # それ以外（html、指定なし）は .html
-# 公式 Atlassian MCP v2 では、コメントは専用のツールではなく executeWrite の操作名で呼ぶ
+# 公式 Atlassian MCP v2 では、コメントは専用のツールではなく executeWrite の操作名で呼ぶ。ページの作成と更新も同じ形で呼べる
 EXECUTE_WRITE_SUFFIX = "__executeWrite"
-CONFLUENCE_COMMENT_OPERATIONS = frozenset({"createConfluenceComment", "updateConfluenceComment"})
+CONFLUENCE_POST_OPERATIONS = frozenset({
+    "createConfluenceComment", "updateConfluenceComment", "createConfluenceContent", "updateConfluenceContent",
+})
 # 投稿先を見分けるキー。前にあるものを優先する（旧形式の pageId → parentCommentId → title の順は変えない）
 CONFLUENCE_TARGET_FIELDS = ("pageId", "contentId", "contentUrl", "commentId", "parentCommentId", "title")
 TARGET_SUFFIXES = {".md", ".toml", ".yaml", ".yml", ".json"}
@@ -892,11 +894,11 @@ class ConfluencePost(NamedTuple):
 
 
 def _confluence_post(tool_name: str, tool_input: dict) -> Optional[ConfluencePost]:
-    """Confluence への投稿でなければ None を返す。v2 では、コメントを executeWrite の操作名で見分ける。"""
+    """Confluence への投稿でなければ None を返す。executeWrite は操作名で見分ける。"""
     label, fields = tool_name, tool_input
     if tool_name.endswith(EXECUTE_WRITE_SUFFIX):
         name = tool_input.get("name")
-        if not isinstance(name, str) or name not in CONFLUENCE_COMMENT_OPERATIONS:
+        if not isinstance(name, str) or name not in CONFLUENCE_POST_OPERATIONS:
             return None
         inputs = tool_input.get("inputs")
         label, fields = f"{tool_name}:{name}", inputs if isinstance(inputs, dict) else {}

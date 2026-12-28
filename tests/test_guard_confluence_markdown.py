@@ -21,7 +21,8 @@ SETTINGS = json.loads((REPO_ROOT / "settings.json.template").read_text(encoding=
 CODEX_HOOKS = (REPO_ROOT / "codex" / "hooks.json").read_text(encoding="utf-8")
 UPDATE = "mcp__atlassian-http__updateConfluencePage"
 UPDATE_V2 = "mcp__atlassian__updateConfluenceContent"
-MATCHER = "mcp__.*__update(ConfluencePage|ConfluenceContent)"
+EXECUTE = "mcp__atlassian__executeWrite"
+MATCHER = "mcp__.*__(update(ConfluencePage|ConfluenceContent)|executeWrite)"
 CONVERTER = "~/.claude/bin/md-to-confluence-html.py"
 
 
@@ -112,6 +113,33 @@ class GuardConfluenceMarkdownTests(unittest.TestCase):
                              {"cloudId": "c", "contentType": "page", "body": {"format": "markdown", "value": "# x"}})
         self.assertEqual(output, {})
 
+    # executeWrite は、操作名を name に、その操作の入力を inputs に入れて呼ぶ
+
+    def execute(self, name, inputs):
+        return run_hook(EXECUTE, {"cloudId": "c", "name": name, "inputs": inputs})
+
+    def test_markdown_update_via_execute_write_is_denied(self):
+        _, output = self.execute("updateConfluenceContent",
+                                 {"contentId": "123", "body": {"format": "markdown", "value": "# x"}})
+        self.assertEqual(decision_of(output), "deny", output)
+
+    def test_other_execute_write_operations_pass(self):
+        markdown = {"body": {"format": "markdown", "value": "# x"}}
+        for name, inputs in (
+            ("updateConfluenceContent", {"contentId": "1", "body": {"format": "html", "value": "<p>x</p>"}}),
+            ("createConfluenceContent", markdown),
+            ("updateConfluenceComment", {"commentId": "1", **markdown}),
+            ("editJiraIssue", {"contentFormat": "markdown"}),
+            ("editJiraIssue", None),
+        ):
+            with self.subTest(name=name):
+                result, output = self.execute(name, inputs)
+                self.assertEqual((result.returncode, output), (0, {}), result.stderr)
+
+    def test_unreadable_execute_write_update_asks(self):
+        _, output = self.execute("updateConfluenceContent", "markdown")
+        self.assertEqual(decision_of(output), "ask", output)
+
     def test_reason_explains_v2_steps(self):
         _, output = run_hook(UPDATE_V2, self.v2_update(body={"format": "markdown", "value": "# x"}))
         reason = reason_of(output)
@@ -130,7 +158,7 @@ class GuardConfluenceMarkdownTests(unittest.TestCase):
 
 def guarded(script):
     path = f"~/.claude/hooks/{script}"
-    return (f"if [ -f {path} ]; then python3 {path}; else echo '{{\"systemMessage\":\"フック（{path}）が"
+    return (f"if [ -f {path} ]; then python3 {path} || exit 2; else echo '{{\"systemMessage\":\"フック（{path}）が"
             "見つからないので検査しなかった。設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi")
 
 
@@ -147,8 +175,9 @@ class GuardConfluenceMarkdownWiringTests(unittest.TestCase):
         pattern = re.compile(f"^(?:{MATCHER})$")
         self.assertTrue(pattern.match(UPDATE))
         self.assertTrue(pattern.match(UPDATE_V2))
+        self.assertTrue(pattern.match(EXECUTE))  # 操作名はフックの中で見分ける
         for name in ("createConfluencePage", "getConfluencePage", "updateConfluencePageX",
-                     "createConfluenceContent", "getConfluenceContent", "executeWrite"):
+                     "createConfluenceContent", "getConfluenceContent", "executeRead"):
             with self.subTest(name=name):
                 self.assertFalse(pattern.match(f"mcp__atlassian-http__{name}"))
 

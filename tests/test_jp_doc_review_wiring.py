@@ -212,7 +212,7 @@ class WiringTests(unittest.TestCase):
 
     def test_confluence_matcher_catches_only_posting_tools(self):
         self.assertEqual(commands("PreToolUse", CONFLUENCE_MATCHER),
-                         [guarded("jp-doc-review.py", " pre-tool-use-confluence")])
+                         [guarded("jp-doc-review.py", " pre-tool-use-confluence || exit 2")])
         pattern = re.compile(f"^(?:{CONFLUENCE_MATCHER})$")
         for name in ("createConfluencePage", "updateConfluencePage",
                      "createConfluenceFooterComment", "createConfluenceInlineComment"):

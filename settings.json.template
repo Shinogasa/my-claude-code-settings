@@ -169,17 +169,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "if [ -f ~/.claude/hooks/jp-doc-review.py ]; then python3 ~/.claude/hooks/jp-doc-review.py pre-tool-use-confluence; else echo '{\"systemMessage\":\"フック（~/.claude/hooks/jp-doc-review.py）が見つからないので検査しなかった。設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi",
+            "command": "if [ -f ~/.claude/hooks/jp-doc-review.py ]; then python3 ~/.claude/hooks/jp-doc-review.py pre-tool-use-confluence || exit 2; else echo '{\"systemMessage\":\"フック（~/.claude/hooks/jp-doc-review.py）が見つからないので検査しなかった。設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi",
             "timeout": 10
           }
         ]
       },
       {
-        "matcher": "mcp__.*__update(ConfluencePage|ConfluenceContent)",
+        "matcher": "mcp__.*__(update(ConfluencePage|ConfluenceContent)|executeWrite)",
         "hooks": [
           {
             "type": "command",
-            "command": "if [ -f ~/.claude/hooks/guard-confluence-markdown.py ]; then python3 ~/.claude/hooks/guard-confluence-markdown.py; else echo '{\"systemMessage\":\"フック（~/.claude/hooks/guard-confluence-markdown.py）が見つからないので検査しなかった。設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi",
+            "command": "if [ -f ~/.claude/hooks/guard-confluence-markdown.py ]; then python3 ~/.claude/hooks/guard-confluence-markdown.py || exit 2; else echo '{\"systemMessage\":\"フック（~/.claude/hooks/guard-confluence-markdown.py）が見つからないので検査しなかった。設定リポジトリのブランチを切り替えたなら bash setup.sh --claude を実行する\"}'; fi",
             "timeout": 10
           }
         ]
