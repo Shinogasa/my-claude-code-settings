@@ -24,7 +24,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 HOOK = REPO_ROOT / "hooks" / "jp-doc-review.py"
 LINT_WRAPPER = REPO_ROOT / "hooks" / "jp-doc-lint.py"
 JP_LONG = "日本語の文書をレビューするためのテスト用の文です。" * 6
-JP_HALF = "日本語の文書を少しずつ書き足すためのテスト用の文です。" * 2
 # 版の競合で更新が受け付けられなかったときの updateConfluenceContent の本文（2026-12-02 の事象の形）
 STALE_RESPONSE = json.dumps({"data": {"ok": False, "reason": "snapshot_stale"}})
 SPEC = "docs/superpowers/specs/2026-01-01-x-design.md"
@@ -91,8 +90,11 @@ class HookCase(unittest.TestCase):
         # テストのファイルは一時ディレクトリの下に作るので、除外する置き場を差し替える
         self.claude_home = self.base / "claude-home"
         self.temp_root = self.base / "tmp"
+        # 時間予算の既定（Confluence とレビュワーの差分は5秒）は全件実行の負荷で使い切り、期待と違う判定が返る。
+        # 予算を確かめないテストでは、run_hook の timeout（30秒）より短く広げる。確かめるテストは自分で上書きする
         self.env_overrides = {"JP_DOC_REVIEW_CLAUDE_HOME": str(self.claude_home),
-                              "JP_DOC_REVIEW_TEMP_DIRS": str(self.temp_root)}
+                              "JP_DOC_REVIEW_TEMP_DIRS": str(self.temp_root),
+                              "JP_DOC_REVIEW_TIME_BUDGET": "25"}
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -1197,8 +1199,6 @@ class ReviewerDiffTests(HookCase):
     def setUp(self):
         super().setUp()
         self.env_overrides.update(GIT_ISOLATION)
-        # 既定の5秒は全件実行の負荷で使い切り、差分の代わりに知らせが入る。run_hook の timeout（30秒）より短く広げる
-        self.env_overrides["JP_DOC_REVIEW_TIME_BUDGET"] = "25"
         self.git_repo = self.base / "git-repo"
         self.git_repo.mkdir()
         self.git("init", "-q", "-b", "main")

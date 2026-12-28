@@ -54,6 +54,19 @@ esac
 # Claude Code が settings.json.template の登録どおりにフックを打ち切るまでの秒数
 HOOK_TIMEOUT_SECONDS = 10
 
+# 期限を確かめないテストでは、フックの期限（既定4秒）を延ばして起動する。
+# 全件テストの並列実行で負荷が高いと4秒を使い切り、「確かめられなかった」に変わって落ちていた（2026-12-18）。
+# 既定の期限と、スクリプトとしての起動は test_warns_before_hook_timeout_when_rtk_hangs が確かめる。
+PATIENT_HOOK = [sys.executable, "-c", f"""
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("hook", {str(HOOK)!r})
+hook = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(hook)
+hook.DEADLINE_SECONDS = 60
+sys.exit(hook.main())
+"""]
+PATIENT_TIMEOUT_SECONDS = 90
+
 STARTUP = json.dumps({"hook_event_name": "SessionStart", "source": "startup"})
 
 
@@ -66,7 +79,7 @@ class CheckRtkExclusions(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_hook(self, mode, raw_input=STARTUP, with_rtk=True, stdin=None):
+    def run_hook(self, mode, raw_input=STARTUP, with_rtk=True, stdin=None, default_deadline=False):
         env = dict(os.environ, FAKE_RTK_MODE=mode)
         if with_rtk:
             env["PATH"] = self.tmp.name + os.pathsep + "/usr/bin:/bin"  # 偽の rtk は sleep などを使う
@@ -76,9 +89,10 @@ class CheckRtkExclusions(unittest.TestCase):
             self.addCleanup(empty.cleanup)
             env["PATH"] = empty.name
         source = {"stdin": stdin} if stdin is not None else {"input": raw_input}
-        return subprocess.run([sys.executable, str(HOOK)], env=env,
-                              text=True, capture_output=True, check=False,
-                              timeout=HOOK_TIMEOUT_SECONDS, **source)
+        command = [sys.executable, str(HOOK)] if default_deadline else PATIENT_HOOK
+        timeout = HOOK_TIMEOUT_SECONDS if default_deadline else PATIENT_TIMEOUT_SECONDS
+        return subprocess.run(command, env=env, text=True, capture_output=True, check=False,
+                              timeout=timeout, **source)
 
     def unreadable_stdin(self):
         """読むと OSError（EBADF）になる標準入力。書き込み専用で開いたファイル。"""
@@ -115,7 +129,7 @@ class CheckRtkExclusions(unittest.TestCase):
     def test_warns_before_hook_timeout_when_rtk_hangs(self):
         # rtk が固まっても、Claude Code に打ち切られる前に「確かめられなかった」を出す
         started = time.monotonic()
-        message = self.warning(self.run_hook("hang"))
+        message = self.warning(self.run_hook("hang", default_deadline=True))
         self.assertIn("確かめられなかった", message)
         self.assertLess(time.monotonic() - started, HOOK_TIMEOUT_SECONDS - 3)
 
