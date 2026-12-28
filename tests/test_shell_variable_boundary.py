@@ -27,6 +27,9 @@ def tracked_shell_scripts():
         # submodule は git ls-files にディレクトリとして出る。中身は対象にしない
         if not name or not path.is_file():
             continue
+        # 文書などは開かない。docs/ と tasks/ の文書を読むと、全件テストの見張りが止める（ADR 0081）
+        if path.suffix not in ("", ".sh"):
+            continue
         first_line = path.read_bytes().split(b"\n", 1)[0]
         if name.endswith(".sh") or SHEBANG.match(first_line):
             scripts.append(path)
