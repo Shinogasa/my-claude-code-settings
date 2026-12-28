@@ -124,7 +124,7 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0030](0030-setup-state-batch-invocation.md) | setup.sh から setup-state.py を対象ごとではなく一括で呼ぶ | 2026-10-09 | accepted |
 | [0031](0031-config-repo-worktree-scope.md) | 設定リポジトリでworktreeを使ってよい範囲を、動作中の設定に効かない作業へ広げる | 2026-10-09 | accepted |
 | [0032](0032-jp-doc-review-pr-target-from-cd.md) | 日本語文書のレビューで、PRを作るリポジトリを cd の移動先から決める | 2026-10-09 | accepted |
-| [0033](0033-jp-doc-review-confluence-permit-on-success.md) | Confluence投稿のレビューで、許可を投稿の成功時に消し、レビュワーの完了を確かめる | 2026-10-13 | accepted |
+| [0033](0033-jp-doc-review-confluence-permit-on-success.md) | Confluence投稿のレビューで、許可を投稿の成功時に消し、レビュワーの完了を確かめる | 2026-10-13 | accepted（決定2の「終わっていれば、何も表示せずに通す」は0083で部分置換） |
 | [0034](0034-jp-doc-review-lint-wrapper.md) | jp-doc-reviewerのリンターを、HTMLをテキストに直すラッパー経由で呼ぶ | 2026-10-13 | accepted |
 | [0035](0035-aws-skills-via-upstream-submodule.md) | AWSスキルを上流submoduleへのsymlinkとmanifestで配布する | 2026-10-14 | accepted |
 | [0036](0036-child-codex-follows-session-profile.md) | 個人プロファイルのセッションから起動する `codex` を、環境変数で個人用に固定する | 2026-10-14 | accepted |
@@ -174,3 +174,4 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0080](0080-remove-report-evidence-hook.md) | 報告の裏付けを確かめる Stop フックを外す | 2026-12-25 | accepted |
 | [0081](0081-full-test-record-survives-doc-changes.md) | テストが読まない文書だけの変更では、全件テストの通過記録を無効にしない | 2026-12-27 | accepted |
 | [0082](0082-setup-tolerates-claude-code-writes-and-registers-mod-marketplace.md) | setup の後に Claude Code が書いた settings.json を衝突にせず、mod のマーケットプレイスを setup が登録する | 2026-12-28 | accepted |
+| [0083](0083-confluence-post-compared-with-reviewed-draft.md) | Confluenceへの2回目の投稿で、本文をレビュー後の下書きと比べ、文章が違えばユーザーに確かめる | 2026-12-28 | accepted |
