@@ -4,7 +4,6 @@
 実行: python3 -m unittest tests.test_work_principles_data
 """
 import json
-import re
 import unittest
 from pathlib import Path
 
