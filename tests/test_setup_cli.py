@@ -405,6 +405,28 @@ class SetupCliTests(unittest.TestCase):
         settings = json.loads(settings_path.read_text(encoding="utf-8"))
         self.assertEqual(settings["outputStyle"], "Learning")
 
+    def test_rerun_backs_up_settings_changed_after_apply(self):
+        # テンプレートのキー（hooks など）に足した中身や、壊れた JSON は置き換えで消えるので、写しを残す
+        for written in ('{"hooks": {"Stop": []}, "mine": true}', "{broken"):
+            with self.subTest(written=written):
+                home = self.base / f"home-{len(written)}"
+                (home / ".claude").mkdir(parents=True)
+                result = run_setup(self.repository, home, "--claude")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                (home / ".claude" / "settings.json").write_text(written, encoding="utf-8")
+                result = run_setup(self.repository, home, "--claude")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                backups = list((home / ".claude" / "backups").glob("*/settings.json"))
+                self.assertEqual([path.read_text(encoding="utf-8") for path in backups], [written])
+                self.assertIn(str(backups[0]), result.stderr)
+
+    def test_rerun_without_changes_keeps_no_backup(self):
+        (self.home / ".claude").mkdir()
+        for _ in range(2):
+            result = run_setup(self.repository, self.home, "--claude")
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(list((self.home / ".claude").glob("backups/*/settings.json")), [])
+
     def test_rerun_stops_when_personal_settings_were_edited(self):
         # 個人用は毎回テンプレートから作り直すので、編集を黙って消さないよう衝突として止める
         (self.home / ".claude").mkdir()

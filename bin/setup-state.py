@@ -221,6 +221,23 @@ def install_generated_file(staged, destination, expected_snapshot):
     quarantine_dir.rmdir()
 
 
+def backup_changed_generated_file(destination, recorded, host_root, home_root):
+    """destination が記録した内容から変わっていれば、host別backup配下へ写しを残し、そのパスを返す。
+
+    変わっていない、無い、記録が無いときは何もせず None を返す。写し先が既にあれば上書きせずに止める。
+    """
+    destination_path = Path(destination)
+    if not recorded or not destination_path.is_file() or matches_recorded(destination_path, recorded):
+        return None
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    backup = Path(backup_path(host_root, destination_path, timestamp, home_root))
+    if backup.exists() or backup.is_symlink():
+        raise RuntimeError(f"backup destination already exists: {backup}")
+    backup.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(destination_path, backup)
+    return backup
+
+
 def backup_conflict(source, backup, expected_snapshot):
     """競合pathを差し替え競合から守りながらbackupへ移す。"""
     source_path = Path(source)

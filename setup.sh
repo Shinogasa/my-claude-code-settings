@@ -889,16 +889,25 @@ commit_claude_files() {
   python3 - "$CLAUDE_SETTINGS_STAGED" "$CLAUDE_DIR/settings.json" \
     "$CLAUDE_PERSONAL_STAGED" "$CLAUDE_DIR/settings.personal.json" \
     "$STATE_TOOL" "$state_file" "$settings_snapshot" "$personal_snapshot" \
-    "$SCRIPT_DIR/settings.json.template" <<'PY'
+    "$SCRIPT_DIR/settings.json.template" "$CLAUDE_DIR" "$HOME" <<'PY'
 import importlib.util
 import json
 import sys
 from pathlib import Path
 
-settings_staged, settings_destination, personal_staged, personal_destination, tool, state_path, settings_snapshot, personal_snapshot, settings_template = sys.argv[1:]
+settings_staged, settings_destination, personal_staged, personal_destination, tool, state_path, settings_snapshot, personal_snapshot, settings_template, host_root, home = sys.argv[1:]
 spec = importlib.util.spec_from_file_location("setup_state", tool)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
+# settings.json は記録から変わっていても置き換える（ADR 0082）。テンプレートのキー（hooks など）に
+# 足された中身や壊れた JSON は置き換えで消えるので、写しを残す。reconcile は setup 自身の CLI が書いた分なので残さない
+if personal_staged:
+    backup = module.backup_changed_generated_file(
+        settings_destination, module.load_state(state_path)["generated"].get(settings_destination),
+        host_root, home,
+    )
+    if backup:
+        print(f"注意: {settings_destination} が前回の setup から変わっていたので、{backup} に写しを残しました。", file=sys.stderr)
 module.install_generated_file(
     settings_staged,
     settings_destination,
