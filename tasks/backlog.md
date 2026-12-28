@@ -191,6 +191,33 @@ ADR 0048 は成功の判定を2つ決めた。「未確認（読んだだけ）�
 - `test_principle_review_hook` の `test_only_excluded_paths_pass_with_message`: 素通しを期待した場面で `deny` が返った（2026-10-11）。次に落ちたら、`deny` の理由を残す
 - `test_block_commit_on_merged_pr` の `test_commit_on_branch_with_only_merged_pr_is_blocked`: 2026-10-14 に `--all` で1回落ちた
 
+2026-12-28、PR #236 の作業中の `--all` で、`tests/test_guard_secret_read.py` の
+`CommandFormTests::test_many_exempt_paths_on_one_line_are_judged_quickly` が、8秒の制限時間を超えて `subprocess.TimeoutExpired` になった。
+このテストは、マシン（Core i5-8500、6コア）が混むと繰り返し落ちる。並列数ごとの結果は次のとおり。
+
+- 並列数6（既定）: 2回流し、2回ともこの1件だけが落ちた（310秒、356秒）
+- 並列数3: 2回流し、1回はこの1件だけが落ちた（273秒、401秒）
+- 並列数2: 1回流し、全件通った（381秒）
+
+原因について、測って分かったことは次のとおり。
+
+- `hooks/guard-secret-read.py` の判定が重い。テストと同じ入力（パス300個）で、マシンが空いていても約2.5秒かかる。
+  時間はパスの数にほぼ比例する（75個で0.64秒、150個で1.26秒、300個で2.45秒）
+- プロファイルでは、`os.path.realpath` が約2万1千回、`lstat` が約52万回呼ばれる。
+  呼び出し元は `is_exempt_reference` → `is_exempt_path` → `is_denied` と `guarded_area` である
+- `--all` のときだけ付く文書の見張り（`tests/read_watch`）は原因ではない。付けても外しても、時間は約2.5秒で変わらない
+
+並列数6と3のときに load average が100〜370まで上がった理由は、分かっていない。
+`realpath` の結果を使い回せば判定が速くなる、というのは推測で、試していない。
+
+このフックを直すときは、次の点に注意する。
+
+- 秘密情報の読み取りを止めるフックなので、判定の結果を変えない。`security-reviewer` のレビューが要る
+- テストの制限時間は延ばさない。フック自体が10秒で打ち切られるので、延ばすとこのテストで確かめる意味が薄れる
+- `hooks/` は動作中の設定に効くので、本体で作業する（`.claude/rules/config-repo-worktree.md`）
+
+直すまでは、`PYTEST_XDIST_AUTO_NUM_WORKERS=2 bash tests/run.sh --all` で並列数を下げて流す。
+
 2026-12-26、ブランチ `perf/test-speed` で全件テストを流すと、118〜134秒かかった3回だけ、テストが4件ずつ落ちた（ふだんは65〜80秒で全件通る）。
 ログを残せた1回では、4件とも `test_guard_dangerous_bash.py` だった（`test_omitted_refspec_with_simple_push_default_is_allowed` が1件と、
 `test_quoted_operator_in_message_does_not_hide_flags` のサブテストが3件）。サブテスト3件の原因は、フックの git の照会が3秒（`GIT_TIMEOUT_SEC`）以内に終わらなかったことである。
