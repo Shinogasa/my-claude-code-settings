@@ -84,6 +84,13 @@ class TestCodexProjectDelta(unittest.TestCase):
 class TestCodexGlobalGuidance(unittest.TestCase):
     """Codex が作業に応じて既存の規約へたどれるかを検証する。"""
 
+    def test_requires_security_classification_before_completing_every_change(self):
+        text = CODEX_AGENTS_MD.read_text(encoding="utf-8")
+        self.assertRegex(
+            text,
+            r"(?m)^- 変更を完了する前に毎回、`rules/security-review-policy\.md` を読み、変更がセキュリティ境界に該当するかを判定する。",
+        )
+
     def test_routes_to_the_shared_policies_and_codex_specific_guides(self):
         text = CODEX_AGENTS_MD.read_text(encoding="utf-8")
         for path in (*SESSION_RULES, "RTK.md", "MODEL_ROUTING.md"):
