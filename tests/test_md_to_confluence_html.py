@@ -39,6 +39,17 @@ class ConvertTests(unittest.TestCase):
     def test_text_is_escaped(self):
         self.check("a < b & c > d", "<p>a &lt; b &amp; c &gt; d</p>")
 
+    def test_character_references_are_not_escaped_twice(self):
+        # Markdown の文字参照は1文字を表す。表示が `&amp;` のままにならないようにする
+        self.check("a &amp; b &lt;c&gt; &#38;", "<p>a &amp; b &lt;c&gt; &amp;</p>")
+        self.check("[リンク](https://e.com/?a=1&amp;b=2)",
+                   '<p><a href="https://e.com/?a=1&amp;b=2">リンク</a></p>')
+
+    def test_text_that_only_looks_like_a_character_reference_is_kept(self):
+        # コードの中と、セミコロンの無い形（URLの引数など）と、定義に無い名前は、書かれたとおりに見せる
+        self.check("`&amp;` と a&copy=2 と &unknown;",
+                   "<p><code>&amp;amp;</code> と a&amp;copy=2 と &amp;unknown;</p>")
+
     def test_inline_code_bold_and_link(self):
         self.check(
             "`x<y>` と **太字** と [リンク](https://e.com/?a=1&b=2)",
