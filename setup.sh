@@ -54,7 +54,7 @@ usage() {
   cat >&2 <<'EOF'
 Usage: bash setup.sh (--claude | --codex | --all) [--replace-conflicts] [--dry-run]
 
-  --dry-run  配布先の分類（missing / linked / managed-update / conflict）と
+  --dry-run  配布先の分類（missing / linked / managed-update / migrate / conflict）と
              plugin の導入予定を表示し、何も変更せずに終わる
 EOF
 }
@@ -465,10 +465,23 @@ validate_sources() {
   fi
 }
 
-# 全対象を1回のPython起動で分類し、TARGET_CLASSIFICATIONS に添字をそろえて入れる（ADR 0030）。
+is_legacy_codex_agents_link() {
+  python3 - "$1" "$SCRIPT_DIR/CLAUDE.md" <<'PY'
+import os
+import sys
+
+try:
+    matches = os.readlink(sys.argv[1]) == sys.argv[2]
+except OSError:
+    matches = False
+raise SystemExit(0 if matches else 1)
+PY
+}
+
+# 全対象をPythonで一括分類し、TARGET_CLASSIFICATIONS に添字をそろえて入れる（ADR 0030）。
 # 移行予定の親の配下は、移行後に「まだ存在しない」状態になるので missing とする。
 classify_targets() {
-  local index position output classification state=""
+  local index position output classification destination state=""
   local -a arguments=() indices=()
   TARGET_CLASSIFICATIONS=()
   for index in "${!TARGET_SOURCES[@]}"; do
@@ -494,7 +507,14 @@ classify_targets() {
       missing|linked|managed-update|conflict) ;;
       *) return 1 ;;
     esac
-    TARGET_CLASSIFICATIONS[${indices[$position]}]="$classification"
+    index="${indices[$position]}"
+    destination="${TARGET_DESTINATIONS[$index]}"
+    if [ "$classification" = conflict ] \
+      && [ "${TARGET_SOURCES[$index]}" = "$SCRIPT_DIR/codex/AGENTS.md" ] \
+      && is_legacy_codex_agents_link "$destination"; then
+      classification=migrate
+    fi
+    TARGET_CLASSIFICATIONS[$index]="$classification"
     position=$((position + 1))
   done <<< "$output"
   # 件数が合わなければ、分類できなかった対象があるとして失敗させる。
@@ -978,13 +998,82 @@ print_claude_path_guidance() {
   esac
 }
 
-# リンクの適用は setup-state.py の apply_links が1回の起動で行う。対象ごとに
-# snapshot再検査 → mkdir -p → 既存確認 → ln -s の順で進め、最初の失敗で止まる（ADR 0030）。
+migrate_codex_agents_link() {
+  local index="$1"
+  python3 - "$STATE_TOOL" "$SCRIPT_DIR/CLAUDE.md" "${TARGET_SOURCES[$index]}" \
+    "${TARGET_DESTINATIONS[$index]}" "${TARGET_SNAPSHOTS[$index]}" <<'PY'
+import ctypes
+import importlib.util
+import json
+import os
+import sys
+import tempfile
+from contextlib import suppress
+from pathlib import Path
+
+
+def exchange_paths(staged, destination):
+    """同じファイルシステムの2つの名前を、どちらのエントリも消さずに交換する。"""
+    libc = ctypes.CDLL(None, use_errno=True)
+    staged_bytes, destination_bytes = os.fsencode(staged), os.fsencode(destination)
+    if sys.platform == "darwin":
+        rename_swap = 0x00000002
+        result = libc.renamex_np(staged_bytes, destination_bytes, rename_swap)
+    elif sys.platform.startswith("linux") and hasattr(libc, "renameat2"):
+        at_fdcwd, rename_exchange = -100, 2
+        result = libc.renameat2(at_fdcwd, staged_bytes, at_fdcwd, destination_bytes, rename_exchange)
+    else:
+        raise OSError("この実行環境ではファイル名をアトミックに交換できません")
+    if result != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), destination)
+
+
+state_tool, old_source, source, destination, expected = sys.argv[1:]
+destination = Path(destination)
+expected = json.loads(expected)
+spec = importlib.util.spec_from_file_location("setup_state", state_tool)
+state = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(state)
+
+try:
+    temporary = Path(tempfile.mkdtemp(prefix=".AGENTS.md.setup-", dir=destination.parent))
+    staged = temporary / destination.name
+    try:
+        staged.symlink_to(source)
+        current = state.snapshot_path(destination)
+        if current != expected or current.get("target") != old_source:
+            raise OSError(f"target changed after preflight: {destination}")
+        exchange_paths(staged, destination)
+    except OSError:
+        # 交換の前、またはファイルシステムが交換を拒否した場合は、新リンクだけを片付ける。
+        with suppress(OSError):
+            staged.unlink(missing_ok=True)
+            temporary.rmdir()
+        raise
+    # 交換の直前に別のプロセスが保存したファイルを消さない。
+    # 交換以降に中断しても、交換前のエントリは一時ディレクトリに残る。
+    if state.snapshot_path(staged) != expected:
+        raise OSError(f"移行の直前に {destination} が変更されました。変更したファイルの保存先: {staged}")
+    staged.unlink()
+    temporary.rmdir()
+except OSError as error:
+    print(f"エラー: 旧 AGENTS.md の移行に失敗しました: {error}", file=sys.stderr)
+    raise SystemExit(1) from None
+print(f"migrated: {destination} -> {source}")
+PY
+}
+
+# 旧 AGENTS.md を移行した後、通常のリンクを apply_links で適用する（ADR 0030）。
 apply_targets() {
   local index
   local -a arguments=()
   for index in "${!TARGET_SOURCES[@]}"; do
     [ "${TARGET_GENERATED[$index]}" = false ] || continue
+    if [ "${TARGET_CLASSIFICATIONS[$index]}" = migrate ]; then
+      migrate_codex_agents_link "$index" || return 1
+      continue
+    fi
     arguments+=("${TARGET_SOURCES[$index]}" "${TARGET_DESTINATIONS[$index]}" \
       "${TARGET_SNAPSHOTS[$index]}")
   done

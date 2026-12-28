@@ -256,7 +256,7 @@ class SetupCliTests(unittest.TestCase):
         self.assertEqual(shared_links(personal), shared_links(company))
         self.assertEqual((company / "AGENTS.md").resolve(), self.repository / "codex" / "AGENTS.md")
 
-    def test_codex_replaces_legacy_agents_links_in_both_homes(self):
+    def test_codex_migrates_legacy_agents_links_in_both_homes(self):
         homes = [self.home / ".codex", self.home / ".codex-personal"]
         old_source = self.repository / "CLAUDE.md"
         new_source = self.repository / "codex" / "AGENTS.md"
@@ -264,20 +264,120 @@ class SetupCliTests(unittest.TestCase):
             home.mkdir()
             (home / "AGENTS.md").symlink_to(old_source)
 
-        conflict = run_setup(self.repository, self.home, "--codex")
-        self.assertEqual(conflict.returncode, 1, conflict.stderr)
+        preview = run_setup(self.repository, self.home, "--codex", "--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        guidance_preview = [line for line in preview.stdout.splitlines() if "/AGENTS.md source=" in line]
+        self.assertEqual(len(guidance_preview), 2)
+        for host, home in zip(("codex", "codex-personal"), homes):
+            self.assertIn(
+                f"migrate: host={host} destination={home / 'AGENTS.md'} source={new_source}",
+                guidance_preview,
+            )
         for home in homes:
             self.assertEqual((home / "AGENTS.md").resolve(), old_source)
 
-        migrated = run_setup(self.repository, self.home, "--codex", "--replace-conflicts")
+        migrated = run_setup(self.repository, self.home, "--codex")
         self.assertEqual(migrated.returncode, 0, migrated.stderr)
         for home in homes:
             self.assertEqual((home / "AGENTS.md").resolve(), new_source)
-            backup, = (home / "backups").rglob("AGENTS.md")
-            self.assertEqual(backup.resolve(), old_source)
 
         repeated = run_setup(self.repository, self.home, "--codex")
         self.assertEqual(repeated.returncode, 0, repeated.stderr)
+
+    def test_codex_preserves_other_conflicts_when_legacy_agents_are_present(self):
+        company = self.home / ".codex"
+        personal = self.home / ".codex-personal"
+        company.mkdir()
+        personal.mkdir()
+        old_source = self.repository / "CLAUDE.md"
+        (company / "AGENTS.md").symlink_to(old_source)
+        (personal / "AGENTS.md").write_text("個人用の指示\n", encoding="utf-8")
+
+        result = run_setup(self.repository, self.home, "--codex")
+
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual((company / "AGENTS.md").readlink(), old_source)
+        self.assertEqual((personal / "AGENTS.md").read_text(encoding="utf-8"), "個人用の指示\n")
+        self.assertFalse((personal / "backups").exists())
+
+    def test_codex_dry_run_only_migrates_exact_legacy_agents_link(self):
+        company = self.home / ".codex"
+        company.mkdir()
+        guidance = company / "AGENTS.md"
+        custom_source = self.repository / "CLAUDE.md\n"
+        custom_source.write_text("独自の指示\n", encoding="utf-8")
+        guidance.symlink_to(custom_source)
+
+        preview = run_setup(self.repository, self.home, "--codex", "--dry-run")
+
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertIn(f"conflict: host=codex destination={guidance} ", preview.stdout)
+        self.assertEqual(guidance.readlink(), custom_source)
+
+    def test_codex_legacy_agents_rename_failure_keeps_readable_guidance(self):
+        company = self.home / ".codex"
+        company.mkdir()
+        guidance = company / "AGENTS.md"
+        old_source = self.repository / "CLAUDE.md"
+        guidance.symlink_to(old_source)
+        old_text = guidance.read_text(encoding="utf-8")
+        (self.base / "sitecustomize.py").write_text(
+            "import ctypes\n"
+            "import errno\n"
+            "real_cdll = ctypes.CDLL\n"
+            "def deny_swap(*args):\n"
+            "    ctypes.set_errno(errno.EACCES)\n"
+            "    return -1\n"
+            "def load_library(name, *args, **kwargs):\n"
+            "    library = real_cdll(name, *args, **kwargs)\n"
+            "    if name is None and kwargs.get('use_errno'):\n"
+            "        library.renamex_np = deny_swap\n"
+            "        library.renameat2 = deny_swap\n"
+            "    return library\n"
+            "ctypes.CDLL = load_library\n",
+            encoding="utf-8",
+        )
+        failed = run_setup(
+            self.repository, self.home, "--codex",
+            extra_env={"PYTHONPATH": str(self.base)},
+        )
+        self.assertEqual(failed.returncode, 1, failed.stderr)
+        self.assertIn("旧 AGENTS.md の移行に失敗", failed.stderr)
+        self.assertEqual(guidance.read_text(encoding="utf-8"), old_text)
+
+        retried = run_setup(self.repository, self.home, "--codex")
+        self.assertEqual(retried.returncode, 0, retried.stderr)
+        self.assertEqual(guidance.readlink(), self.repository / "codex" / "AGENTS.md")
+
+    def test_codex_legacy_agents_preserves_concurrent_save(self):
+        company = self.home / ".codex"
+        company.mkdir()
+        guidance = company / "AGENTS.md"
+        guidance.symlink_to(self.repository / "CLAUDE.md")
+        (self.base / "sitecustomize.py").write_text(
+            "import os\n"
+            "from pathlib import Path\n"
+            "real_readlink = os.readlink\n"
+            "def read_before_concurrent_save(path, *args, **kwargs):\n"
+            "    target = real_readlink(path, *args, **kwargs)\n"
+            "    guidance = Path(os.environ['TEST_GUIDANCE_PATH'])\n"
+            "    if Path(path) == guidance and list(guidance.parent.glob('.AGENTS.md.setup-*')):\n"
+            "        saved = guidance.with_suffix('.saved')\n"
+            "        saved.write_text('custom guidance\\n', encoding='utf-8')\n"
+            "        os.replace(saved, guidance)\n"
+            "    return target\n"
+            "os.readlink = read_before_concurrent_save\n",
+            encoding="utf-8",
+        )
+        result = run_setup(
+            self.repository, self.home, "--codex",
+            extra_env={"PYTHONPATH": str(self.base), "TEST_GUIDANCE_PATH": str(guidance)},
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        preserved, = company.glob(".AGENTS.md.setup-*/AGENTS.md")
+        self.assertIn(str(preserved), result.stderr)
+        self.assertEqual(preserved.read_text(encoding="utf-8"), "custom guidance\n")
+        self.assertTrue(guidance.is_file())
 
     def test_codex_no_longer_generates_personal_profile(self):
         # ADR 0026: 個人用は CODEX_HOME を分けるので、会社用に重ねるプロファイルは作らない
