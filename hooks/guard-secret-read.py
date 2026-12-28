@@ -181,10 +181,16 @@ def expand(path: str, home: str, cwd: str) -> str:
     return os.path.join(cwd, path)
 
 
+@functools.lru_cache(maxsize=None)
+def real_path(path: str) -> str:
+    """実体パス。1回の判定で同じパスを何度も調べるので、結果を使い回す（フックは1回の判定ごとに起動し直される）。"""
+    return os.path.realpath(path)
+
+
 def guarded_area(path: str, home: str) -> bool:
     """実体パスが対象範囲にあり、例外の場所に無いか。"""
-    real = os.path.realpath(path)
-    home_real = os.path.realpath(home)
+    real = real_path(path)
+    home_real = real_path(home)
     if not real.startswith(home_real + os.sep):
         return False
     rel = os.path.relpath(real, home_real)
@@ -237,7 +243,7 @@ def deny_patterns(home: str) -> tuple:
 
 def is_denied(path: str, home: str) -> bool:
     """要求されたパスか、その実体が deny の一覧に当たるか。"""
-    candidates = {os.path.normpath(path), os.path.realpath(path)}
+    candidates = {os.path.normpath(path), real_path(path)}
     return any(p.match(c) for p in deny_patterns(home) for c in candidates)
 
 
@@ -251,8 +257,8 @@ def classify(path: str, home: str, cwd: str) -> str:
     requested = expand(path, home, cwd)
     if is_denied(requested, home):
         return BLOCK
-    target = os.path.realpath(requested)
-    home_real = os.path.realpath(home)
+    target = real_path(requested)
+    home_real = real_path(home)
     # ホームそのものや、その上のディレクトリを走査されると対象範囲まで届く
     if os.path.isdir(target) and (home_real + os.sep).startswith(target.rstrip(os.sep) + os.sep):
         return BLOCK
@@ -267,7 +273,7 @@ def classify(path: str, home: str, cwd: str) -> str:
 
 
 def guarded_prefixes(home: str) -> tuple:
-    return HOME_DOT_PREFIXES + (os.path.realpath(home) + "/.", home + "/.")
+    return HOME_DOT_PREFIXES + (real_path(home) + "/.", home + "/.")
 
 
 def is_exempt_path(path: str, home: str) -> bool:
@@ -275,7 +281,7 @@ def is_exempt_path(path: str, home: str) -> bool:
     path = expand(HOME_VARIABLE.sub(lambda _: home, path), home, "/")
     if ".." in path or is_denied(path, home):
         return False
-    rel = next((os.path.relpath(path, h) for h in (home, os.path.realpath(home)) if path.startswith(h + os.sep)), "")
+    rel = next((os.path.relpath(path, h) for h in (home, real_path(home)) if path.startswith(h + os.sep)), "")
     # 例外の場所からほかへ張った symlink は、実体で判定する
     return any(rel == d or rel.startswith(d + os.sep) for d in EXEMPT_DIRS) and not guarded_area(path, home)
 
@@ -726,16 +732,6 @@ def searches_cwd_recursively(name: str, args: list) -> bool:
     return name == "grep" and recursive and len(positional) <= 1
 
 
-def is_names_only_view(tokens: list) -> bool:
-    """env の出力から変数名だけを取り出す `cut -d= -f1` か。"""
-    stripped = strip_prefixes(tokens)
-    if not stripped or os.path.basename(stripped[0]) != "cut":
-        return False
-    # -d= と -f1 だけを許す（-d = や -f 1 と分けた書き方も受ける）。それ以外の引数があれば値が出うる
-    joined = " ".join(stripped[1:])
-    return joined in ("-d= -f1", "-f1 -d=", "-d = -f 1", "-f 1 -d =", "-d= -f 1", "-f 1 -d=", "-d = -f1", "-f1 -d =")
-
-
 def dumps_environment(tokens: list) -> bool:
     """環境変数を値ごと一覧で出すか（引数なしの env・printenv・set、export -p など）。"""
     if not tokens:
@@ -766,7 +762,7 @@ def is_new_temp_dir(value: str, substitutions: list, home: str, variables=None) 
         return False
     path = os.path.normpath(value)
     tmpdir = os.environ.get("TMPDIR", "").rstrip(os.sep)
-    roots = TEMP_ROOTS + ((tmpdir, os.path.realpath(tmpdir)) if tmpdir else ())
+    roots = TEMP_ROOTS + ((tmpdir, real_path(tmpdir)) if tmpdir else ())
     return any(path.startswith(root + os.sep) for root in roots)
 
 
@@ -873,7 +869,7 @@ class BashChecker:
                 stripped = stripped[1:]
             if len(stripped) > 2 and stripped[0] == "for" and stripped[2] == "in":
                 return self.check_loop(separator, stripped, rest)
-            reason = self.check_simple(separator, tokens, rest)
+            reason = self.check_simple(separator, tokens)
             if reason:
                 return reason
             self.group_listed = self.group_listed or self.listed_guarded
@@ -941,7 +937,7 @@ class BashChecker:
                     return f"コマンド置換の中で、secret を含みうる場所を指しています（{reason or '一覧'}）"
         return None
 
-    def check_simple(self, separator: str, tokens: list, rest: list):
+    def check_simple(self, separator: str, tokens: list):
         if self.find_guarded and (tokens == ["!"] or " ".join(tokens).startswith(("-", "! -"))):
             # find の \\; の後ろに続く動作
             self.listed_guarded = True
@@ -959,8 +955,8 @@ class BashChecker:
         while tokens and tokens[0] in SHELL_KEYWORDS:
             tokens = tokens[1:]
         if dumps_environment(tokens) or dumps_environment(strip_prefixes(tokens)):
-            if not (rest and is_pipe(rest[0][0]) and is_names_only_view(rest[0][1])):
-                return "環境変数を値ごと一覧で出すコマンドです。名前だけ見るなら env | cut -d= -f1 を使って"
+            # パイプの後段で名前だけに絞る形も止める。値が複数行だと、行ごとに切っても値の一部が出る
+            return "環境変数を値ごと一覧で出すコマンドです。名前だけ見るなら awk 'BEGIN{for(k in ENVIRON) print k}' を使って"
         reason = self.check_substitutions(tokens)
         if reason:
             return reason
@@ -1021,7 +1017,7 @@ class BashChecker:
         if "$" in target or "`" in target or GLOB_CHARS.search(target) or "__SUBST" in target:
             self.cwd, self.cwd_guarded = None, looks_guarded(target, self.home) or "HOME" in target
         elif self.cwd is not None or target.startswith(("/", "~")):
-            self.cwd = os.path.realpath(expand(target, self.home, self.cwd or "/"))
+            self.cwd = real_path(expand(target, self.home, self.cwd or "/"))
 
     def names_guarded_by_variable(self, arg: str) -> bool:
         """同じコマンドの変数を展開すると、対象範囲のパスになる文字列か。"""
@@ -1080,8 +1076,8 @@ def suspicious_after_error(raw: str, data, home: str) -> bool:
     cwd = data.get("cwd") if isinstance(data, dict) else None
     if not isinstance(cwd, str) or not cwd:
         return False
-    real = os.path.realpath(cwd)
-    return real == os.path.realpath(home) or guarded_area(real, home)
+    real = real_path(cwd)
+    return real == real_path(home) or guarded_area(real, home)
 
 
 def describe_error(error: Exception) -> str:

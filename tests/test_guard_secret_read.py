@@ -8,6 +8,7 @@ HOME を一時ディレクトリへ差し替え、本物のホームにあるフ
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -329,9 +330,6 @@ class FinalReviewTests(GuardSecretReadBase):
 
     def test_secret_variable_reference_blocked(self):
         self.assert_exit(self.bash("echo $ANTHROPIC_AUTH_TOKEN"), BLOCK)
-
-    def test_env_names_only_allowed(self):
-        self.assert_exit(self.bash("env | cut -d= -f1"), ALLOW)
 
     def test_interpreter_heredoc_with_backslash_delimiter_blocked(self):
         command = "python3 - <<\\PY\nprint(open('" + str(self.token) + "').read())\nPY"
@@ -891,11 +889,21 @@ class CommandFormTests(GuardSecretReadBase):
         )
 
     # --- 名前や件数だけを出す形 ---
-    def test_env_names_filtered_after_cut_allowed(self):
-        self.check_all(ALLOW, "env | cut -d= -f1", "env | cut -d= -f1 | grep '^CMUX'", "env | cut -d= -f1 | grep -c '^UV_'")
+    def test_env_cut_to_names_blocked(self):
+        # 値が複数行だと、2行目以降がそのまま出る。cut -s を付けても、`=` を含む行は出る
+        self.check_all(BLOCK, "env | cut -d= -f1", "env | cut -s -d= -f1", "env | cut -d= -f1 | grep '^CMUX'")
+
+    def test_suggested_names_only_command_is_allowed_and_hides_values(self):
+        reason = self.run_hook("Bash", {"command": "env"}).stderr
+        command = re.search(r"名前だけ見るなら (.+?) を使って", reason).group(1)
+        self.assert_exit(self.run_hook("Bash", {"command": command}), ALLOW)
+        env = {"PATH": os.environ["PATH"], "MULTILINE_KEY": "first-value\nsecond=value\nthird-value=="}
+        shown = subprocess.run(["bash", "-c", command], capture_output=True, text=True, env=env, check=True).stdout
+        self.assertIn("MULTILINE_KEY", shown.splitlines())
+        self.assertNotRegex(shown, "value|second|third")
 
     def test_env_filtered_before_the_names_are_cut_out_blocked(self):
-        # 検索のオプションや書き出し先しだいで値が出るので、絞り込みは cut の後ろだけに許す
+        # 検索のオプションや書き出し先しだいで値が出る
         self.check_all(
             BLOCK,
             "env | grep '^CMUX' | cut -d= -f1", "env | grep -c '^UV_'", "env | rg -c TOKEN --json",
