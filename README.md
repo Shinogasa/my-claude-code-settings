@@ -19,10 +19,6 @@ bash setup.sh --all
 対象ホストを一度起動して `~/.claude/` または `~/.codex/` を作成してから、対象のセレクタを指定する。
 `setup.sh` は `--claude`、`--codex`、`--all` のいずれかを必須とする。
 
-Claude Code を設定する新しいマシンでは、`setup.sh` の前に、Claude Code で
-`/plugin marketplace add <このリポジトリの本体のパス>` を実行し、このリポジトリをマーケットプレイスとして登録する。登録しないと、
-2つの mod（`paste-blocks` と `auto-rename`）だけが導入に失敗する（[Claude Code の mod](#claude-code-の-mod)）。
-
 実行前に何が起きるかを確かめるには、`--dry-run` を付ける。配布先ごとの分類
 （`missing` / `linked` / `managed-update` / `conflict`）とpluginの導入予定を表示し、何も変更せずに終わる。
 照会するのは `claude plugin list --json` だけで、pluginの導入、git設定、submoduleの初期化はしない。
@@ -34,7 +30,9 @@ bash setup.sh --claude --dry-run
 ```
 
 `conflict` は、`setup.sh` が管理していない既存のファイルが配布先にあることを表す。
-1件でもあると、`setup.sh` は何も変更せずに止まる。既存のファイルを退避して置き換えるには、
+`setup.sh` が前に置いた後で、`setup.sh` の外から書き換えられたファイルも含む。
+ただし `~/.claude/settings.json` は、Claude Code も書き込むファイルなので、前に置いた記録があれば書き換えられていても `conflict` にしない（ADR 0082）。
+`conflict` が1件でもあると、`setup.sh` は何も変更せずに止まる。既存のファイルを退避して置き換えるには、
 `--replace-conflicts` を付けて実行する。
 
 ```bash
@@ -182,16 +180,9 @@ git log --show-signature --format='%G?' -n 5
 | `paste-blocks` | ほかの AI に貼る依頼文（```` ```paste-muse ```` / ```` ```paste-claudeai ````）を、貼る先ごとの色の枠と `▶ <AI> ／ <いつ>` の見出しで描く。ターミナルだけ |
 | `auto-rename` | ブランチを作ったターンの終わりに、会話の内容から `<作業内容> (<ブランチ名>)` の名前を作り、`/rename` でセッションに付ける。人が付けた名前は変えない（ADR 0079） |
 
-**新しいマシンでは、`setup.sh` の前に、このリポジトリをマーケットプレイスとして登録する。**
-`setup.sh` は `enabledPlugins` の `paste-blocks@my-claude-code-settings` と `auto-rename@my-claude-code-settings` を導入しようとするが、
-マーケットプレイスを登録していないと、その導入だけが失敗として報告される（ほかの導入は続く）。
-
-```
-/plugin marketplace add <このリポジトリの本体のパス>
-```
-
-登録の後で `bash setup.sh --claude` を実行すれば、2つの mod も導入される。
-先に `setup.sh` を実行してしまったときは、登録の後に `/plugin install <mod名>@my-claude-code-settings` を mod ごとに打つ。
+`bash setup.sh --claude` が、このリポジトリのフォルダを指すマーケットプレイスを `~/.claude/settings.json` の
+`extraKnownMarketplaces` に書き、2つの mod を導入する（ADR 0082）。手で登録する必要は無い。
+登録するパスは、`setup.sh` を実行した作業ツリー（本体）のパスになる。
 
 - マーケットプレイスは本体のフォルダを直接読むので、`mods/` と `.claude-plugin/` は本体で作業するパスである（`.claude/rules/config-repo-worktree.md`）。
   直したら `/reload-plugins` で反映する

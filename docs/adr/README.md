@@ -150,7 +150,7 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0056](0056-personal-overlay-non-env-keys.md) | 個人プロファイルのoverlayに、`env` 以外のキーも通す | 2026-11-19 | accepted |
 | [0057](0057-grilling-fork-without-recommendation.md) | grilling skill を上流からフォークし、推奨回答を外す | 2026-11-25 | superseded by 0069 |
 | [0058](0058-design-predict-fixed-axes.md) | 設計Predictを固定3軸で数え、欠落したときだけ追加で問う | 2026-12-03 | superseded by 0073 |
-| [0059](0059-mods-in-settings-repo-folder-marketplace.md) | Claude Code の mod を設定リポジトリに置き、手元のフォルダのマーケットプレイスとして入れる | 2026-12-03 | accepted |
+| [0059](0059-mods-in-settings-repo-folder-marketplace.md) | Claude Code の mod を設定リポジトリに置き、手元のフォルダのマーケットプレイスとして入れる | 2026-12-03 | accepted（マーケットプレイスの登録は0082で部分置換） |
 | [0060](0060-pattern-catalog-for-any-language.md) | パターンカタログを、重点学習中でない言語にも使う | 2026-12-03 | accepted（カタログの用途は0073で、ずれの補足に変更） |
 | [0061](0061-language-conventions-from-primary-sources.md) | 言語の規約を、一次資料に基づく短い rule と出典つき参照資料に分けて入れる | 2026-12-04 | accepted |
 | [0062](0062-code-learning-count-by-form.md) | コード学習を形式ごとに数え、ヒントの数を記録に持たせる | 2026-12-03 | superseded by 0073 |
@@ -173,3 +173,4 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0079](0079-auto-rename-mod.md) | セッション名を、提案ではなく mod が自動で付ける | 2026-12-25 | accepted |
 | [0080](0080-remove-report-evidence-hook.md) | 報告の裏付けを確かめる Stop フックを外す | 2026-12-25 | accepted |
 | [0081](0081-full-test-record-survives-doc-changes.md) | テストが読まない文書だけの変更では、全件テストの通過記録を無効にしない | 2026-12-27 | accepted |
+| [0082](0082-setup-tolerates-claude-code-writes-and-registers-mod-marketplace.md) | setup の後に Claude Code が書いた settings.json を衝突にせず、mod のマーケットプレイスを setup が登録する | 2026-12-28 | accepted |

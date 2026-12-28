@@ -1,0 +1,42 @@
+---
+adr: 82
+date: 2026-12-28
+status: accepted
+---
+
+# setup の後に Claude Code が書いた settings.json を衝突にせず、mod のマーケットプレイスを setup が登録する
+
+## 背景
+
+`setup.sh` は `~/.claude/settings.json` のハッシュを記録し、次の実行で1バイトでも違えば `conflict` として止まっていた。
+一方で、重ねるときは既存のキーを残す作り（ADR 0041）なので、Claude Code が後から書くキー（出力スタイル、`/plugin marketplace add` の登録など）は消えない。
+止まる理由が無いのに止まっていた。2026-12-28 に、`outputStyle` と mod のマーケットプレイスの登録が書き足されたあとの `bash setup.sh --claude` が止まった。
+
+また、`extraKnownMarketplaces` はテンプレートのキーなので、setup のたびにテンプレートの値で丸ごと置き換わる。
+ADR 0059 が手で足すと決めた mod のマーケットプレイスの登録は、衝突を通しても setup のたびに消える。
+
+## 決定
+
+決めたのはユーザー（2026-12-28）。Claude が下の案を並べ、ユーザーが選んだ。
+
+- 既存の中身にテンプレートを重ねて作る生成物（`settings.json`）は、前回の記録があり普通のファイルなら、中身が変わっていても `managed-update` にする
+- 毎回作り直す `settings.personal.json` は、今までどおり変わっていれば `conflict` にする。作り直すと編集が退避なしで消えるため
+- setup が、このリポジトリのフォルダを指す登録（`source: directory`）を `extraKnownMarketplaces` に足し、mod を入れる前に `claude plugin marketplace add` する。ADR 0059 の「手で登録する」を置き換える
+
+## 検討した代替案
+
+- **テンプレートのキーが変わったときだけ止める**: テンプレートのキーを手で変えた人に、上書きの前に知らせられる。採らなかった。
+  今回書き足された登録は `extraKnownMarketplaces`（テンプレートのキー）の中にあるので結局止まり、キーごとに比べる実装も大きくなる
+- **`extraKnownMarketplaces` と `enabledPlugins` だけ、既存の中身に重ねる**: 手での登録が残る。採らなかった。新しいマシンで登録する手順が残り、入れ忘れも検出できない
+- **登録をテンプレートに書く**: パスがマシンごとに違うので書けない
+
+## 結果
+
+- 良くなること: Claude Code が設定を書いても setup が止まらない。新しいマシンでも、手で登録せずに mod まで入る
+- 諦めること: テンプレートのキーを手で変えていても、setup は知らせずにテンプレートの値へ戻す。以前は止まって `--replace-conflicts` で退避してから戻していたので、退避が無くなった
+- 登録のパスは setup を実行した作業ツリー（`SCRIPT_DIR`）になる。setup は worktree では実行を拒むので、本体のパスになる
+
+## 根拠
+
+- https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources （`directory` の source は `path` を持ち、`extraKnownMarketplaces` から読み込まれる）
+- `setup.sh` の `prepare_claude_files`（`settings.update(template)` でトップレベルを置き換える）と、`bin/setup-state.py` の `classify`（2026-12-28 時点）
