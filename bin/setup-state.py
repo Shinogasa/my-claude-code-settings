@@ -14,7 +14,6 @@ from datetime import datetime
 from pathlib import Path
 
 
-DEFAULT_STATE = {"version": 1, "generated": {}}
 # 生成物の一部だけを setup が所有する場合の記録形式。
 # 例: "owned-sha256:model_provider,mcp_servers:<hex>"。所有外のキーの変更は競合にしない。
 

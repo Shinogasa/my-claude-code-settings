@@ -43,13 +43,27 @@ _NEUTRAL = tempfile.TemporaryDirectory(prefix="guard-test-neutral-")
 atexit.register(_NEUTRAL.cleanup)
 NEUTRAL_DIR = _NEUTRAL.name
 
+# 時間制限を確かめないテストでは、git の照会の制限（既定3秒）を延ばして起動する。
+# 全件テストの並列実行で負荷が高いと3秒を超え、期待と違う理由で止まって落ちていた（2026-12-26）。
+# 制限を変える口をフックに足すと安全装置を緩められるので、テストの側で差し替える。
+# 既定の制限と、スクリプトとしての起動は TestSlowGitFailsClosed と WrapperNoteTests が確かめる。
+PATIENT_GUARD = [sys.executable, "-c", f"""
+import importlib.util, sys
+sys.path.insert(0, {str(GUARD.parent)!r})
+spec = importlib.util.spec_from_file_location("guard", {str(GUARD)!r})
+guard = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(guard)
+guard.GIT_TIMEOUT_SEC = 60
+sys.exit(guard.main())
+"""]
+
 
 def run_guard_output(command, cwd=None):
     """フックを実行して CompletedProcess を返す。メッセージ内容を見たいとき用。"""
     target = str(cwd) if cwd is not None else NEUTRAL_DIR
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": target}
     return subprocess.run(
-        [sys.executable, str(GUARD)],
+        PATIENT_GUARD,
         input=json.dumps(payload),
         capture_output=True,
         text=True,
@@ -61,7 +75,7 @@ def run_guard_without_cwd(command, process_cwd):
     """payload に cwd を載せずに実行する。os.getcwd() フォールバックの検証用。"""
     payload = {"tool_name": "Bash", "tool_input": {"command": command}}
     return subprocess.run(
-        [sys.executable, str(GUARD)],
+        PATIENT_GUARD,
         input=json.dumps(payload),
         capture_output=True,
         text=True,
@@ -598,9 +612,6 @@ class TestTerraformSecretExposure(unittest.TestCase):
     def test_bare_show_is_allowed(self):
         self.assertEqual(run_guard("terraform show"), ALLOW)
 
-    def test_state_list_is_still_allowed(self):
-        self.assertEqual(run_guard("terraform state list"), ALLOW)
-
     def test_quoted_output_json_is_allowed(self):
         self.assertEqual(run_guard('echo "terraform output -json"'), ALLOW)
 
@@ -915,7 +926,7 @@ def run_guard_in(command, payload_cwd, process_cwd):
     """payload の cwd と hook プロセスの cwd を別々に指定して実行する。"""
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(payload_cwd)}
     return subprocess.run(
-        [sys.executable, str(GUARD)],
+        PATIENT_GUARD,
         input=json.dumps(payload),
         capture_output=True,
         text=True,

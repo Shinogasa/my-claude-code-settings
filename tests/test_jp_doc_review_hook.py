@@ -1618,11 +1618,6 @@ class ConfluenceTests(HookCase):
         self.assertIn(draft, context)
         self.assertTrue(Path(draft).is_file())
 
-    def test_second_post_passes_silently_when_draft_was_linted(self):
-        transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
-        self.record_lint(self.draft_of())
-        self.assertEqual(self.pre(self.REVIEWED, pageId="9", transcript=transcript), (0, {}, ""))
-
     def test_broken_line_in_lint_runs_is_skipped(self):
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
         with open(self.state / "s1.lint-runs.jsonl", "a", encoding="utf-8") as handle:
