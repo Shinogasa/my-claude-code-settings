@@ -2074,6 +2074,21 @@ class ConfluenceV2Tests(HookCase):
                 self.assertEqual(self.state_keys(), [f"{self.EXECUTE}:{name}:{key}"])
                 self.assertEqual(len(self.drafts()), 1)
 
+    def test_same_body_for_another_target_keeps_the_first_draft(self):
+        # 下書きを共有すると、後の投稿が先のレビュー済みの下書きを元の本文で上書きし、投稿の成功で消してしまう
+        def update(content_id):
+            return {"cloudId": "c", "name": "updateConfluenceContent",
+                    "inputs": {"contentId": content_id, "body": {"format": "html", "value": JP_LONG}}}
+
+        self.pre(self.EXECUTE, update("1"))
+        [first] = self.drafts()
+        first.write_text("レビュー済み", encoding="utf-8")
+        self.assertEqual(decision_of(self.pre(self.EXECUTE, update("2"))), "deny")
+        self.assertEqual(first.read_text(encoding="utf-8"), "レビュー済み")
+        self.assertEqual(len(self.drafts()), 2)
+        self.post(self.EXECUTE, update("2"))
+        self.assertEqual(self.drafts(), [first])
+
     def test_other_execute_write_operations_pass(self):
         # Jira など Confluence コメント以外の書き込みは、日本語レビューの対象にしない
         tool_input = {"cloudId": "c", "name": "createJiraIssue", "inputs": {"description": JP_LONG}}
