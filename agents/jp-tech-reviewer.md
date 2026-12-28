@@ -9,7 +9,7 @@ hooks:
     - matcher: Edit
       hooks:
         - type: command
-          command: python3 ~/.claude/hooks/jp-doc-review.py pre-tool-use-reviewer-edit
+          command: python3 ~/.claude/hooks/jp-doc-review.py pre-tool-use-reviewer-edit || exit 2
 ---
 
 # 日本語技術文書のレビュワー

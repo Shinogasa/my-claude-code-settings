@@ -1324,6 +1324,22 @@ class ReviewerDiffTests(HookCase):
         self.assertIn("差分を書き出せなかった", prompt)
         self.assertEqual(self.diff_paths(prompt), [])
 
+    def test_exhausted_default_budget_reports_its_own_seconds(self):
+        # 差分の書き出しの既定は5秒。PR作成用の既定（20秒）を文面に出さない
+        self.env_overrides["JP_DOC_REVIEW_TIME_BUDGET"] = None
+        self.doc.write_text("元の行\n足した行\n", encoding="utf-8")
+        # フックの起動時刻だけを0秒、その後を100秒にして、待たずに予算を使い切らせる
+        launcher = ("import runpy, sys, time; ticks = iter([0]); time.monotonic = lambda: next(ticks, 100); "
+                    "sys.argv = sys.argv[1:]; sys.path.insert(0, sys.argv.pop(0)); "
+                    "runpy.run_path(sys.argv[0], run_name='__main__')")
+        payload = {"session_id": "s1", "cwd": str(self.git_repo), "tool_name": "Agent",
+                   "tool_input": {"subagent_type": "jp-doc-reviewer", "description": "d", "prompt": f"{self.doc} を直して"}}
+        result = subprocess.run(
+            [sys.executable, "-c", launcher, str(HOOK.parent), str(HOOK), "pre-tool-use-agent"],
+            input=json.dumps(payload, ensure_ascii=False), capture_output=True, text=True, env=self.hook_env(), timeout=30)
+        prompt = json.loads(result.stdout)["hookSpecificOutput"]["updatedInput"]["prompt"]
+        self.assertIn("時間予算（5秒）", prompt)
+
     def test_missing_base_branch_is_reported_in_prompt(self):
         # 差分を作れなかったことを、何も足さないこと（変更なし）と区別できるようにする
         self.git("branch", "-q", "-m", "main", "trunk")

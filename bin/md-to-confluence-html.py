@@ -17,6 +17,7 @@ Confluence 固有の要素は次の書き方で付ける。
 """
 import argparse
 import html
+import html.entities
 import json
 import re
 import sys
@@ -33,6 +34,7 @@ ALERT = re.compile(r"^\[!([A-Z]+)\]\s*$")
 CODE_SPAN = re.compile(r"(`+)(.+?)\1")
 LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 BOLD = re.compile(r"\*\*(.+?)\*\*")
+CHARACTER_REFERENCE = re.compile(r"&(?:#\d+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);")
 # ガイドの panel の種類。tip は info として受け付けられる
 PANEL_TYPES = {"INFO": "info", "NOTE": "note", "WARNING": "warning", "SUCCESS": "success", "ERROR": "error", "TIP": "info"}
 DETAILS_OPEN = "<details>"
@@ -44,6 +46,16 @@ DETAILS_CLOSE = "</details>"
 LINK_MARK = ""  # リンクの仮置き。私用領域の文字なので、下書きの本文には現れない
 
 
+def _escape(text: str, quote: bool = False) -> str:
+    """Markdown の文字参照（`&amp;` など）を文字に戻してからエスケープする。コードには使わない（書かれたとおりに見せる）。"""
+    def decode(match: "re.Match[str]") -> str:
+        reference = match.group()
+        known = reference[1] == "#" or reference[1:] in html.entities.html5
+        return html.unescape(reference) if known else reference
+
+    return html.escape(CHARACTER_REFERENCE.sub(decode, text), quote=quote)
+
+
 def _format_text(text: str) -> str:
     """コードスパンの外側の文字列を、エスケープしてからリンクと太字に変える。
 
@@ -53,7 +65,7 @@ def _format_text(text: str) -> str:
     links: List[str] = []
 
     def stash(match: "re.Match[str]") -> str:
-        href = html.escape(match.group(2), quote=True)
+        href = _escape(match.group(2), quote=True)
         links.append(f'<a href="{href}">{_emphasis(match.group(1))}</a>')
         return f"{LINK_MARK}{len(links) - 1}{LINK_MARK}"
 
@@ -62,7 +74,7 @@ def _format_text(text: str) -> str:
 
 
 def _emphasis(text: str) -> str:
-    return BOLD.sub(r"<strong>\1</strong>", html.escape(text, quote=False))
+    return BOLD.sub(r"<strong>\1</strong>", _escape(text))
 
 
 def inline(text: str) -> str:

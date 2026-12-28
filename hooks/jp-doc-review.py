@@ -140,7 +140,7 @@ def _remaining(step: str) -> Optional[float]:
         return None
     remaining = _deadline - time.monotonic()
     if remaining <= 0:
-        raise BudgetError(f"時間予算（{time_budget():g}秒）を、{step}で使い切った")
+        raise BudgetError(f"時間予算（{_deadline - STARTED:g}秒）を、{step}で使い切った")
     return remaining
 
 

@@ -9,11 +9,11 @@ hooks:
     - matcher: Bash
       hooks:
         - type: command
-          command: python3 ~/.claude/hooks/jp-doc-review.py pre-tool-use-reviewer-bash
+          command: python3 ~/.claude/hooks/jp-doc-review.py pre-tool-use-reviewer-bash || exit 2
     - matcher: Edit
       hooks:
         - type: command
-          command: python3 ~/.claude/hooks/jp-doc-review.py pre-tool-use-reviewer-edit
+          command: python3 ~/.claude/hooks/jp-doc-review.py pre-tool-use-reviewer-edit || exit 2
   Stop:
     - hooks:
         - type: command

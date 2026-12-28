@@ -103,7 +103,7 @@ Investigate / Review / Modify / Write / Readのどれを行ったか。
 
 `kind: operation` は、発火、skip、中断、再開、上限到達（`end_reason: cap_reached`）の運用回数を数えていた別schemaである。
 日時、ID、能力ID、終了理由、回答待ち回数だけを持ち、会話やコードを入れない。
-新規には保存しない（`rules/learning-mode.md` の共通方針）。保存済みのoperationはstoreの `operations/` に残り、
+新規には保存しない（ADR 0068 の決定4）。保存済みのoperationはstoreの `operations/` に残り、
 CLIは読み込むたびに形式を検査する。operationは習得証拠ではなく、能力recordとも別に扱う。
 
 ## 成長と保持
