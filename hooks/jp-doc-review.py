@@ -69,9 +69,11 @@ def guard():
 
 MIN_JP_CHARS = 100
 DRAFT_SUFFIXES = {"markdown": ".md", "adf": ".json"}  # それ以外（html、指定なし）は .html
-# 公式 Atlassian MCP v2 では、コメントは専用のツールではなく executeWrite の操作名で呼ぶ
+# 公式 Atlassian MCP v2 では、コメントは専用のツールではなく executeWrite の操作名で呼ぶ。ページの作成と更新も同じ形で呼べる
 EXECUTE_WRITE_SUFFIX = "__executeWrite"
-CONFLUENCE_COMMENT_OPERATIONS = frozenset({"createConfluenceComment", "updateConfluenceComment"})
+CONFLUENCE_POST_OPERATIONS = frozenset({
+    "createConfluenceComment", "updateConfluenceComment", "createConfluenceContent", "updateConfluenceContent",
+})
 # 投稿先を見分けるキー。前にあるものを優先する（旧形式の pageId → parentCommentId → title の順は変えない）
 CONFLUENCE_TARGET_FIELDS = ("pageId", "contentId", "contentUrl", "commentId", "parentCommentId", "title")
 TARGET_SUFFIXES = {".md", ".toml", ".yaml", ".yml", ".json"}
@@ -892,11 +894,11 @@ class ConfluencePost(NamedTuple):
 
 
 def _confluence_post(tool_name: str, tool_input: dict) -> Optional[ConfluencePost]:
-    """Confluence への投稿でなければ None を返す。v2 では、コメントを executeWrite の操作名で見分ける。"""
+    """Confluence への投稿でなければ None を返す。executeWrite は操作名で見分ける。"""
     label, fields = tool_name, tool_input
     if tool_name.endswith(EXECUTE_WRITE_SUFFIX):
         name = tool_input.get("name")
-        if not isinstance(name, str) or name not in CONFLUENCE_COMMENT_OPERATIONS:
+        if not isinstance(name, str) or name not in CONFLUENCE_POST_OPERATIONS:
             return None
         inputs = tool_input.get("inputs")
         label, fields = f"{tool_name}:{name}", inputs if isinstance(inputs, dict) else {}
@@ -923,9 +925,9 @@ def _confluence_target(post: ConfluencePost) -> str:
     return f"{post.label}:none"
 
 
-def _write_draft(key: str, digest: str, body: str, content_format: object) -> Path:
+def _write_draft(key: str, draft_id: str, body: str, content_format: object) -> Path:
     suffix = DRAFT_SUFFIXES.get(str(content_format or ""), ".html")
-    path = drafts_dir() / f"{key}-{digest[:12]}{suffix}"
+    path = drafts_dir() / f"{key}-{draft_id[:12]}{suffix}"
     _write_private(path, body)
     return path
 
@@ -1044,7 +1046,9 @@ def _handle_confluence(key: str, payload: dict, tool_name: str, post: Confluence
     if entry is None:
         if is_short:
             return
-        draft = _write_draft(key, digest, post.body, post.content_format)
+        # 同じ本文を別の投稿先へ送っても、下書きを共有しないように、ファイル名には投稿先も含める
+        draft_id = hashlib.sha256(f"{target}\0{post.body}".encode("utf-8")).hexdigest()
+        draft = _write_draft(key, draft_id, post.body, post.content_format)
         write_json(_confluence_path(key), {
             **state, target: {"digest": digest, "transcript_offset": _transcript_size(payload), "draft": str(draft),
                               "blocked_at": time.time()},

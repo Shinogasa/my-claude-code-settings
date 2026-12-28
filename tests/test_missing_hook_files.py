@@ -58,6 +58,22 @@ class MissingHookFileTests(unittest.TestCase):
                     self.assertIn(HOOK_FILE.search(command).group(0), output["systemMessage"])
                     self.assertNotIn("hookSpecificOutput", output)
 
+    def test_broken_confluence_hook_blocks_the_post(self):
+        # 構文エラーの終了コード1では止まらず、検査なしで投稿される。Confluence への投稿だけは2に変えて止める
+        with tempfile.TemporaryDirectory() as home:
+            hooks = Path(home) / ".claude" / "hooks"
+            hooks.mkdir(parents=True)
+            for name, tool in (("jp-doc-review.py", "mcp__atlassian__createConfluenceContent"),
+                               ("jp-doc-review.py", "mcp__atlassian__executeWrite"),
+                               ("guard-confluence-markdown.py", "mcp__atlassian__updateConfluenceContent"),
+                               ("guard-confluence-markdown.py", "mcp__atlassian__executeWrite")):
+                (hooks / name).write_text("def (\n", encoding="utf-8")
+                commands = [hook["command"] for group in SETTINGS["hooks"]["PreToolUse"]
+                            if re.fullmatch(group.get("matcher", ".*"), tool)
+                            for hook in group["hooks"] if name in hook["command"]]
+                with self.subTest(name=name, tool=tool):
+                    self.assertEqual([run(command, home).returncode for command in commands], [BLOCKING_EXIT])
+
     def test_present_python_hook_file_is_run_with_its_arguments_and_input(self):
         with tempfile.TemporaryDirectory() as home:
             hooks = Path(home) / ".claude" / "hooks"
@@ -68,6 +84,8 @@ class MissingHookFileTests(unittest.TestCase):
                 name = HOOK_FILE.search(command).group(1)
                 (hooks / name).write_text("import sys\nprint(sys.argv[1:], sys.stdin.read())\n", encoding="utf-8")
                 arguments = command.split(f"python3 ~/.claude/hooks/{name}", 1)[1].split(";", 1)[0].split()
+                if arguments[-3:] == ["||", "exit", "2"]:
+                    arguments = arguments[:-3]
                 with self.subTest(event=event, command=command):
                     result = run(command, home)
                     self.assertEqual((result.returncode, result.stdout.strip()), (0, f"{arguments} {{}}"))
