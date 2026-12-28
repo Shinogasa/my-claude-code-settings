@@ -109,7 +109,8 @@ GREENのコミットメッセージには、REDの証拠（どのテストが落
 ブランチを仕上げるときは、ローカルでmainへマージせず、pushしてPRを作る。superpowersの
 finishing-a-development-branch がローカルマージを選択肢に出しても、提示しない。
 レビューを頼む前に、PRがmainと競合していないこととCIの通過を確かめる。
-保護ブランチ上の `git merge` も同じフックが止める（`--abort` / `--quit` と `git pull` は通す）。
+保護ブランチ上の `git merge` も同じフックが止める（`--abort` / `--quit` は通す）。
+保護ブランチ上の `git pull` は、`git pull origin feat/x` のように別のブランチを取り込む形だけを止める。
 
 ### セッションの見つけやすさ（Claude Code）
 

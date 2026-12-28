@@ -40,8 +40,10 @@ allowlist なら新しい読み取り操作が誤ってブロックされる。�
 (2026-10-22、ユーザーの判断)。git merge は git commit を通らずにコミットを作るため、
 直接コミットの判定では止まらなかった。`--ff-only` でも、手元の作業ブランチを取り込めば
 PRを通らずに main が進むので止める。進行中のマージをやめる `--abort` / `--quit` と、
-main の更新に使う `git pull` は通す。フックは実行前のブランチしか見られないので、
+main の更新に使う `git pull` は通す。ただし `git pull origin feat/x` のように、今いるブランチと
+違う名前の ref を取り込む pull は、git merge と同じ結果になるので止める (2026-12-28、ユーザーの判断)。フックは実行前のブランチしか見られないので、
 同じコマンドの中で `git switch` / `git checkout` の後に来る merge は、ブランチを問わず止める。
+pull は切り替えと続けて書くことが多いので、切り替え先の名前で判定する。
 
 判定対象のリポジトリは、PreToolUse が渡す cwd を起点に、同じコマンド内の `cd` と
 `git -C` を順に適用して決める。cwd は前回までの cd に追従するが、同じコマンド内の
@@ -61,6 +63,7 @@ cd を信じすぎると、実際のコミット先ではない場所で判定�
 - `git -C` は文字列上で正規化せず git に解決させ、複数指定は累積する
 - 判定の前に、リダイレクト、先頭の `NAME=value`、前置き（time / exec / nohup / command /
   builtin / env）、予約語（! / if / then / do / { など）を取り除く
+- `/usr/bin/git` のようにパス付きで呼んだ git は、素の git と同じに扱う
 - ラッパーは、この設定がエージェントに使わせているものだけを前置きとして扱う。いまは
   `rtk`（オプションと `proxy` を含む。codex/RTK.md が全コマンドに付けるよう指示している）だけ。
   `sudo` / `timeout` や rtk の他のサブコマンド（err / summary / run など）は追わない。
@@ -112,6 +115,12 @@ NO_VERIFY_SUBCOMMANDS = {"commit", "merge", "push"}
 MERGE_STOP_OPTIONS = {"--abort", "--quit"}
 # HEAD のブランチを変えうるサブコマンド。checkout はファイルの復元にも使うが、区別しない。
 BRANCH_SWITCH_SUBCOMMANDS = {"switch", "checkout"}
+# git pull のオプションのうち、値を次のトークンに取るもの。読み飛ばさないと値を remote や ref と取り違える。
+GIT_PULL_OPTS_WITH_VALUE = {
+    "-s", "--strategy", "-X", "--strategy-option", "-o", "--server-option", "--cleanup", "--upload-pack",
+    "--depth", "--deepen", "--shallow-since", "--shallow-exclude", "--refmap",
+    "--negotiation-restrict", "--negotiation-tip", "--negotiation-include",
+}
 # 値を伴う git のグローバルオプション (サブコマンド探索時に2トークン読み飛ばす)
 GIT_GLOBAL_OPTS_WITH_VALUE = {
     "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env",
@@ -378,7 +387,10 @@ def strip_prefixes(tokens: list) -> list:
 
 
 def normalize_command(tokens: list) -> list:
-    return strip_prefixes(strip_redirections(tokens))
+    command = strip_prefixes(strip_redirections(tokens))
+    if command and posixpath.basename(command[0]) == "git":
+        return ["git", *command[1:]]
+    return command
 
 
 def split_with_operators(tokens: list) -> list:
@@ -729,6 +741,36 @@ def is_git_branch_switch(tokens: list) -> bool:
     return subcommand in BRANCH_SWITCH_SUBCOMMANDS
 
 
+def branch_switched_to(tokens: list) -> str:
+    """git switch / checkout の切り替え先のブランチ名を返す。文字列から分からなければ空文字列。
+
+    `-c feat/y main` のように新しいブランチを作る形でも、先に来る名前が切り替え先になる。
+    """
+    _, args = extract_subcommand(tokens)
+    names = [a for a in args if not a.startswith("-")]
+    return names[0] if names else ""
+
+
+def pulled_branches(tokens: list) -> set:
+    """`git pull <remote> <refspec>...` が取り込むブランチ名を返す。ref の指定が無ければ空集合。"""
+    if not tokens or tokens[0] != "git":
+        return set()
+    subcommand, args = extract_subcommand(tokens)
+    if subcommand != "pull":
+        return set()
+    positional = []
+    i = 0
+    while i < len(args):
+        if args[i] in GIT_PULL_OPTS_WITH_VALUE:
+            i += 2
+            continue
+        if not args[i].startswith("-"):
+            positional.append(args[i])
+        i += 1
+    # 取り込むのは refspec の左側（src:dst の src）
+    return {spec.lstrip("+").split(":", 1)[0].removeprefix(LOCAL_BRANCH_PREFIX) for spec in positional[1:]}
+
+
 class GitQueryFailed(Exception):
     """git の照会が時間内に終わらなかった、または git を起動できなかった。"""
 
@@ -768,6 +810,31 @@ def protected_branch(cwd: str) -> str:
     if not run_git(cwd, "rev-parse", "--verify", "HEAD"):
         return ""
     return branch
+
+
+def pull_into_protected_branch(pulled: set, switched_to, directories: set) -> str:
+    """保護ブランチへ別のブランチを取り込む pull なら理由を返す。違えば空文字列。
+
+    同じコマンドの中で切り替えていれば（switched_to が None でない）、切り替え先の名前で判定する。
+    取り込み先が分からないときは、保護ブランチ以外を取り込む pull だけを止める。
+    """
+    if switched_to is not None:
+        unknown = not switched_to or any(c in switched_to for c in UNEXPANDABLE_CHARS)
+        branches = {switched_to} & PROTECTED_BRANCHES
+        # `git switch "$B" && git pull origin "$B"` は、同じブランチの更新
+        if pulled == {switched_to}:
+            return ""
+    else:
+        unknown = UNRESOLVED in directories
+        branches = {protected_branch(d) for d in directories if d is not UNRESOLVED} - {""}
+    for branch in sorted(branches):
+        others = pulled - {branch}
+        if others:
+            return f"保護ブランチ ({branch}) へ別のブランチ ({', '.join(sorted(others))}) を取り込む git pull です。"
+    others = pulled - PROTECTED_BRANCHES
+    if unknown and others:
+        return f"取り込み先のブランチを特定できない git pull です（取り込むのは {', '.join(sorted(others))}）。"
+    return ""
 
 
 def push_option_takes_next_token(token: str) -> bool:
@@ -1093,7 +1160,8 @@ def verification_hooks_active(cwd: str) -> bool:
     if not git_dir:
         return False
 
-    hooks_path = git_config_lookup(cwd, "--get", "core.hooksPath")
+    # --type=path は git と同じ規則で ~ を展開する
+    hooks_path = git_config_lookup(cwd, "--type=path", "--get", "core.hooksPath")
     if hooks_path is None:
         raise GitQueryFailed("config --get core.hooksPath")
     if hooks_path:
@@ -1114,9 +1182,22 @@ def verification_hooks_active(cwd: str) -> bool:
     )
 
 
+def command_text(payload) -> str:
+    """payload のコマンドを文字列で返す。想定した形でなければ、payload 全体を文字列にして返す。"""
+    try:
+        return str(payload["tool_input"]["command"])
+    except (KeyError, IndexError, TypeError):
+        return json.dumps(payload, ensure_ascii=False)
+
+
 def main() -> int:
     try:
-        return run_checks()
+        # 不正な UTF-8 を「JSON として読めない」と同じに扱うと通してしまうので、置き換えて読む
+        payload = json.loads(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
+    except ValueError:
+        return 0
+    try:
+        return run_checks(payload)
     except GitQueryFailed as error:
         print(f"ブロック: git の照会（git {error}）が{GIT_TIMEOUT_SEC}秒以内に終わらないか、起動できなかったため、",
               file=sys.stderr)
@@ -1124,14 +1205,20 @@ def main() -> int:
         print("  マシンが重いときに起きます。少し待ってから実行し直してください。", file=sys.stderr)
         print("  続く場合は、あなた自身が端末で実行してください。", file=sys.stderr)
         return 2
+    except Exception as error:  # 例外で落ちると 1 で終わり、PreToolUse はコマンドを通す
+        # すべて止めると、フックに不具合があるときに Bash を使えなくなる。対象になりうる語があるときだけ止める。
+        if not UNPARSEABLE_RISK_RE.search(command_text(payload)):
+            return 0
+        print("ブロック: フックが想定外のエラーで落ちたため、安全か判定できません。", file=sys.stderr)
+        print(f"  {type(error).__name__}: {error}", file=sys.stderr)
+        print("  作業ディレクトリが消えているなら、存在するディレクトリへ移ってから実行し直してください。",
+              file=sys.stderr)
+        print("  続く場合は hooks/guard-dangerous-bash.py の不具合です。必要なコマンドは、"
+              "あなた自身が端末で実行してください。", file=sys.stderr)
+        return 2
 
 
-def run_checks() -> int:
-    try:
-        payload = json.load(sys.stdin)
-    except (json.JSONDecodeError, ValueError):
-        return 0
-
+def run_checks(payload) -> int:
     command = payload.get("tool_input", {}).get("command", "")
     if not command:
         return 0
@@ -1142,8 +1229,11 @@ def run_checks() -> int:
     bypass_dirs = set()
     commit_dirs = set()
     merge_dirs = set()
+    # (取り込むブランチ, 切り替え先のブランチ, 対象ディレクトリ)。切り替えていなければ切り替え先は None
+    pulls = []
     # 同じコマンドの中でブランチを切り替えると、実行前のブランチでは判定できない。
     branch_switched = False
+    switched_to = None
     merge_after_switch = False
     candidates = {os.path.abspath(cwd)}
     # これまでに通りうるディレクトリすべて。&& の連鎖が切れたら、どこにいてもおかしくない。
@@ -1239,8 +1329,12 @@ def run_checks() -> int:
         if is_git_merge(simple_command):
             merge_dirs |= git_target_dirs(simple_command, candidates)
             merge_after_switch = merge_after_switch or branch_switched
+        pulled = pulled_branches(simple_command)
+        if pulled:
+            pulls.append((pulled, switched_to, git_target_dirs(simple_command, candidates)))
         if is_git_branch_switch(simple_command):
             branch_switched = True
+            switched_to = branch_switched_to(simple_command)
 
     if merge_after_switch:
         print("ブロック: ブランチを切り替えた後の git merge は、マージ先のブランチを判定できません。",
@@ -1259,6 +1353,18 @@ def run_checks() -> int:
         print("  対象を明示して実行し直してください:", file=sys.stderr)
         print("      git -C <リポジトリのパス> commit ...", file=sys.stderr)
         return 2
+
+    for pulled, target_branch, directories in pulls:
+        blocked = pull_into_protected_branch(pulled, target_branch, directories)
+        if blocked:
+            print(f"ブロック: {blocked}", file=sys.stderr)
+            print("  取り込みはPRで行います。作業ブランチを push して PR を作ってください。",
+                  file=sys.stderr)
+            print("  保護ブランチ (main / master) をリモートに合わせるだけなら、次で更新できます:", file=sys.stderr)
+            print("      git pull --ff-only", file=sys.stderr)
+            print("  作業ブランチへの取り込みなら、ブランチの切り替えや cd と、pull を別のコマンドに分けてください。",
+                  file=sys.stderr)
+            return 2
 
     # git config の参照は毎回の Bash 呼び出しに載せたくないため、
     # 該当コマンドが実際にあったときだけリポジトリを調べる。

@@ -745,6 +745,21 @@ class TestVerificationBypass(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(run_guard(command, cwd=self.repo_with_hooks), ALLOW)
 
+    def test_no_verify_is_blocked_when_hooks_path_starts_with_tilde(self):
+        # git は core.hooksPath の ~ を展開する。展開せずに読むと、検証フックが無いと誤る
+        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as tmp:
+            hook = Path(home) / "hooks" / "pre-commit"
+            hook.parent.mkdir()
+            hook.write_text("#!/bin/sh\nexit 0\n")
+            hook.chmod(0o755)
+            repo = make_repo(tmp, with_hooks=False)
+            git(repo, "config", "core.hooksPath", "~/hooks")
+            payload = {"tool_name": "Bash", "cwd": str(repo),
+                       "tool_input": {"command": 'git commit --no-verify -m "x"'}}
+            result = subprocess.run(PATIENT_GUARD, input=json.dumps(payload), capture_output=True,
+                                    text=True, cwd=str(repo), env=dict(os.environ, HOME=home))
+        self.assertEqual(result.returncode, BLOCK, result.stderr)
+
     def test_other_no_options_are_allowed(self):
         # --no- で始まっても --no-verify の接頭辞でなければ止めない。merge の -n は --no-stat
         for command in ('git commit --no-edit --amend', 'git commit --no-status -m "x"',
@@ -819,7 +834,50 @@ class TestProtectedBranchMerge(unittest.TestCase):
         self.assertEqual(run_guard("git merge main", cwd=self.on_feature), ALLOW)
 
     def test_pull_on_main_is_allowed(self):
-        self.assertEqual(run_guard("git pull --ff-only", cwd=self.on_main), ALLOW)
+        # main をリモートに合わせる形。オプションの値（-X theirs など）を取り込む ref と読まない
+        for command in ("git pull", "git pull --ff-only", "git pull origin",
+                        "git pull origin main", "git pull --ff-only origin main",
+                        "git pull --rebase origin main", "git pull origin refs/heads/main",
+                        "git pull -X theirs origin main", "git pull --depth 1 origin main",
+                        "git pull -Xtheirs origin main", "git pull --strategy=ort origin main"):
+            with self.subTest(command=command):
+                self.assertEqual(run_guard(command, cwd=self.on_main), ALLOW)
+
+    def test_pull_of_another_branch_on_protected_branch_is_blocked(self):
+        # git merge feat/x と同じ結果になる
+        for command in ("git pull origin feat/x", "git pull --ff-only origin feat/x",
+                        "git pull . feat/x", "git pull origin main feat/x",
+                        "git pull origin +feat/x", "git pull origin feat/x:main",
+                        "git pull -X theirs origin feat/x", "git pull --rebase origin feat/x",
+                        "git fetch && git pull origin feat/x", "rtk git pull origin feat/x"):
+            for repo in (self.on_main, self.on_master):
+                with self.subTest(command=command, repo=repo.name):
+                    self.assertEqual(run_guard(command, cwd=repo), BLOCK)
+
+    def test_pull_on_feature_branch_is_allowed(self):
+        for command in ("git pull origin main", "git pull --rebase origin main", "git pull origin feat/x"):
+            with self.subTest(command=command):
+                self.assertEqual(run_guard(command, cwd=self.on_feature), ALLOW)
+
+    def test_pull_after_switch_is_judged_by_the_branch_switched_to(self):
+        for command in ("git switch main && git pull origin feat/x",
+                        "git checkout master && git pull origin feat/x",
+                        "git switch - && git pull origin feat/x",
+                        'cd "$REPO" && git pull origin feat/x'):
+            with self.subTest(command=command):
+                self.assertEqual(run_guard(command, cwd=self.on_feature), BLOCK)
+        for command in ("git switch main && git pull --ff-only origin main",
+                        "git switch feat/x && git pull origin feat/x",
+                        "git switch -c feat/y main && git pull origin feat/x",
+                        "git switch feat/x && git pull origin main",
+                        'git switch "$B" && git pull origin "$B"',
+                        'cd "$REPO" && git pull --ff-only origin main'):
+            with self.subTest(command=command):
+                self.assertEqual(run_guard(command, cwd=self.on_main), ALLOW)
+
+    def test_pull_message_shows_how_to_update_the_branch(self):
+        result = run_guard_output("git pull origin feat/x", cwd=self.on_main)
+        self.assertIn("git pull --ff-only", result.stderr)
 
 
 class TestProtectedBranchCommit(unittest.TestCase):
@@ -1024,6 +1082,31 @@ class TrackingFixture(unittest.TestCase):
     def assert_blocked(self, command, cwd):
         result = run_guard_in(command, cwd, cwd)
         self.assertEqual(result.returncode, BLOCK, f"{command}: {result.stderr}")
+
+
+class TestGitCalledByPath(unittest.TestCase):
+    """git をパス付きで呼んでも、素の git と同じ判定にすること。
+
+    check-rtk-exclusions.py が /usr/bin/git で打ち直すよう案内するので、ふだんの作業でも使う形である。
+    """
+
+    def test_judged_the_same_as_plain_git(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp, with_hooks=True, branch="main")
+            for path in ("/usr/bin/git", "/opt/homebrew/bin/git", "command /usr/bin/git", "rtk /usr/bin/git"):
+                for args in ("commit -m x", "commit --no-verify -m x", "push --force origin main",
+                             "push origin --delete main", "merge feat/x", "pull origin feat/x",
+                             "branch -D feat/x", "reset --hard"):
+                    with self.subTest(path=path, args=args):
+                        self.assertEqual(run_guard(f"{path} {args}", cwd=repo), BLOCK)
+                for args in ("log --oneline", "branch -a", "status", "pull --ff-only", "push origin feat/x"):
+                    with self.subTest(path=path, args=args):
+                        self.assertEqual(run_guard(f"{path} {args}", cwd=repo), ALLOW)
+
+    def test_other_commands_named_like_git_are_allowed(self):
+        for command in ("/usr/local/bin/git-lfs push --force origin main", "ls /usr/bin/git"):
+            with self.subTest(command=command):
+                self.assertEqual(run_guard(command), ALLOW)
 
 
 class TestDirectoryTrackingFailsClosed(TrackingFixture):
@@ -1390,6 +1473,61 @@ class TestSlowGitFailsClosed(unittest.TestCase):
 
     def test_commands_without_git_lookup_are_not_slowed_or_blocked(self):
         result = self.run_slow("ls", self.on_main, " ")
+        self.assertEqual(result.returncode, ALLOW, result.stderr)
+
+
+class TestUnexpectedErrorFailsClosed(unittest.TestCase):
+    """想定していない例外で落ちたとき、判定の対象になりうるコマンドを通さないこと。
+
+    Python は例外で落ちると 1 で終わる。PreToolUse が止めるのは 2 だけなので、1 では通ってしまう。
+    すべて止めるとフックに不具合があるときに Bash を使えなくなるので、対象になりうる語があるときに限る。
+    """
+
+    def run_raw(self, payload, cwd=NEUTRAL_DIR):
+        return subprocess.run(PATIENT_GUARD, input=json.dumps(payload), capture_output=True, text=True, cwd=cwd)
+
+    def run_in_removed_directory(self, command):
+        """作業ディレクトリが消えた状態で起動する。os.getcwd() が FileNotFoundError を投げる。"""
+        with tempfile.TemporaryDirectory() as base:
+            gone = Path(base) / "gone"
+            gone.mkdir()
+            script = 'cd "$1" && rmdir "$1" && shift && exec "$@"'
+            payload = {"tool_name": "Bash", "tool_input": {"command": command}}
+            return subprocess.run(["/bin/sh", "-c", script, "sh", str(gone), *PATIENT_GUARD],
+                                  input=json.dumps(payload), capture_output=True, text=True)
+
+    def test_risky_command_is_blocked(self):
+        for command in ("git commit -m x", "git push --force origin main", "rm -rf /"):
+            with self.subTest(command=command):
+                result = self.run_in_removed_directory(command)
+                self.assertEqual(result.returncode, BLOCK, result.stderr)
+                self.assertIn("FileNotFoundError", result.stderr)
+
+    def test_other_command_is_allowed(self):
+        result = self.run_in_removed_directory("ls -la")
+        self.assertEqual(result.returncode, ALLOW, result.stderr)
+
+    def test_unexpected_payload_shape_is_judged_by_its_text(self):
+        for payload, expected in ((["git commit -m x"], BLOCK), (["ls"], ALLOW),
+                                  ({"tool_name": "Bash", "tool_input": None}, ALLOW),
+                                  ({"tool_input": {"command": ["git", "commit"]}}, BLOCK)):
+            with self.subTest(payload=payload):
+                result = self.run_raw(payload)
+                self.assertEqual(result.returncode, expected, result.stderr)
+
+    def test_invalid_utf8_is_judged_by_the_rest_of_the_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp, with_hooks=False, branch="main")
+            body = json.dumps({"tool_input": {"command": "git commit -m X"}, "cwd": str(repo)}).encode()
+            result = subprocess.run(PATIENT_GUARD, input=body.replace(b"X", b"\xff"), capture_output=True,
+                                    cwd=str(repo), env=dict(os.environ, LC_ALL="en_US.UTF-8"))
+        self.assertEqual(result.returncode, BLOCK, result.stderr)
+
+    def test_risky_word_outside_the_command_does_not_block(self):
+        # cwd などのパスに git という語があるだけで、すべての Bash を止めない
+        with tempfile.TemporaryDirectory() as base:
+            missing = str(Path(base) / "git")
+            result = self.run_raw({"tool_input": {"command": "ls"}, "cwd": [missing]})
         self.assertEqual(result.returncode, ALLOW, result.stderr)
 
 
