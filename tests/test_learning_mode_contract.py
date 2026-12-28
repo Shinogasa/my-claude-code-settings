@@ -75,7 +75,8 @@ class TestGapSkillContract(unittest.TestCase):
                              ("### 読む前の予想", "### レビューの問い")):
             section = skill[skill.index(heading):skill.index(end)]
             with self.subTest(heading=heading):
-                self.assertIn("> ★ 予想", section)
+                quoted = [line for line in section.splitlines() if line.startswith(">")]
+                self.assertEqual(quoted[:1], ["> ★ 予想"])
 
     def test_skill_is_short_and_host_neutral(self):
         skill = self.skill_text()
