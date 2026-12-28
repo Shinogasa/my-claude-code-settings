@@ -902,6 +902,17 @@ class CommandFormTests(GuardSecretReadBase):
         self.assertIn("MULTILINE_KEY", shown.splitlines())
         self.assertNotRegex(shown, "value|second|third")
 
+    def test_awk_that_can_print_environment_values_blocked(self):
+        # 案内した awk を少し書き換えると値が出る。添字が変数か、secret らしい名前なら止める
+        self.check_all(
+            BLOCK,
+            "awk 'BEGIN{for(k in ENVIRON) print k, ENVIRON[k]}'",
+            """awk 'BEGIN{for(k in ENVIRON) if (k ~ /^AWS_/) print k"="ENVIRON[k]}'""",
+            """gawk 'BEGIN{print ENVIRON["ANTHROPIC_AUTH_TOKEN"]}'""",
+            """awk 'BEGIN{print ENVIRON["HOME"], ENVIRON["ANTHROPIC_AUTH_TOKEN"]}'""",
+        )
+        self.check_all(ALLOW, "awk 'BEGIN{for(k in ENVIRON) print k}' | grep '^CMUX'", """awk 'BEGIN{print ENVIRON["LANG"]}'""")
+
     def test_env_filtered_before_the_names_are_cut_out_blocked(self):
         # 検索のオプションや書き出し先しだいで値が出る
         self.check_all(

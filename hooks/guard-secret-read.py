@@ -115,6 +115,9 @@ SAFE_CONSUMERS = frozenset({
     "grep", "egrep", "fgrep", "head", "tail", "sort", "uniq", "wc", "cut", "tr", "column", "nl", "cat", "less", "more",
     "tee", "rev", "fold", "fmt", "comm",
 })
+AWK_COMMANDS = frozenset({"awk", "gawk", "mawk", "nawk"})
+# awk の ENVIRON[...]。添字が文字列だけなら、その名前を group(1) に取る
+AWK_ENVIRONMENT_VALUE = re.compile(r'\bENVIRON\s*\[(?:\s*"([^"]*)"\s*\])?')
 # 単独の / を区切り文字や置き換える文字として受け取るコマンド。ディレクトリを渡しても中を走査しない
 DELIMITER_COMMANDS = frozenset({"cut", "awk", "gawk", "tr", "sed"})
 # 最初の引数（か -e の値）が、パスではなく検索語になるコマンド
@@ -750,6 +753,14 @@ def dumps_environment(tokens: list) -> bool:
     return False
 
 
+def awk_reads_environment_values(name: str, args: list) -> bool:
+    """awk が環境変数の値を取り出しうるか。添字が文字列で、secret らしくない名前だと分かる参照だけを除く。"""
+    if name not in AWK_COMMANDS:
+        return False
+    return any(match.group(1) is None or is_secret_name(match.group(1))
+               for arg in args for match in AWK_ENVIRONMENT_VALUE.finditer(arg))
+
+
 def is_new_temp_dir(value: str, substitutions: list, home: str, variables=None) -> bool:
     """HOME の差し替え先が、$(mktemp ...) か、/tmp・$TMPDIR の配下（そのものは除く）か。同じホームのままでもよい。"""
     value = expand_variables(value, home, variables)
@@ -980,6 +991,8 @@ class BashChecker:
         for source in sources:
             if judge_arg(source, self.home, self.cwd, self.cwd_guarded, variables=self.variables) == BLOCK:
                 return f"{source} を入力リダイレクトで読もうとしています"
+        if awk_reads_environment_values(name, args):
+            return "awk で環境変数の値を取り出しうるコマンドです"
         if name == "cd":
             self.change_directory(args)
             return None
