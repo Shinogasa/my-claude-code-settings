@@ -19,6 +19,10 @@ bash setup.sh --all
 対象ホストを一度起動して `~/.claude/` または `~/.codex/` を作成してから、対象のセレクタを指定する。
 `setup.sh` は `--claude`、`--codex`、`--all` のいずれかを必須とする。
 
+Claude Code を設定する新しいマシンでは、`setup.sh` の前に、Claude Code で
+`/plugin marketplace add <このリポジトリの本体のパス>` を実行する。登録しないと、
+2つの mod（`paste-blocks` と `auto-rename`）だけが導入に失敗する（[Claude Code の mod](#claude-code-の-mod)）。
+
 実行前に何が起きるかを確かめるには、`--dry-run` を付ける。配布先ごとの分類
 （`missing` / `linked` / `managed-update` / `conflict`）とpluginの導入予定を表示し、何も変更せずに終わる。
 照会するのは `claude plugin list --json` だけで、pluginの導入、git設定、submoduleの初期化はしない。
@@ -28,6 +32,18 @@ pluginの導入予定を確かめられないときは、1で終わる。
 ```bash
 bash setup.sh --claude --dry-run
 ```
+
+`conflict` は、`setup.sh` が管理していない既存のファイルが配布先にあることを表す。
+1件でもあると、`setup.sh` は何も変更せずに止まる。既存のファイルを退避して置き換えるには、
+`--replace-conflicts` を付けて実行する。
+
+```bash
+bash setup.sh --claude --replace-conflicts
+```
+
+退避先は、ホストの設定ディレクトリの下の `backups/<実行日時>/` で、元の相対パスを保つ
+（例: `~/.claude/settings.json` は `~/.claude/backups/20261228_123115/settings.json` へ移る）。
+元のファイルに自分で足した値があれば、退避したファイルから新しいファイルへ移し直す。
 
 `.env` はLiteLLM等のAPIキー経由でClaude Codeを利用する場合（会社PC等）のみ必要。
 個人のAnthropicアカウント（Pro/Maxプランの通常ログイン）を使う場合は `.env` 不要で、
