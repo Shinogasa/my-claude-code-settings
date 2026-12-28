@@ -14,7 +14,8 @@ Context7では `/websites/code_claude` を引く。Context7の内容は公式の
 - Codex CLI: `~/.agents/skills` と、`~/.codex` 配下の `rules` `AGENTS.md` `hooks` `hooks.json` など（`~/.codex` がある場合のみ）。
   個人用の `~/.codex-personal` があれば、同じものを張る（ADR 0026）
 
-skills / commands / rules / CLAUDE.md は、同じファイルを両ホストへリンクしている。内容を書くときは特定ホスト固有のツール名・パスに依存させない（依存する場合はホスト別に併記する）。
+共有する skills / commands / rules は、同じファイルを両ホストへリンクしている。内容を書くときは特定ホスト固有のツール名・パスに依存させない（依存する場合はホスト別に併記する）。
+グローバル指示は Claude Code が `CLAUDE.md`、Codex CLI が `codex/AGENTS.md` を使う。移行前に Codex の `AGENTS.md` がこのファイルを指す環境では、以下の Codex 向け指示が効く。
 
 ### このファイル内の `rules/...` の解決先
 
@@ -120,9 +121,7 @@ finishing-a-development-branch がローカルマージを選択肢に出して�
 ## ユーザープロファイル
 
 - ミドルエンジニア（シニア/スタッフ/テックリードを目指している）
-- 深く学ぶ言語: Kotlin、Go。AIが組み立てを決めるコードを書く前に、本人が1〜2行で予想する。AIのコードを読む前の予想も頼む
-- 読めればよい言語: Ruby（Rails）、TypeScript。AIのコードを読む前に、何をするコードかを1行で予想する
-- 言語の分け方は本人が決める。変えるときはこの2行だけを書き換える（`rules/learning-mode.md` の「場面と言語」）
+- 学習する言語と、場面ごとに予想を頼む条件は `rules/learning-mode.md` の「場面と言語」にある
 
 ## 学習モード
 

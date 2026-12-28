@@ -93,7 +93,7 @@ Codexを一度起動してから再実行するようエラーを表示する。
 |---|---|---|
 | `skills/<名前>/` | `~/.agents/skills/<名前>/` | Agent Skills オープン標準。`manifests/skills.json` の `shared` と `codex` にあるものを1件ずつリンクする |
 | `rules/` | `~/.codex/rules/` | `AGENTS.md` から Markdown を相対参照するための配置。Codex の Starlark `.rules` とは別物 |
-| `CLAUDE.md` | `~/.codex/AGENTS.md` | Codex のグローバル指示 |
+| `codex/AGENTS.md` | `~/.codex/AGENTS.md` | Codex のグローバル指示 |
 | `codex/RTK.md` | `~/.codex/RTK.md` | RTK公式のCodex向けシェル指示 |
 | `codex/MODEL_ROUTING.md` | `~/.codex/MODEL_ROUTING.md` | subagentと親セッションのモデル選択の手順 |
 | `hooks/` | `~/.codex/hooks/` | Claude Code と共有するhookスクリプト本体 |
@@ -440,6 +440,38 @@ CODEX_HOME=~/.codex-personal codex login   # 個人ChatGPTアカウントでロ�
 bash setup.sh --codex                      # 個人用にもリンクを張る
 cxp                                        # 個人アカウントで起動（初回は /hooks で承認する）
 ```
+
+#### グローバル AGENTS.md の移行
+
+以前のセットアップでグローバル `AGENTS.md` が `CLAUDE.md` を指している場合は、
+`bash setup.sh --codex --dry-run` で会社用・個人用の競合を確認する。表示された競合が置き換えてよいものなら、
+`bash setup.sh --codex --replace-conflicts` で以前のリンクを各 Codex home の `backups/` へ退避し、
+`codex/AGENTS.md` へ切り替える。独自のファイルが競合した場合は、必要な指示を退避先から引き継ぐ。
+新しく開始したセッションで切り替えが反映される。
+
+#### コマンド承認を Auto-review に任せる
+
+会社用は `~/.codex/config.toml`、個人用は `~/.codex-personal/config.toml` をそれぞれローカルで管理する。
+会社用のセットアップは SSH 署名とサブエージェントの既定値を更新する。承認設定は各自が編集する。
+
+会社側で管理ポリシーを使っている場合は、適用される `allowed_approval_policies` が `on-request` を、
+`allowed_approvals_reviewers` が `auto_review` を許可していることを管理者に確認する。
+端末のシステム設定や MDM、組織から配信される要件がローカル設定より優先される。
+
+適用する環境の `config.toml` で、次の2項目をトップレベル（最初のテーブル見出しより前）に設定する。
+すでにキーがあればその値を置き換える。サンドボックス、権限プロファイル、コマンドルールは現在の設定を使う。
+
+```toml
+approval_policy = "on-request"
+approvals_reviewer = "auto_review"
+```
+
+会社用は `codex`、個人用は `cxp` で新しいセッションを始め、通常の作業で承認が必要になったときに
+Auto-review の判定が表示されることを確かめる。起動時に設定が受理されることと、レビューが実行されることは別々に確認する。
+Auto-review は対象となるツール承認を審査する。管理ポリシーによる禁止や、人間の確認が必要な操作には既存の手順を適用する。
+
+[OpenAI の Auto-review ガイド](https://learn.chatgpt.com/docs/sandboxing/auto-review) ·
+[管理ポリシーの設定](https://learn.chatgpt.com/docs/enterprise/managed-configuration#configure-auto-review-policy)
 
 **会社用の `~/.codex` に `auth.json` を置かない。** 会社用の `model_provider` が外部ツールの書き換えなどで
 消えると、Codexは既定の `openai` providerで動き、同じ `CODEX_HOME` の `auth.json` で認証する。
