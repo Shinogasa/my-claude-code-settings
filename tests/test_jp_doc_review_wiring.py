@@ -5,7 +5,10 @@
 """
 import importlib.util
 import json
+import os
 import re
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -16,6 +19,31 @@ TECH_AGENT = REPO_ROOT / "agents" / "jp-tech-reviewer.md"
 _spec = importlib.util.spec_from_file_location("codex_agents", REPO_ROOT / "bin" / "generate-codex-agents.py")
 codex_agents = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(codex_agents)
+
+
+class ReviewerHookFailureTests(unittest.TestCase):
+    """レビュワーのツールを絞るフックが起動に失敗したら、ツールを止める（PreToolUse が止めるのは終了コード2だけ）。"""
+
+    def run_tool_hooks(self, agent, hook_source):
+        frontmatter = agent.read_text(encoding="utf-8").split("---\n")[1]
+        commands = re.findall(r"command: (.*pre-tool-use-.*)", frontmatter)
+        with tempfile.TemporaryDirectory() as home:
+            hooks = Path(home) / ".claude" / "hooks"
+            hooks.mkdir(parents=True)
+            (hooks / "jp-doc-review.py").write_text(hook_source, encoding="utf-8")
+            return [subprocess.run(["sh", "-c", command], input="{}", capture_output=True, text=True,
+                                   env={**os.environ, "HOME": home}).returncode for command in commands]
+
+    def test_broken_hook_blocks_the_tool(self):
+        for agent, count in ((AGENT, 2), (TECH_AGENT, 1)):
+            for source in ("def broken(:\n", "import no_such_module\n"):
+                with self.subTest(agent=agent.name, source=source):
+                    self.assertEqual(self.run_tool_hooks(agent, source), [2] * count)
+
+    def test_working_hook_does_not_block_the_tool(self):
+        for agent, count in ((AGENT, 2), (TECH_AGENT, 1)):
+            with self.subTest(agent=agent.name):
+                self.assertEqual(self.run_tool_hooks(agent, "raise SystemExit(0)\n"), [0] * count)
 
 
 class ReviewerAgentTests(unittest.TestCase):
