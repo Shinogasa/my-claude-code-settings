@@ -162,9 +162,9 @@ class HookCase(unittest.TestCase):
         with open(self.state / f"{key}.lint-runs.jsonl", "a", encoding="utf-8") as handle:
             handle.write("\n" + line + "\n")
 
-    def finish_review(self, *paths):
+    def finish_review(self, *paths, agent="a1"):
         """paths を依頼文に書いて起動した jp-doc-reviewer が、終わったときの SubagentStop。"""
-        agent_transcript = self.base / "agent.jsonl"
+        agent_transcript = self.base / f"agent-{agent}.jsonl"
         prompt = "次の下書きをレビューして。\n" + "\n".join(str(path) for path in paths)
         agent_transcript.write_text(json.dumps({"type": "user", "message": {"content": prompt}}, ensure_ascii=False) + "\n",
                                     encoding="utf-8")
@@ -1576,7 +1576,7 @@ class ConfluenceTests(HookCase):
     def revise_draft(self):
         """レビュワーが下書きを直して終わったことにする。"""
         Path(self.draft_of()).write_text(self.REVIEWED, encoding="utf-8")
-        self.finish_review(self.draft_of())
+        self.finish_review(self.draft_of(), agent="revise")
 
     def reason_of(self, result):
         return result[1]["hookSpecificOutput"]["permissionDecisionReason"]
@@ -1646,6 +1646,18 @@ class ConfluenceTests(HookCase):
         result = self.pre(JP_LONG + "書き足した。", pageId="9", transcript=transcript)
         self.assertEqual(decision_of(result), "ask")
 
+    def test_resumed_reviewer_does_not_approve_later_edits(self):
+        # 終わったレビュワーを別の用件で再開すると、最初の依頼文に下書きのパスが残ったまま、もう一度終わる
+        transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.record_lint(self.draft_of())
+        body = JP_LONG + "書き足した。"
+        Path(self.draft_of()).write_text(body, encoding="utf-8")
+        self.finish_review(self.draft_of())
+        self.assertEqual(decision_of(self.pre(body, pageId="9", transcript=transcript)), "ask")
+        # 新しく起動したレビュワーが見れば、書き足した文章もレビュー済みになる
+        self.finish_review(self.draft_of(), agent="a2")
+        self.assertEqual(self.pre(body, pageId="9", transcript=transcript), (0, {}, ""))
+
     def test_review_of_another_draft_does_not_cover_this_one(self):
         # 2ページ分を止められて、1ページの下書きだけをレビューした
         transcript = self.transcript({"type": "user", "message": {"content": "x"}})
@@ -1673,6 +1685,28 @@ class ConfluenceTests(HookCase):
         self.assertIn("冒頭に足した文。", reason)
         self.assertIn("上限は300件です。", reason)
         self.assertLess(len(reason), 1000)
+
+    def test_ask_shows_change_deep_inside_a_long_sentence(self):
+        # 表のように「。」の無い長い文章では、先頭だけを出すと変わった所が見えない
+        row = "".join(f"項目{n}の上限は300件" for n in range(60))
+        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
+        self.pre(row, pageId="9", transcript=transcript)
+        self.finish_review(self.draft_of())
+        self.transcript(agent_call("jp-doc-reviewer"), agent_result("completed"))
+        reason = self.reason_of(self.pre(row.replace("項目50の上限は300件", "項目50の上限は\u202e999件"), pageId="9",
+                                         transcript=transcript))
+        self.assertIn("項目50の上限は300件", reason)
+        self.assertIn("項目50の上限は999件", reason)  # 表示の向きを変える文字は落とす
+
+    def test_repeated_sentences_are_compared_within_time_budget(self):
+        body = "".join("同じ文です。" + f"項目{n % 90}の説明です。" for n in range(6000))
+        self.pre(body, pageId="9", transcript=self.transcript({"type": "user", "message": {"content": "x"}}))
+        self.finish_review(self.draft_of())
+        transcript = self.transcript(agent_call("jp-doc-reviewer"), agent_result("completed"))
+        started = time.monotonic()
+        result = self.pre(body.replace("項目7の", "別の"), pageId="9", transcript=transcript)
+        self.assertEqual(decision_of(result), "ask")
+        self.assertLess(time.monotonic() - started, 4)
 
     def test_large_rewrite_is_compared_within_time_budget(self):
         self.pre("".join(f"項目{n}の説明です。" for n in range(8000)), pageId="9",

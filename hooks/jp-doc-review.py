@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
@@ -91,6 +92,8 @@ JP_CHAR = re.compile(r"[ぁ-ゖァ-ヺー々一-鿿]")
 SENTENCE_END = re.compile(r"(?<=[。！？])")
 MAX_SHOWN_CHANGES = 3  # 確認画面に出す違いの数と、1つの長さ
 MAX_SHOWN_CHARS = 80
+CONTEXT_CHARS = 20  # 違いの前後に付ける、同じ部分の長さ
+MAX_COMPARED_SENTENCES = 2000  # これまでに送った最長の本文は約4万文字
 HTML_TAG = re.compile(r"</?[A-Za-z][^<>]*>")
 SUBMODULE_GITDIR = re.compile(r"\.git/modules/")
 PATH_LIKE = re.compile(r"[A-Za-z0-9_~./\-]+")
@@ -955,20 +958,36 @@ def _json_strings(value: object) -> List[str]:
 def _shown_changes(reviewed: str, sent: str) -> str:
     """レビュー後の文章と送る文章の違いを、確認画面に出す短い一覧にする。文ごとに比べ、長い違いは途中で切る。"""
     before, after = SENTENCE_END.split(reviewed), SENTENCE_END.split(sent)
-    changes = [("".join(before[a:b]), "".join(after[c:d]))
-               for tag, a, b, c, d in difflib.SequenceMatcher(None, before, after, autojunk=False).get_opcodes()
-               if tag != "equal"]
-    lines = [f"- レビュー後: {_excerpt(old)} → 送る本文: {_excerpt(new)}" for old, new in changes[:MAX_SHOWN_CHANGES]]
+    if max(len(before), len(after)) > MAX_COMPARED_SENTENCES:
+        # 同じ文の繰り返しが多いと、比較が時間予算を超える。超えるとフックが打ち切られて投稿されるので、全体を1つの違いとして出す
+        changes = [(reviewed, sent)]
+    else:
+        changes = [("".join(before[a:b]), "".join(after[c:d]))
+                   for tag, a, b, c, d in difflib.SequenceMatcher(None, before, after).get_opcodes() if tag != "equal"]
+    lines = [_shown_change(old, new) for old, new in changes[:MAX_SHOWN_CHANGES]]
     if len(changes) > MAX_SHOWN_CHANGES:
         lines.append(f"- ほかに{len(changes) - MAX_SHOWN_CHANGES}か所")
     return "\n".join(lines)
 
 
-def _excerpt(text: str) -> str:
-    text = CONTROL_CHAR.sub("", text)
+def _shown_change(old: str, new: str) -> str:
+    """変わった所が必ず見えるように、前後の同じ部分は少しだけ残して切る。"""
+    same_head = len(os.path.commonprefix([old, new]))
+    same_tail = len(os.path.commonprefix([old[same_head:][::-1], new[same_head:][::-1]]))
+    return (f"- レビュー後: {_excerpt(old, same_head, len(old) - same_tail)}"
+            f" → 送る本文: {_excerpt(new, same_head, len(new) - same_tail)}")
+
+
+def _excerpt(text: str, start: int, end: int) -> str:
+    """text[start:end] を、前後の文脈を付けて返す。"""
     if not text:
         return "（なし）"
-    return f"「{text[:MAX_SHOWN_CHARS]}{'…' if len(text) > MAX_SHOWN_CHARS else ''}」"
+    first, last = max(0, start - CONTEXT_CHARS), min(len(text), end + CONTEXT_CHARS)
+    shown_end = min(last, first + CONTEXT_CHARS + MAX_SHOWN_CHARS)
+    # 制御文字と、表示の向きを変える文字や幅の無い文字は、画面の見え方を変えるので落とす
+    shown = "".join(char for char in text[first:shown_end] if unicodedata.category(char) not in ("Cc", "Cf"))
+    omitted = f"（変わった部分{end - start}文字のうち、先頭だけを表示）" if shown_end < end else ""
+    return f"「{'…' if first else ''}{shown}{'…' if shown_end < len(text) else ''}」{omitted}"
 
 
 def _confluence_reason(draft: Path) -> str:
@@ -1109,16 +1128,22 @@ def _unreviewed_text(entry: dict, body: str) -> Optional[str]:
 
 
 def _record_reviewed_drafts(key: str, payload: dict) -> None:
-    """終わったレビュワーへの依頼文に書かれた下書きについて、終わった時点の文章を記録する。"""
+    """終わったレビュワーへの依頼文に書かれた下書きについて、終わった時点の文章を記録する。
+
+    同じレビュワーが再開されてもう一度終わっても、記録し直さない。再開の用件が別でも最初の依頼文は残るので、
+    その間に親のエージェントが書き足した文章まで、レビュー済みになるからである。
+    """
     if not _confluence_path(key).exists():
         return
-    entries = read_entries(payload.get("agent_transcript_path"))
+    reviewer = payload.get("agent_transcript_path")
+    entries = read_entries(reviewer)
     messages = [entry["message"].get("content") for entry in entries
                 if entry.get("type") == "user" and isinstance(entry.get("message"), dict)]
     requests = "\n".join(message for message in messages if isinstance(message, str))
     state = read_json(_confluence_path(key))
     for entry in state.values():
-        if entry["draft"] in requests:
+        if entry["draft"] in requests and entry.get("reviewed_by") != reviewer:
+            entry["reviewed_by"] = reviewer
             entry["reviewed_text"] = _plain_text(Path(entry["draft"]).read_text(encoding="utf-8"))
     write_json(_confluence_path(key), state)
 
