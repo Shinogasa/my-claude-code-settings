@@ -20,7 +20,7 @@ bash setup.sh --all
 `setup.sh` は `--claude`、`--codex`、`--all` のいずれかを必須とする。
 
 Claude Code を設定する新しいマシンでは、`setup.sh` の前に、Claude Code で
-`/plugin marketplace add <このリポジトリの本体のパス>` を実行する。登録しないと、
+`/plugin marketplace add <このリポジトリの本体のパス>` を実行し、このリポジトリをマーケットプレイスとして登録する。登録しないと、
 2つの mod（`paste-blocks` と `auto-rename`）だけが導入に失敗する（[Claude Code の mod](#claude-code-の-mod)）。
 
 実行前に何が起きるかを確かめるには、`--dry-run` を付ける。配布先ごとの分類
@@ -41,9 +41,9 @@ bash setup.sh --claude --dry-run
 bash setup.sh --claude --replace-conflicts
 ```
 
-退避先は、ホストの設定ディレクトリの下の `backups/<実行日時>/` で、元の相対パスを保つ
+退避先は、ホストの設定ディレクトリの下の `backups/<実行日時>/` である。退避したファイルは、設定ディレクトリからの相対パスを保つ
 （例: `~/.claude/settings.json` は `~/.claude/backups/20261228_123115/settings.json` へ移る）。
-元のファイルに自分で足した値があれば、退避したファイルから新しいファイルへ移し直す。
+元のファイルに自分で足した値があれば、退避したファイルから、`setup.sh` が置いた新しいファイルへ移し直す。
 
 `.env` はLiteLLM等のAPIキー経由でClaude Codeを利用する場合（会社PC等）のみ必要。
 個人のAnthropicアカウント（Pro/Maxプランの通常ログイン）を使う場合は `.env` 不要で、
