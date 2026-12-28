@@ -268,7 +268,7 @@ PY
 add_codex_home_links() {
   local host="$1" root="$2"
   add_link_target "$host" "$SCRIPT_DIR/rules" "$root/rules"
-  add_link_target "$host" "$SCRIPT_DIR/CLAUDE.md" "$root/AGENTS.md"
+  add_link_target "$host" "$SCRIPT_DIR/codex/AGENTS.md" "$root/AGENTS.md"
   add_link_target "$host" "$SCRIPT_DIR/codex/RTK.md" "$root/RTK.md"
   add_link_target "$host" "$SCRIPT_DIR/codex/MODEL_ROUTING.md" "$root/MODEL_ROUTING.md"
   add_link_target "$host" "$SCRIPT_DIR/hooks" "$root/hooks"

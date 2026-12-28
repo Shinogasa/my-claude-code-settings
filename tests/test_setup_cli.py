@@ -254,6 +254,30 @@ class SetupCliTests(unittest.TestCase):
 
         self.assertIn("AGENTS.md", shared_links(personal))
         self.assertEqual(shared_links(personal), shared_links(company))
+        self.assertEqual((company / "AGENTS.md").resolve(), self.repository / "codex" / "AGENTS.md")
+
+    def test_codex_replaces_legacy_agents_links_in_both_homes(self):
+        homes = [self.home / ".codex", self.home / ".codex-personal"]
+        old_source = self.repository / "CLAUDE.md"
+        new_source = self.repository / "codex" / "AGENTS.md"
+        for home in homes:
+            home.mkdir()
+            (home / "AGENTS.md").symlink_to(old_source)
+
+        conflict = run_setup(self.repository, self.home, "--codex")
+        self.assertEqual(conflict.returncode, 1, conflict.stderr)
+        for home in homes:
+            self.assertEqual((home / "AGENTS.md").resolve(), old_source)
+
+        migrated = run_setup(self.repository, self.home, "--codex", "--replace-conflicts")
+        self.assertEqual(migrated.returncode, 0, migrated.stderr)
+        for home in homes:
+            self.assertEqual((home / "AGENTS.md").resolve(), new_source)
+            backup, = (home / "backups").rglob("AGENTS.md")
+            self.assertEqual(backup.resolve(), old_source)
+
+        repeated = run_setup(self.repository, self.home, "--codex")
+        self.assertEqual(repeated.returncode, 0, repeated.stderr)
 
     def test_codex_no_longer_generates_personal_profile(self):
         # ADR 0026: 個人用は CODEX_HOME を分けるので、会社用に重ねるプロファイルは作らない

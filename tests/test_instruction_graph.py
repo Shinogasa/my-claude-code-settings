@@ -8,6 +8,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CLAUDE_MD = REPO_ROOT / "CLAUDE.md"
 AGENTS_MD = REPO_ROOT / "AGENTS.md"
+CODEX_AGENTS_MD = REPO_ROOT / "codex" / "AGENTS.md"
 
 SESSION_RULES = (
     "rules/learning-mode.md",
@@ -78,6 +79,23 @@ class TestCodexProjectDelta(unittest.TestCase):
 
     def test_stays_below_project_instruction_budget(self):
         self.assertLess(len(self.content), 4096)
+
+
+class TestCodexGlobalGuidance(unittest.TestCase):
+    """Codex が作業に応じて既存の規約へたどれるかを検証する。"""
+
+    def test_requires_security_classification_before_completing_every_change(self):
+        text = CODEX_AGENTS_MD.read_text(encoding="utf-8")
+        self.assertRegex(
+            text,
+            r"(?m)^- 変更を完了する前に毎回、`rules/security-review-policy\.md` を読み、変更がセキュリティ境界に該当するかを判定する。",
+        )
+
+    def test_routes_to_the_shared_policies_and_codex_specific_guides(self):
+        text = CODEX_AGENTS_MD.read_text(encoding="utf-8")
+        for path in (*SESSION_RULES, "RTK.md", "MODEL_ROUTING.md"):
+            with self.subTest(path=path):
+                self.assertIn(f"`{path}`", text)
 
 
 if __name__ == "__main__":
