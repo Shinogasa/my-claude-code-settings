@@ -164,6 +164,16 @@ class HookCase(unittest.TestCase):
         with open(self.state / f"{key}.lint-runs.jsonl", "a", encoding="utf-8") as handle:
             handle.write("\n" + line + "\n")
 
+    def finish_review(self, *paths, agent="a1"):
+        """paths を依頼文に書いて起動した jp-doc-reviewer が、終わったときの SubagentStop。"""
+        agent_transcript = self.base / f"agent-{agent}.jsonl"
+        prompt = "次の下書きをレビューして。\n" + "\n".join(str(path) for path in paths)
+        agent_transcript.write_text(json.dumps({"type": "user", "message": {"content": prompt}}, ensure_ascii=False) + "\n",
+                                    encoding="utf-8")
+        result = self.run_hook("reviewer-stop", {"session_id": "s1", "agent_type": "jp-doc-reviewer",
+                                                 "agent_transcript_path": str(agent_transcript)})
+        self.assertEqual(result, (0, {}, ""))
+
     def lint_notice(self, result):
         """リンターが走らなかった知らせ。端末への文と、AI への文脈の組。permissionDecision は付かない。"""
         code, output, _ = result
@@ -1559,7 +1569,14 @@ class ConfluenceTests(HookCase):
         """1回目を止めさせ、その後の会話記録にレビューの行を足す。会話記録のパスを返す。"""
         transcript = self.transcript({"type": "user", "message": {"content": "x"}})
         self.pre(JP_LONG, pageId=page_id, transcript=transcript)
+        if review:
+            self.finish_review(self.draft_of(page_id))
         return self.transcript(*review)
+
+    def revise_draft(self):
+        """レビュワーが下書きを直して終わったことにする。"""
+        Path(self.draft_of()).write_text(self.REVIEWED, encoding="utf-8")
+        self.finish_review(self.draft_of(), agent="revise")
 
     def reason_of(self, result):
         return result[1]["hookSpecificOutput"]["permissionDecisionReason"]
@@ -1581,12 +1598,14 @@ class ConfluenceTests(HookCase):
 
     def test_second_post_passes_silently_after_sync_review_completed(self):
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.revise_draft()
         self.record_lint(self.draft_of())
         self.assertEqual(self.pre(self.REVIEWED, pageId="9", transcript=transcript), (0, {}, ""))
 
     def test_second_post_passes_silently_after_async_review_completed(self):
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("async_launched"),
                                                 task_notification("completed"))
+        self.revise_draft()
         self.record_lint(self.draft_of())
         self.assertEqual(self.pre(self.REVIEWED, pageId="9", transcript=transcript), (0, {}, ""))
 
@@ -1596,6 +1615,115 @@ class ConfluenceTests(HookCase):
         self.record_lint(self.draft_of())
         self.assertEqual(self.pre(JP_LONG, pageId="9", transcript=transcript), (0, {}, ""))
 
+    def test_body_changed_after_unused_review_asks(self):
+        # 更新Aのレビューが終わった後、Aを送らないまま、文章を足した更新Bを同じ投稿先へ送る（2026-12-28 の事例）
+        transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.record_lint(self.draft_of())
+        for _ in range(2):  # 確認で拒否された本文を、次の呼び出しで黙って通さない
+            result = self.pre(JP_LONG + "追記です。", pageId="9", transcript=transcript)
+            self.assertEqual(decision_of(result), "ask")
+            self.assertIn("追記です。", self.reason_of(result))
+        # 下書きと同じ文章なら、その後も通る
+        self.assertEqual(self.pre(JP_LONG, pageId="9", transcript=transcript), (0, {}, ""))
+
+    def test_layout_only_difference_from_draft_passes(self):
+        transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.record_lint(self.draft_of())
+        body = f'<p data-local-id="x">{JP_LONG[:20]}\n  <b>{JP_LONG[20:]}</b></p>&nbsp;'
+        self.assertEqual(self.pre(body, pageId="9", transcript=transcript), (0, {}, ""))
+
+    def test_japanese_changed_inside_a_tag_asks(self):
+        transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.record_lint(self.draft_of())
+        result = self.pre(f'<p title="レビューしていない文">{JP_LONG}</p>', pageId="9", transcript=transcript)
+        self.assertEqual(decision_of(result), "ask")
+
+    def test_draft_edited_after_review_asks(self):
+        # レビューの後に親のエージェントが下書きへ書き足し、そのとおりに送る
+        transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.record_lint(self.draft_of())
+        Path(self.draft_of()).write_text(JP_LONG + "書き足した。", encoding="utf-8")
+        result = self.pre(JP_LONG + "書き足した。", pageId="9", transcript=transcript)
+        self.assertEqual(decision_of(result), "ask")
+
+    def test_resumed_reviewer_does_not_approve_later_edits(self):
+        # 終わったレビュワーを別の用件で再開すると、最初の依頼文に下書きのパスが残ったまま、もう一度終わる
+        transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.record_lint(self.draft_of())
+        body = JP_LONG + "書き足した。"
+        Path(self.draft_of()).write_text(body, encoding="utf-8")
+        self.finish_review(self.draft_of())
+        self.assertEqual(decision_of(self.pre(body, pageId="9", transcript=transcript)), "ask")
+        # 新しく起動したレビュワーが見れば、書き足した文章もレビュー済みになる
+        self.finish_review(self.draft_of(), agent="a2")
+        # その後の書き足しは、先に終わっていたどちらのレビュワーを再開してもレビュー済みにならない
+        later = body + "さらに足した。"
+        Path(self.draft_of()).write_text(later, encoding="utf-8")
+        for agent in ("a1", "a2"):
+            self.finish_review(self.draft_of(), agent=agent)
+            self.assertEqual(decision_of(self.pre(later, pageId="9", transcript=transcript)), "ask")
+        self.assertEqual(self.pre(body, pageId="9", transcript=transcript), (0, {}, ""))
+
+    def test_review_of_another_draft_does_not_cover_this_one(self):
+        # 2ページ分を止められて、1ページの下書きだけをレビューした
+        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
+        for page_id in ("8", "9"):
+            self.pre(JP_LONG, pageId=page_id, transcript=transcript)
+        Path(self.draft_of("8")).write_text(self.REVIEWED, encoding="utf-8")
+        self.finish_review(self.draft_of("8"))
+        self.record_lint(self.draft_of("8"))
+        self.transcript(agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.assertEqual(decision_of(self.pre(JP_LONG, pageId="9", transcript=transcript)), "ask")
+        self.assertEqual(self.pre(self.REVIEWED, pageId="8", transcript=transcript), (0, {}, ""))
+
+    def test_short_body_after_unused_review_asks(self):
+        # 100文字に満たない本文でも、止めた投稿先へレビューと違う文章を送るなら確かめる
+        transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        for body in ("本番は止めてよい。", "English only."):
+            with self.subTest(body=body):
+                self.assertEqual(decision_of(self.pre(body, pageId="9", transcript=transcript)), "ask")
+        self.assertEqual(self.pre("短い本文です。", pageId="other", transcript=transcript), (0, {}, ""))
+
+    def test_ask_shows_what_changed(self):
+        transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        body = "冒頭に足した文。" + JP_LONG + "上限は300件です。" + "長い追記" * 200
+        reason = self.reason_of(self.pre(body, pageId="9", transcript=transcript))
+        self.assertIn("冒頭に足した文。", reason)
+        self.assertIn("上限は300件です。", reason)
+        self.assertLess(len(reason), 1000)
+
+    def test_ask_shows_change_deep_inside_a_long_sentence(self):
+        # 表のように「。」の無い長い文章では、先頭だけを出すと変わった所が見えない
+        row = "".join(f"項目{n}の上限は300件" for n in range(60))
+        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
+        self.pre(row, pageId="9", transcript=transcript)
+        self.finish_review(self.draft_of())
+        self.transcript(agent_call("jp-doc-reviewer"), agent_result("completed"))
+        reason = self.reason_of(self.pre(row.replace("項目50の上限は300件", "項目50の上限は\u202e999件"), pageId="9",
+                                         transcript=transcript))
+        self.assertIn("項目50の上限は300件", reason)
+        self.assertIn("項目50の上限は999件", reason)  # 表示の向きを変える文字は落とす
+
+    def test_repeated_sentences_are_compared_within_time_budget(self):
+        body = "".join("同じ文です。" + f"項目{n % 90}の説明です。" for n in range(6000))
+        self.pre(body, pageId="9", transcript=self.transcript({"type": "user", "message": {"content": "x"}}))
+        self.finish_review(self.draft_of())
+        transcript = self.transcript(agent_call("jp-doc-reviewer"), agent_result("completed"))
+        started = time.monotonic()
+        result = self.pre(body.replace("項目7の", "別の"), pageId="9", transcript=transcript)
+        self.assertEqual(decision_of(result), "ask")
+        self.assertLess(time.monotonic() - started, 4)
+
+    def test_large_rewrite_is_compared_within_time_budget(self):
+        self.pre("".join(f"項目{n}の説明です。" for n in range(8000)), pageId="9",
+                 transcript=self.transcript({"type": "user", "message": {"content": "x"}}))
+        self.finish_review(self.draft_of())
+        transcript = self.transcript(agent_call("jp-doc-reviewer"), agent_result("completed"))
+        started = time.monotonic()
+        result = self.pre("".join(f"別の項目{n}の説明です。" for n in range(8000)), pageId="9", transcript=transcript)
+        self.assertEqual(decision_of(result), "ask")
+        self.assertLess(time.monotonic() - started, 4)
+
     def draft_of(self, page_id="9"):
         state = json.loads((self.state / "s1.confluence.json").read_text(encoding="utf-8"))
         return state[f"{self.TOOL}:pageId:{page_id}"]["draft"]
@@ -1603,6 +1731,7 @@ class ConfluenceTests(HookCase):
     def test_second_post_reports_when_lint_did_not_run(self):
         # 下書きは投稿が成功すると消えるので、端末には下書きではなく投稿先を出し、成功したら更新を送り直すよう伝える
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.revise_draft()
         draft = self.draft_of()
         message, context = self.lint_notice(self.pre(self.REVIEWED, title="設計メモ", pageId="9", transcript=transcript))
         self.assertIn("設計メモ", message)
@@ -1612,6 +1741,7 @@ class ConfluenceTests(HookCase):
     def test_lint_notice_points_to_draft_that_survives_a_rejected_post(self):
         # 投稿が失敗すると、同じ本文の再送は黙って通る。残った下書きでレビューし直すよう伝える
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.revise_draft()
         draft = self.draft_of()
         _, context = self.lint_notice(self.pre(self.REVIEWED, title="設計メモ", pageId="9", transcript=transcript))
         self.post(self.REVIEWED, title="設計メモ", pageId="9", response=STALE_RESPONSE)
@@ -1620,6 +1750,7 @@ class ConfluenceTests(HookCase):
 
     def test_broken_line_in_lint_runs_is_skipped(self):
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.revise_draft()
         with open(self.state / "s1.lint-runs.jsonl", "a", encoding="utf-8") as handle:
             handle.write('{"path": "途中で切れた\n[1, 2]\n')
         self.record_lint(self.draft_of())
@@ -1628,6 +1759,7 @@ class ConfluenceTests(HookCase):
     def test_line_cut_inside_a_utf8_character_is_skipped(self):
         # 日本語のパスの文字の途中で書き込みが切れても、ほかの行は数える
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.revise_draft()
         with open(self.state / "s1.lint-runs.jsonl", "ab") as handle:
             handle.write('\n{"path": "/文書'.encode("utf-8")[:-1])  # 「書」の3バイトのうち2バイトで切れる
         self.record_lint(self.draft_of())
@@ -1636,6 +1768,7 @@ class ConfluenceTests(HookCase):
     def test_missing_blocked_at_reports(self):
         # 止めた時刻が分からない状態では、確かめられなかったとして知らせる
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.revise_draft()
         self.record_lint(self.draft_of())
         state_path = self.state / "s1.confluence.json"
         state = json.loads(state_path.read_text(encoding="utf-8"))
@@ -1646,7 +1779,7 @@ class ConfluenceTests(HookCase):
 
     def test_asks_when_reviewer_was_not_invoked(self):
         transcript = self.blocked_then_reviewed("9")
-        result = self.pre(self.REVIEWED, pageId="9", transcript=transcript)
+        result = self.pre(JP_LONG, pageId="9", transcript=transcript)
         self.assertEqual(decision_of(result), "ask")
         self.assertIn("jp-doc-reviewer", self.reason_of(result))
 
@@ -1674,7 +1807,7 @@ class ConfluenceTests(HookCase):
     def test_review_completed_before_the_block_does_not_count(self):
         transcript = self.transcript(agent_call("jp-doc-reviewer"), agent_result("completed"))
         self.pre(JP_LONG, pageId="9", transcript=transcript)
-        self.assertEqual(decision_of(self.pre(self.REVIEWED, pageId="9", transcript=transcript)), "ask")
+        self.assertEqual(decision_of(self.pre(JP_LONG, pageId="9", transcript=transcript)), "ask")
 
     def test_asks_when_transcript_cannot_be_checked(self):
         self.pre(JP_LONG, pageId="9")
@@ -1686,32 +1819,36 @@ class ConfluenceTests(HookCase):
 
     def test_retry_with_same_body_after_failed_post_passes_silently(self):
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.revise_draft()
         self.pre(self.REVIEWED, pageId="9", transcript=transcript)
         # 投稿先のAPIが失敗した。PostToolUseは動かない
         self.assertEqual(self.pre(self.REVIEWED, pageId="9", transcript=transcript), (0, {}, ""))
 
     def test_retry_with_changed_body_after_failed_post_asks(self):
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.revise_draft()
         self.pre(self.REVIEWED, pageId="9", transcript=transcript)
         result = self.pre(self.REVIEWED + "追記です。", pageId="9", transcript=transcript)
         self.assertEqual(decision_of(result), "ask")
-        self.assertIn("本文が変わ", self.reason_of(result))
+        self.assertIn("追記です。", self.reason_of(result))
 
     def test_draft_is_kept_until_post_succeeds(self):
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.revise_draft()
         self.pre(self.REVIEWED, pageId="9", transcript=transcript)
         self.assertEqual(len(list((self.state / "drafts").iterdir())), 1)
 
     def test_asked_post_does_not_record_sent_body(self):
         # 確認で拒否された本文を、次の呼び出しで黙って通さない
         transcript = self.blocked_then_reviewed("9")
-        self.pre(self.REVIEWED, pageId="9", transcript=transcript)
-        self.assertEqual(decision_of(self.pre(self.REVIEWED, pageId="9", transcript=transcript)), "ask")
+        self.pre(JP_LONG, pageId="9", transcript=transcript)
+        self.assertEqual(decision_of(self.pre(JP_LONG, pageId="9", transcript=transcript)), "ask")
 
     # 投稿が成功した後（PostToolUse）
 
     def test_successful_post_removes_state_and_draft(self):
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.revise_draft()
         self.pre(self.REVIEWED, pageId="9", transcript=transcript)
         self.assertEqual(self.post(self.REVIEWED, pageId="9"), (0, {}, ""))
         self.assertEqual(list((self.state / "drafts").iterdir()), [])
@@ -1721,6 +1858,7 @@ class ConfluenceTests(HookCase):
     def test_rejected_post_keeps_state_and_draft(self):
         # 公式 Atlassian MCP は版の競合を、ツールとしては成功させて本文の ok:false で返す
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.revise_draft()
         self.pre(self.REVIEWED, pageId="9", transcript=transcript)
         self.post(self.REVIEWED, pageId="9", response=STALE_RESPONSE)
         self.assertEqual(len(list((self.state / "drafts").iterdir())), 1)
@@ -1729,6 +1867,7 @@ class ConfluenceTests(HookCase):
 
     def test_retry_with_same_body_after_rejected_post_passes_silently(self):
         transcript = self.blocked_then_reviewed("9", agent_call("jp-doc-reviewer"), agent_result("completed"))
+        self.revise_draft()
         self.pre(self.REVIEWED, pageId="9", transcript=transcript)
         self.post(self.REVIEWED, pageId="9", response=STALE_RESPONSE)
         self.assertEqual(self.pre(self.REVIEWED, pageId="9", transcript=transcript), (0, {}, ""))
@@ -1867,6 +2006,26 @@ class ConfluenceV2Tests(HookCase):
         [draft] = self.drafts()
         self.assertEqual(draft.suffix, ".json")
         self.assertEqual(json.loads(draft.read_text(encoding="utf-8")), edits)
+
+    def test_edits_are_compared_with_draft_as_text(self):
+        # レビュワーが直した下書きは、同じ JSON でもエスケープや改行が違いうる
+        def edits(text):
+            return [{"name": "replaceNode", "localId": "a1", "value": f"<p>{text}</p>"}]
+
+        def send(text):
+            tool_input = {"cloudId": "c", "contentId": "42", "edits": edits(text)}
+            return self.run_hook("pre-tool-use-confluence",
+                                 {**self.payload(self.UPDATE, tool_input), "transcript_path": str(transcript)})
+
+        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
+        send(JP_LONG)
+        self.transcript(agent_call("jp-doc-reviewer"), agent_result("completed"))
+        [draft] = self.drafts()
+        draft.write_text(json.dumps(edits(JP_LONG + "直した。"), indent=2), encoding="utf-8")
+        self.finish_review(draft)
+        self.record_lint(draft)
+        self.assertEqual(decision_of(send(JP_LONG + "別の文。")), "ask")
+        self.assertEqual(send(JP_LONG + "直した。"), (0, {}, ""))
 
     def test_short_body_object_passes(self):
         self.assertEqual(self.pre(self.UPDATE, {"cloudId": "c", "contentId": "1",

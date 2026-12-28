@@ -7,9 +7,11 @@ PR作成の前は jp-tech-reviewer、Confluence の投稿前は jp-doc-reviewer 
 設計: docs/superpowers/specs/2026-10-01-jp-doc-review-design.md
 判断の経緯: docs/adr/0024-jp-doc-review-hook.md
 """
+import difflib
 import fcntl
 import functools
 import hashlib
+import html
 import importlib.util
 import json
 import os
@@ -19,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
@@ -86,6 +89,12 @@ LOCKFILE_NAMES = {
 }
 KANA = re.compile(r"[ぁ-ゖァ-ヺー]")
 JP_CHAR = re.compile(r"[ぁ-ゖァ-ヺー々一-鿿]")
+SENTENCE_END = re.compile(r"(?<=[。！？])")
+MAX_SHOWN_CHANGES = 3  # 確認画面に出す違いの数と、1つの長さ
+MAX_SHOWN_CHARS = 80
+CONTEXT_CHARS = 20  # 違いの前後に付ける、同じ部分の長さ
+MAX_COMPARED_SENTENCES = 2000  # これまでに送った最長の本文は約4万文字
+HTML_TAG = re.compile(r"</?[A-Za-z][^<>]*>")
 SUBMODULE_GITDIR = re.compile(r"\.git/modules/")
 PATH_LIKE = re.compile(r"[A-Za-z0-9_~./\-]+")
 UNSAFE_ID_CHARS = re.compile(r"[^A-Za-z0-9_-]")
@@ -927,6 +936,60 @@ def _remove_draft(value: object) -> None:
         Path(value).unlink(missing_ok=True)
 
 
+def _plain_text(body: str) -> str:
+    """本文から文章だけを取り出す。タグ・空白・JSON の書き方の違いは落とす。日本語を含むタグは、文章とみなして残す。"""
+    try:
+        parsed = json.loads(body)
+    except ValueError:
+        parsed = None
+    text = "\n".join(_json_strings(parsed)) if isinstance(parsed, (dict, list)) else body
+    text = HTML_TAG.sub(lambda tag: tag.group() if JP_CHAR.search(tag.group()) else "", text)
+    return re.sub(r"\s+", "", html.unescape(text))
+
+
+def _json_strings(value: object) -> List[str]:
+    if isinstance(value, dict):
+        return [text for key in sorted(value) for text in _json_strings(value[key])]
+    if isinstance(value, list):
+        return [text for item in value for text in _json_strings(item)]
+    return [value] if isinstance(value, str) else []
+
+
+def _shown_changes(reviewed: str, sent: str) -> str:
+    """レビュー後の文章と送る文章の違いを、確認画面に出す短い一覧にする。文ごとに比べ、長い違いは途中で切る。"""
+    before, after = SENTENCE_END.split(reviewed), SENTENCE_END.split(sent)
+    if max(len(before), len(after)) > MAX_COMPARED_SENTENCES:
+        # 同じ文の繰り返しが多いと、比較が時間予算を超える。超えるとフックが打ち切られて投稿されるので、全体を1つの違いとして出す
+        changes = [(reviewed, sent)]
+    else:
+        changes = [("".join(before[a:b]), "".join(after[c:d]))
+                   for tag, a, b, c, d in difflib.SequenceMatcher(None, before, after).get_opcodes() if tag != "equal"]
+    lines = [_shown_change(old, new) for old, new in changes[:MAX_SHOWN_CHANGES]]
+    if len(changes) > MAX_SHOWN_CHANGES:
+        lines.append(f"- ほかに{len(changes) - MAX_SHOWN_CHANGES}か所")
+    return "\n".join(lines)
+
+
+def _shown_change(old: str, new: str) -> str:
+    """変わった所が必ず見えるように、前後の同じ部分は少しだけ残して切る。"""
+    same_head = len(os.path.commonprefix([old, new]))
+    same_tail = len(os.path.commonprefix([old[same_head:][::-1], new[same_head:][::-1]]))
+    return (f"- レビュー後: {_excerpt(old, same_head, len(old) - same_tail)}"
+            f" → 送る本文: {_excerpt(new, same_head, len(new) - same_tail)}")
+
+
+def _excerpt(text: str, start: int, end: int) -> str:
+    """text[start:end] を、前後の文脈を付けて返す。"""
+    if not text:
+        return "（なし）"
+    first, last = max(0, start - CONTEXT_CHARS), min(len(text), end + CONTEXT_CHARS)
+    shown_end = min(last, first + CONTEXT_CHARS + MAX_SHOWN_CHARS)
+    # 制御文字と、表示の向きを変える文字や幅の無い文字は、画面の見え方を変えるので落とす
+    shown = "".join(char for char in text[first:shown_end] if unicodedata.category(char) not in ("Cc", "Cf"))
+    omitted = f"（変わった部分{end - start}文字のうち、先頭だけを表示）" if shown_end < end else ""
+    return f"「{'…' if first else ''}{shown}{'…' if shown_end < len(text) else ''}」{omitted}"
+
+
 def _confluence_reason(draft: Path) -> str:
     return (
         "Confluenceへ送る前に、日本語のレビューが要る。この投稿はまだ送っていない。\n"
@@ -950,14 +1013,15 @@ def handle_pre_tool_use_confluence(payload: dict) -> None:
     if post is None:
         return
     title = str(post.fields.get("title") or "")
-    if count_jp_chars(f"{title}\n{post.body}") < MIN_JP_CHARS:
+    is_short = count_jp_chars(f"{title}\n{post.body}") < MIN_JP_CHARS
+    if is_short and not _confluence_path(session_key(payload)).exists():
         return
     global _deadline
     _deadline = STARTED + time_budget(CONFLUENCE_TIME_BUDGET_SECONDS)
     try:
         key = session_key(payload)
         with session_lock(key):
-            _handle_confluence(key, payload, tool_name, post)
+            _handle_confluence(key, payload, tool_name, post, is_short)
     except Exception as error:  # 終了コード1やタイムアウトでは止まらず投稿される。検査できなかったときはユーザーに確かめる
         print(f"jp-doc-review pre-tool-use-confluence: {type(error).__name__}: {error}", file=sys.stderr)
         _decide("ask", (
@@ -966,17 +1030,20 @@ def handle_pre_tool_use_confluence(payload: dict) -> None:
         ))
 
 
-def _handle_confluence(key: str, payload: dict, tool_name: str, post: ConfluencePost) -> None:
-    """1回目は止める。2回目はレビュワーの完了を確かめて通し、通した本文を記録する。
+def _handle_confluence(key: str, payload: dict, tool_name: str, post: ConfluencePost, is_short: bool) -> None:
+    """1回目は止める。2回目は、レビュワーが完了し、本文がレビュー後の下書きと同じ文章なら通し、通した本文を記録する。
 
     状態は、投稿が成功したとき（PostToolUse）に消す。投稿先のAPIが失敗したときは状態が残るので、
-    同じ本文の再送はレビューをやり直さずに通す。本文が変わっていたら、ユーザーに確かめる。
+    同じ本文の再送はレビューをやり直さずに通す。
+    短い本文は1回目では止めないが、止めた投稿先へ送るときは、長い本文と同じように比べる。
     """
     target = _confluence_target(post)
     digest = hashlib.sha256(post.body.encode("utf-8")).hexdigest()
     state = read_json(_confluence_path(key))
     entry = state.get(target)
     if entry is None:
+        if is_short:
+            return
         draft = _write_draft(key, digest, post.body, post.content_format)
         write_json(_confluence_path(key), {
             **state, target: {"digest": digest, "transcript_offset": _transcript_size(payload), "draft": str(draft),
@@ -984,17 +1051,11 @@ def _handle_confluence(key: str, payload: dict, tool_name: str, post: Confluence
         })
         _decide("deny", _confluence_reason(draft))
         return
-    sent = entry.get("sent_digest")
-    if sent is not None:
-        if sent != digest:
-            _decide("ask", (
-                f"前回{tool_name}で送ろうとした本文から、本文が変わった。変わった部分は{REVIEWER_AGENT}のレビューを通っていない。"
-                "このまま送ってよいかを確かめて。"
-            ))
+    if entry.get("sent_digest") == digest:
         return
-    problem = _review_problem(payload, entry)
+    problem = _review_problem(payload, entry) or _unreviewed_text(entry, post.body)
     if problem:
-        _decide("ask", f"{problem}このまま{tool_name}で送ってよいかを確かめて。")
+        _decide("ask", f"{problem}\nこのまま{tool_name}で送ってよいかを確かめて。")
         return
     write_json(_confluence_path(key), {**state, target: {**entry, "sent_digest": digest}})
     draft = entry.get("draft")
@@ -1049,6 +1110,43 @@ def _post_rejected(tool_response) -> bool:
         if isinstance(data, dict) and data.get("ok") is False:
             return True
     return False
+
+
+def _unreviewed_text(entry: dict, body: str) -> Optional[str]:
+    """送る本文の文章が、レビュワーが終わったときの下書きと違えば、その説明を返す。
+
+    今の下書きとは比べない。レビューの後に親のエージェントが下書きへ書き足した文章も、レビューを通っていないからである。
+    """
+    reviewed = entry.get("reviewed_text")
+    if not isinstance(reviewed, str):
+        return f"{REVIEWER_AGENT}がこの投稿の下書きをレビューした記録が無い（別の文書のレビューだった、記録に失敗した）。"
+    sent = _plain_text(body)
+    if sent == reviewed:
+        return None
+    return (f"本文が、{REVIEWER_AGENT}のレビューが終わった時点から変わった。次の違いはレビューを通っていない。\n"
+            f"{_shown_changes(reviewed, sent)}")
+
+
+def _record_reviewed_drafts(key: str, payload: dict) -> None:
+    """終わったレビュワーへの依頼文に書かれた下書きについて、終わった時点の文章を記録する。
+
+    同じレビュワーが再開されてもう一度終わっても、記録し直さない。再開の用件が別でも最初の依頼文は残るので、
+    その間に親のエージェントが書き足した文章まで、レビュー済みになるからである。
+    """
+    if not _confluence_path(key).exists():
+        return
+    reviewer = payload.get("agent_transcript_path")
+    entries = read_entries(reviewer)
+    messages = [entry["message"].get("content") for entry in entries
+                if entry.get("type") == "user" and isinstance(entry.get("message"), dict)]
+    requests = "\n".join(message for message in messages if isinstance(message, str))
+    state = read_json(_confluence_path(key))
+    for entry in state.values():
+        finished = entry.setdefault("reviewed_by", [])
+        if entry["draft"] in requests and reviewer not in finished:
+            finished.append(reviewer)
+            entry["reviewed_text"] = _plain_text(Path(entry["draft"]).read_text(encoding="utf-8"))
+    write_json(_confluence_path(key), state)
 
 
 def handle_post_tool_use_confluence(payload: dict) -> None:
@@ -1258,10 +1356,17 @@ def _decide_with_input(decision: str, updated_input: dict) -> None:
 
 
 def handle_reviewer_stop(payload: dict) -> None:
-    """jp-doc-reviewer の定義の Stop（SubagentStop に変わる）。動いているレビュワーが無くなったら、このセッションの写しを消す。"""
+    """jp-doc-reviewer の定義の Stop（SubagentStop に変わる）。
+
+    Confluence の下書きは、レビューが終わった時点の文章を記録する。記録に失敗したら、投稿の前に ask になる。
+    動いているレビュワーが無くなったら、このセッションの写しを消す。
+    """
     key = session_key(payload)
     with session_lock(key):
-        sources().release(key)
+        try:
+            _record_reviewed_drafts(key, payload)
+        finally:
+            sources().release(key)
 
 
 def _read_allowed(key: str) -> Optional[List[str]]:
