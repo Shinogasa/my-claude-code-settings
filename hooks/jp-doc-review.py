@@ -10,6 +10,7 @@ PR作成の前は jp-tech-reviewer、Confluence の投稿前は jp-doc-reviewer 
 import fcntl
 import functools
 import hashlib
+import html
 import importlib.util
 import json
 import os
@@ -86,6 +87,7 @@ LOCKFILE_NAMES = {
 }
 KANA = re.compile(r"[ぁ-ゖァ-ヺー]")
 JP_CHAR = re.compile(r"[ぁ-ゖァ-ヺー々一-鿿]")
+HTML_TAG = re.compile(r"</?[A-Za-z][^<>]*>")
 SUBMODULE_GITDIR = re.compile(r"\.git/modules/")
 PATH_LIKE = re.compile(r"[A-Za-z0-9_~./\-]+")
 UNSAFE_ID_CHARS = re.compile(r"[^A-Za-z0-9_-]")
@@ -927,6 +929,25 @@ def _remove_draft(value: object) -> None:
         Path(value).unlink(missing_ok=True)
 
 
+def _plain_text(body: str) -> str:
+    """本文から文章だけを取り出す。タグ・空白・JSON の書き方の違いは落とす。日本語を含むタグは、文章とみなして残す。"""
+    try:
+        parsed = json.loads(body)
+    except ValueError:
+        parsed = None
+    text = "\n".join(_json_strings(parsed)) if isinstance(parsed, (dict, list)) else body
+    text = HTML_TAG.sub(lambda tag: tag.group() if JP_CHAR.search(tag.group()) else "", text)
+    return re.sub(r"\s+", "", html.unescape(text))
+
+
+def _json_strings(value: object) -> List[str]:
+    if isinstance(value, dict):
+        return [text for key in sorted(value) for text in _json_strings(value[key])]
+    if isinstance(value, list):
+        return [text for item in value for text in _json_strings(item)]
+    return [value] if isinstance(value, str) else []
+
+
 def _confluence_reason(draft: Path) -> str:
     return (
         "Confluenceへ送る前に、日本語のレビューが要る。この投稿はまだ送っていない。\n"
@@ -967,7 +988,7 @@ def handle_pre_tool_use_confluence(payload: dict) -> None:
 
 
 def _handle_confluence(key: str, payload: dict, tool_name: str, post: ConfluencePost) -> None:
-    """1回目は止める。2回目はレビュワーの完了を確かめて通し、通した本文を記録する。
+    """1回目は止める。2回目はレビュワーの完了と、本文が今の下書きと同じ文章かを確かめて通し、通した本文を記録する。
 
     状態は、投稿が成功したとき（PostToolUse）に消す。投稿先のAPIが失敗したときは状態が残るので、
     同じ本文の再送はレビューをやり直さずに通す。本文が変わっていたら、ユーザーに確かめる。
@@ -995,6 +1016,14 @@ def _handle_confluence(key: str, payload: dict, tool_name: str, post: Confluence
     problem = _review_problem(payload, entry)
     if problem:
         _decide("ask", f"{problem}このまま{tool_name}で送ってよいかを確かめて。")
+        return
+    # 下書きは、レビュワーのほかに親のエージェントも直すので、1回目の本文ではなく今の中身と比べる。読めなければ例外になり、ask になる
+    draft_text = Path(entry["draft"]).read_text(encoding="utf-8")
+    if _plain_text(post.body) != _plain_text(draft_text):
+        _decide("ask", (
+            f"送ろうとした本文の文章が、{REVIEWER_AGENT}のレビューを通った下書き {entry['draft']} と違う。"
+            f"違う部分はレビューを通っていない。このまま{tool_name}で送ってよいかを確かめて。"
+        ))
         return
     write_json(_confluence_path(key), {**state, target: {**entry, "sent_digest": digest}})
     draft = entry.get("draft")
