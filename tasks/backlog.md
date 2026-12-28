@@ -177,10 +177,16 @@ ADR 0048 は成功の判定を2つ決めた。「未確認（読んだだけ）�
 `test_jp_doc_review_wiring` の `test_stop_runs_read_check_and_code_learning_check` と、
 `test_guard_dangerous_bash` の `test_omitted_refspec_with_simple_push_default_is_allowed` が候補になる。
 
-2026-12-22、PR #211 の作業中の `--all` で、`tests/test_jp_doc_review_hook.py` の
-`StateFileTests::test_parallel_first_posts_are_all_denied_and_recorded` が1回落ちた（3巡目で `'ask' != 'deny'`）。
-このテストは #211 では変えていない。単体で6回流したときと、`--all` を流し直したときは通った。落ちたときのマシンの負荷（load average）は22前後だった。
-負荷が高くてフックが制限時間に間に合わなかった、というのが今の仮説だが、確かめていない。
+`tests/test_jp_doc_review_hook.py` の `StateFileTests::test_parallel_first_posts_are_all_denied_and_recorded`（2026-12-18 と 12-22 に1回ずつ）と、
+`tests/test_check_rtk_exclusions.py` の `test_warns_when_option_form_rewritten`（2026-12-18 に1回）は、2026-12-28 に原因を確かめて直した。
+どちらも、負荷でフックが自分の時間の制限（5秒と4秒）を使い切ると、テストが期待しない判定を返していた。
+時間の制限を確かめないテストでは、テストの側で制限を延ばした（ブランチ `chore/weekly-cleanup-2026-12-28`）。
+
+2026-12-16 の `bash tests/run.sh` で、次の2件が1回ずつ落ちた。どちらも、単独で流すと通り、全件を流し直しても通った。
+会話記録に失敗の理由が残っていないので、原因は分かっていない。次に落ちたら、トレースバックを残す。
+
+- `test_codex_model_switch_runtime` の `test_new_begin_is_disabled_after_real_hook_delivery`
+- `test_jp_doc_review_hook` の `PrReaderStageTests::test_lookalike_dirs_and_modified_specs_skip_reader_stage`
 
 2026-12-12 に `test_jp_doc_review_hook.py` の `ReviewerDiffTests` で落ちた2件の原因は、フックの時間予算（既定5秒）だった。
 負荷で使い切ると、差分の代わりに「差分を書き出せなかった」が入る。テストの setUp で予算を固定して直した（fix/backlog-small-items）。
@@ -212,7 +218,9 @@ ADR 0048 は成功の判定を2つ決めた。「未確認（読んだだけ）�
 `brctl status` では、iCloud Drive の項目にアップロード待ち（`needs-sync-up`）が残っていた。アップロードを最後に試みたのは約2年前で、それ以来アップロードは進んでいなかった。
 その後、iCloud Drive にも `fileproviderd` にも手を加えないまま load average が7を切り、並列数6の `--all` が全件通った（2026-12-28 14:09 以降）。
 負荷の一部は、全件テストそのものと、同時に動いていた別のセッションの全件テストによるものだったと考えられるが、内訳は測っていない。
-`realpath` の結果を使い回せば判定が速くなる、というのは推測で、試していない。
+2026-12-28 に、フックの写しで `realpath` の結果をプロセスの中で使い回す形（`functools.lru_cache`）を試した。
+パス300個の入力で、`realpath` は約2万1千回から約5千回に、`lstat` は約40万回から約19万回に減った。
+判定にかかる時間の中央値は、別のマシン（論理12コア）で0.52秒から0.32秒に縮んだ。高負荷のときに8秒の制限に収まるかは確かめていないので、フックには入れていない。
 
 `hooks/guard-secret-read.py` を直すときは、次の点に注意する。
 
@@ -229,6 +237,9 @@ ADR 0048 は成功の判定を2つ決めた。「未確認（読んだだけ）�
 2026-12-27 に、フックの git の照会を3.5秒遅らせると、2種類の失敗がどちらも再現した。残る1件の原因も同じ3秒の制限だった。
 時間の制限を確かめないテストでは、テストの側で git の照会の制限を60秒に差し替えて直した（ブランチ `chore/dead-code-and-flaky-guard-tests`）。
 `TestSlowGitFailsClosed` は本番と同じ3秒の制限を確かめるので、制限を差し替えていない。このクラスのうち、フックがコマンドを通すことを確かめる2件は、高負荷で落ちる可能性が残る。
+
+`hooks/jp-doc-review.py` の時間切れの文面にも誤りがある。Confluence の検査とレビュワーの差分の書き出しでは予算が5秒なのに、文面には「時間予算（20秒）」と出る。
+`_remaining` が、`time_budget()` を既定値（PR 作成用の20秒）のまま呼んで秒数を書くためである。判定の結果には影響しない。
 
 **決めること**: 原因が分かっていない残りのテストについて、落ちる原因が分かったあと、直すか、並列から外すか、再実行で吸収するか。
 
