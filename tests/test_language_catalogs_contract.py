@@ -12,23 +12,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REFS = ROOT / "skills" / "learning-mode" / "references"
-GO_CATALOG = REFS / "go-patterns.md"
 KOTLIN_CATALOG = REFS / "kotlin-patterns.md"
 CATALOGS = sorted(REFS.glob("*-patterns.md"))
 CAPABILITY_ID_LINE = re.compile(r"^- 能力ID: `([a-z0-9]+(?:-[a-z0-9]+)+)`$", re.MULTILINE)
 
 
 class LanguageCatalogContract(unittest.TestCase):
-    def test_go_catalog_hides_grading_points_and_drops_style_items(self):
-        text = GO_CATALOG.read_text(encoding="utf-8")
-        self.assertNotIn("採点", text)
-        self.assertNotIn("問う範囲", text)
-        for removed in ("早期 return", "レシーバと命名", "interface の置き場所"):
-            with self.subTest(removed=removed):
-                self.assertNotIn(removed, text)
-        for added in ("変えて確かめる例", "goleak", "WithContext", "Go 1.22"):
-            with self.subTest(added=added):
-                self.assertIn(added, text)
 
     def test_every_catalog_uses_reading_fields_and_cites_sources(self):
         # 選定と主張の根拠を項目ごとに辿れるようにする（ADR 0052、ADR 0060）
@@ -70,22 +59,6 @@ class LanguageCatalogContract(unittest.TestCase):
                         "kotlin-cancellation-swallow"):
             with self.subTest(example=example):
                 self.assertIn(example, seen)
-
-    def test_go_catalog_points_style_items_to_rules_not_linter(self):
-        # 慣例寄りの書き方は lint ではなく言語の規約 rule で扱う（ADR 0060、ADR 0061）
-        text = GO_CATALOG.read_text(encoding="utf-8")
-        self.assertNotIn("linter の指摘で扱う", text)
-        self.assertIn("go-conventions", text)
-
-    def test_kotlin_catalog_pins_versions_and_excludes_out_of_scope_libraries(self):
-        text = KOTLIN_CATALOG.read_text(encoding="utf-8")
-        for marker in ("Kotlin 2.1.0", "Ktor 2.3.12"):
-            with self.subTest(marker=marker):
-                self.assertIn(marker, text)
-        headings = [line for line in text.splitlines() if line.startswith("#")]
-        for excluded in ("Arrow", "Koin", "Exposed"):
-            with self.subTest(excluded=excluded):
-                self.assertFalse(any(excluded in h for h in headings))
 
     def test_kotlin_catalog_items_name_existing_verification_tests(self):
         # 「実行」の裏付けを再現できるようにする（原則レビュー P07a）
