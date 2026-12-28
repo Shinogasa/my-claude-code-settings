@@ -1142,8 +1142,9 @@ def _record_reviewed_drafts(key: str, payload: dict) -> None:
     requests = "\n".join(message for message in messages if isinstance(message, str))
     state = read_json(_confluence_path(key))
     for entry in state.values():
-        if entry["draft"] in requests and entry.get("reviewed_by") != reviewer:
-            entry["reviewed_by"] = reviewer
+        finished = entry.setdefault("reviewed_by", [])
+        if entry["draft"] in requests and reviewer not in finished:
+            finished.append(reviewer)
             entry["reviewed_text"] = _plain_text(Path(entry["draft"]).read_text(encoding="utf-8"))
     write_json(_confluence_path(key), state)
 

@@ -1656,6 +1656,12 @@ class ConfluenceTests(HookCase):
         self.assertEqual(decision_of(self.pre(body, pageId="9", transcript=transcript)), "ask")
         # 新しく起動したレビュワーが見れば、書き足した文章もレビュー済みになる
         self.finish_review(self.draft_of(), agent="a2")
+        # その後の書き足しは、先に終わっていたどちらのレビュワーを再開してもレビュー済みにならない
+        later = body + "さらに足した。"
+        Path(self.draft_of()).write_text(later, encoding="utf-8")
+        for agent in ("a1", "a2"):
+            self.finish_review(self.draft_of(), agent=agent)
+            self.assertEqual(decision_of(self.pre(later, pageId="9", transcript=transcript)), "ask")
         self.assertEqual(self.pre(body, pageId="9", transcript=transcript), (0, {}, ""))
 
     def test_review_of_another_draft_does_not_cover_this_one(self):
