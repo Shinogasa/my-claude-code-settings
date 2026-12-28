@@ -102,6 +102,13 @@ def migrate_legacy_skills_parent(parent, repo_skills, repo_root):
     return [item.name for item in untracked]
 
 
+def local_marketplace_entry(repository):
+    """このリポジトリのフォルダを指すマーケットプレイスの (名前, extraKnownMarketplaces の値) を返す。"""
+    manifest_path = Path(repository) / ".claude-plugin" / "marketplace.json"
+    name = json.loads(manifest_path.read_text(encoding="utf-8"))["name"]
+    return name, {"source": {"source": "directory", "path": str(repository)}}
+
+
 def sha256_file(path):
     """ファイル内容の SHA-256 を16進数で返す。"""
     digest = hashlib.sha256()
@@ -213,6 +220,23 @@ def install_generated_file(staged, destination, expected_snapshot):
     quarantine_dir.rmdir()
 
 
+def backup_changed_generated_file(destination, recorded, host_root, home_root):
+    """destination が記録した内容から変わっていれば、host別backup配下へ写しを残し、そのパスを返す。
+
+    変わっていない、無い、記録が無いときは何もせず None を返す。写し先が既にあれば上書きせずに止める。
+    """
+    destination_path = Path(destination)
+    if not recorded or not destination_path.is_file() or matches_recorded(destination_path, recorded):
+        return None
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    backup = Path(backup_path(host_root, destination_path, timestamp, home_root))
+    if backup.exists() or backup.is_symlink():
+        raise RuntimeError(f"backup destination already exists: {backup}")
+    backup.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(destination_path, backup)
+    return backup
+
+
 def backup_conflict(source, backup, expected_snapshot):
     """競合pathを差し替え競合から守りながらbackupへ移す。"""
     source_path = Path(source)
@@ -263,8 +287,13 @@ def backup_conflict(source, backup, expected_snapshot):
         )
 
 
-def classify(source, destination, recorded, generated=False):
-    """destination の所有状態を missing/linked/managed-update/conflict に分類する。"""
+def classify(source, destination, recorded, generated=False, merged=False):
+    """destination の所有状態を missing/linked/managed-update/conflict に分類する。
+
+    merged は、既存の中身にテンプレートを重ねて作る生成物（settings.json）を表す。
+    setup が置いた記録があれば、その後に Claude Code などが書き込んでいても managed-update にする。
+    重ねるときに既存のキーを残すので、退避しなくても書き込まれた値は消えない（ADR 0041）。
+    """
     source_path = Path(source).resolve()
     destination_path = Path(destination)
     if not destination_path.exists() and not destination_path.is_symlink():
@@ -284,10 +313,8 @@ def classify(source, destination, recorded, generated=False):
         except OSError:
             pass
         return "conflict"
-    if (
-        recorded
-        and destination_path.is_file()
-        and matches_recorded(destination_path, recorded)
+    if recorded and destination_path.is_file() and (
+        merged or matches_recorded(destination_path, recorded)
     ):
         return "managed-update"
     return "conflict"
@@ -443,16 +470,18 @@ def compact_snapshot(path):
 
 
 def classify_targets(entries):
-    """(generated, state_path, source, destination) の列を、渡された順に分類する。
+    """(kind, state_path, source, destination) の列を、渡された順に分類する。
 
-    generated の対象だけ、前回の生成内容のchecksumを state から引いて判定に使う。
+    kind は "false"（リンク）、"true"（毎回作り直す生成物）、"merged"（既存の中身に重ねる生成物）。
+    生成物だけ、前回の生成内容のchecksumを state から引いて判定に使う。
     """
     results = []
-    for generated, state_path, source, destination in entries:
+    for kind, state_path, source, destination in entries:
+        generated = kind != "false"
         recorded = None
         if generated:
             recorded = load_state(state_path)["generated"].get(destination) or None
-        results.append(classify(source, destination, recorded, generated))
+        results.append(classify(source, destination, recorded, generated, merged=kind == "merged"))
     return results
 
 
@@ -522,11 +551,11 @@ def _groups(parser, values, size, name):
 def run_batch_command(parser, args):
     """一括処理サブコマンドを実行する。予期しない例外は従来どおりtracebackで落とす。"""
     if args.command == "classify-targets":
-        entries = [
-            (generated == "true", state_path, source, destination)
-            for generated, state_path, source, destination
-            in _groups(parser, args.values, 4, args.command)
-        ]
+        entries = []
+        for kind, state_path, source, destination in _groups(parser, args.values, 4, args.command):
+            if kind not in ("false", "true", "merged"):
+                parser.error(f"classify-targets の種類が不明です: {kind}")
+            entries.append((kind, state_path, source, destination))
         for classification in classify_targets(entries):
             print(classification)
         return 0

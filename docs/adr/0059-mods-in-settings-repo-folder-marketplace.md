@@ -1,7 +1,7 @@
 ---
 adr: 59
 date: 2026-12-03
-status: accepted
+status: accepted（マーケットプレイスの登録は0082で部分置換）
 ---
 
 # Claude Code の mod を設定リポジトリに置き、手元のフォルダのマーケットプレイスとして入れる
