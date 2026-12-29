@@ -94,6 +94,13 @@ class MergedPrHookTests(unittest.TestCase):
         reason = output["hookSpecificOutput"]["permissionDecisionReason"]
         self.assertTrue(reason.endswith(NOT_RUN_NOTE), reason)
 
+    def test_reason_says_to_split_switch_and_commit(self):
+        # フックは実行前のブランチを調べるので、切り替えとコミットを1つのコマンドにつなぐと、案内どおりでも止まる
+        _, output = self.run_hook("git switch -c next && git commit -m x", prs=[{"number": 12, "state": "MERGED", "url": "u"}])
+        self.assertEqual(self.decision(output), "deny")
+        reason = output["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertIn("切り替えとコミットは、別々のコマンドで実行して", reason)
+
     def test_commit_with_open_pr_passes(self):
         code, output = self.run_hook("git commit -m x", prs=[
             {"number": 12, "state": "MERGED", "url": "u"}, {"number": 13, "state": "OPEN", "url": "u"}])
