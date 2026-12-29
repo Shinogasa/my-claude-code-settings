@@ -560,7 +560,8 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 │   ├── hooks.json               #   Codex向けhookイベント定義
 │   └── plugin-policy.json       #   Codexで実行を許すpluginの方針
 ├── .claude/rules/               # このリポジトリでだけ読むルール（リンクしない）
-│   └── config-repo-worktree.md  #   本体とworktreeの使い分け
+│   ├── config-repo-worktree.md  #   本体とworktreeの使い分け
+│   └── design-doc-lifetime.md   #   設計書と計画の置き場所と寿命（試行中）
 ├── rules/                       # 常時適用ルール
 │   ├── learning-mode.md         #   学習モード（予想とのずれ）の場面と記録
 │   ├── proving-absence.md       #   「無い」と主張するときの形式
