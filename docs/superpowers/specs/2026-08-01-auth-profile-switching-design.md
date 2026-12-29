@@ -84,6 +84,22 @@ ccp      → claude --settings ~/.claude/settings.personal.json   → 個人ア�
 
 加えて採用方式は既存の会社PC設定を変更しないため、`CLAUDE.md` の「影響を最小化する」に沿う。
 
+採用方式は Shinogasa が 2026-08-02 に [PR #12](https://github.com/Shinogasa/my-claude-code-settings/pull/12) をマージして決めた。
+根拠にした情報は、「制約・前提の確認結果」の1〜4と、上の表の障害モードの比較である。
+
+### 作業ディレクトリで自動的に切り替えない理由
+
+採用方式では、利用者が起動のたびに `claude` と `ccp` を打ち分ける。打ち間違えると、意図と違う接続先で動く。
+この手間を無くす手段を 2026-12-29 に比べた。どちらも試しておらず、仕組みから判断した。
+採らないことは、AI が理由と一緒に提案し、Shinogasa が 2026-12-29 に了承した。
+
+| 手段 | 採らない理由 |
+|---|---|
+| シェルの関数で `claude` を包み、作業ディレクトリを見て `--settings` を付ける | 個人用と判定する範囲を誤ると、会社のコードが個人アカウントへ流れる。利用者は何も打ち分けないので、気づきにくい |
+| 個人のリポジトリごとに `.claude/settings.local.json` を置き、認証系 env を空文字列で上書きする | リポジトリごとに置く手間がかかる。git で管理しないファイルなので、新しい clone や worktree で置き忘れると、会社の接続先で動く |
+
+打ち間違いには、statusline のプロファイル表示で気づく。
+
 ### `settings.personal.json` のキーは `env.json.template` から導出する
 
 無効化すべきキーを手書きの第2テンプレートに持たせると、`env.json.template` にキーを足したとき
@@ -107,12 +123,3 @@ ccp      → claude --settings ~/.claude/settings.personal.json   → 個人ア�
 | `statusline.js` | `formatProfile()` 追加 + `buildEnvLine` に1行 |
 | `README.md` | 新セクション + 既存記述の改訂 |
 | `~/.claude/settings.json` | **変更しない** |
-
-## フォールバック（前提5が不成立だった場合）
-
-前提5は成立したので、この設計は使わない。
-
-`--settings` が user settings の env に勝てないなら設計を反転させる。`setup.sh` が LiteLLM env を
-`~/.claude/settings.json` ではなく `~/.claude/settings.litellm.json` に書き出し、会社用も
-`bin/ccw` 経由の `--settings` 注入にする。この場合 `claude` を素で叩くと個人アカウントに
-落ちるため、statusline のプロファイル表示が事故検知の生命線になる。
