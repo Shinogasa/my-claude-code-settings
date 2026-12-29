@@ -49,12 +49,16 @@ ANTHROPIC_BASE_URL=http://127.0.0.1:9 ANTHROPIC_AUTH_TOKEN=dummy \
 `claude --settings <X> auth status` は正しくパースされ、サブコマンド側も注入された env を読む
 （`claude doctor` が `ANTHROPIC_BASE_URL is set and does not point at api.anthropic.com` と報告する）。
 
-### 5. 未検証事項
+### 5. `--settings` の env は、user settings の env より優先される
 
-上記2は「シェル環境変数 vs `--settings`」で実証した。「`~/.claude/settings.json` の env vs
-`--settings`」は未実測（検証機に `.env` が無いため再現できなかった）。settings 階層上
-CLI 引数（優先度2）は user settings（優先度5）より上位なので成立する見込みだが、
-会社PCでの確認を要する。
+上記2は「シェル環境変数 vs `--settings`」で実証した。「user settings（`~/.claude/settings.json`）の env vs
+`--settings`」は、2026-12-29 に Claude Code 2.1.358 で確かめた。`CLAUDE_CONFIG_DIR` を使い捨てのフォルダに向け、
+そこの `settings.json` の `env` にダミーの値を書き、`settings.personal.json` を `--settings` で渡して `auth status` を実行した。
+
+| 使い捨ての `settings.json` の `env` に書いたキー | `authMethod` |
+|---|---|
+| `ANTHROPIC_BASE_URL` と `ANTHROPIC_AUTH_TOKEN`（`settings.personal.json` が空文字列で上書きする） | `"none"`（`env` を書かないときと同じ） |
+| `ANTHROPIC_API_KEY`（`settings.personal.json` が上書きしない） | `"api_key"`（user settings の `env` は読まれている） |
 
 ## 設計
 
@@ -104,7 +108,9 @@ ccp      → claude --settings ~/.claude/settings.personal.json   → 個人ア�
 | `README.md` | 新セクション + 既存記述の改訂 |
 | `~/.claude/settings.json` | **変更しない** |
 
-## フォールバック（未検証事項5が不成立だった場合）
+## フォールバック（前提5が不成立だった場合）
+
+前提5は成立したので、この設計は使わない。
 
 `--settings` が user settings の env に勝てないなら設計を反転させる。`setup.sh` が LiteLLM env を
 `~/.claude/settings.json` ではなく `~/.claude/settings.litellm.json` に書き出し、会社用も
