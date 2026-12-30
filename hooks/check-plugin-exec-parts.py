@@ -54,7 +54,8 @@ MANIFESTS = ("plugin.json", ".claude-plugin/plugin.json")
 
 # skill や command の本文に埋め込まれたコマンド。読み込んだ時点で、許可の確認も PreToolUse フックも通らずに動く。
 # `!` が行頭か空白の後にあるときだけ動く: https://code.claude.com/docs/en/skills#inject-dynamic-context
-EMBEDDED_COMMAND_RE = re.compile(r"(?:^|(?<=\s))!`([^`\n]+)`|^[ \t]*```!([^\n]*\n.*?)^[ \t]*```", re.MULTILINE | re.DOTALL)
+# 本体がどこまでを動く形とみなすかは一部しか書かれていないので、数え落とさないよう、広めに拾う
+EMBEDDED_COMMAND_RE = re.compile(r"(?:^|(?<=\s))!`([^`]+)`|```!(.*?)(?:```|\Z)", re.MULTILINE | re.DOTALL)
 
 Found = Dict[str, Dict[str, Set[str]]]
 

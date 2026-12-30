@@ -115,6 +115,10 @@ class CheckPluginExecParts(unittest.TestCase):
             "行頭": "!`touch marker`\n",
             "空白の後": "- 差分: !`touch marker`\n",
             "複数行のブロック": "```!\ntouch marker\n```\n",
+            "箇条書きの中のブロック": "- ```!\n  touch marker\n  ```\n",
+            "引用の中のブロック": "> ```!\n> touch marker\n> ```\n",
+            "閉じていないブロック": "```!\ntouch marker\n",
+            "改行を含む行内の形": "!`touch marker \\\n  second`\n",
         }
         for number, (name, text) in enumerate(cases.items()):
             with self.subTest(name):
