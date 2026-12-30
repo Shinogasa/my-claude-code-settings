@@ -595,7 +595,7 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 ├── bin/                         # CLIと起動ラッパー（PATHを通して使う）
 │   ├── ccp / cxp                #   個人アカウントで Claude Code / Codex CLI を起動する
 │   ├── claude-headless          #   親と同じプロファイルで claude -p を起動する
-│   ├── detect-parallel-sessions #   並列セッションの検出（終了コード2は「検出できなかった」）
+│   ├── detect-parallel-sessions #   並列セッションの検出と、作業中かどうかの表示（終了コード2は「検出できなかった」）
 │   ├── persona                  #   応答の口調を切り替える（personas/ → rules/persona.md）
 │   ├── learning-store.py        #   専用学習storeを操作するCLI（実装は learning_store/）
 │   ├── setup-state.py           #   setup.sh の分類・退避・リンク適用
