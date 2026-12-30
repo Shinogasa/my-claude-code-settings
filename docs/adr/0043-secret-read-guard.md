@@ -199,15 +199,15 @@ security-reviewer（2026-12-02）は、大きい問題は無いと報告した�
 
 ## 追記（2026-12-30）: 設定ファイルのトークンを、平文のまま残す
 
-目的は、`~/.claude/settings.json` にある `ANTHROPIC_AUTH_TOKEN` が漏れる危険を、ファイルの外へ移してまで減らすかを決めることである。
+目的は、`~/.claude/settings.json` にある `ANTHROPIC_AUTH_TOKEN` が漏れる危険を減らすために、このトークンをファイルの外へ移すかを決めることである。
 
-`ANTHROPIC_AUTH_TOKEN` は、平文のまま残す（案は AI が出し、利用者が選んだ）。読み取りは、`permissions.deny` とこのフックの両方が止める。
+`ANTHROPIC_AUTH_TOKEN` は、平文のまま残す（案は AI が出し、利用者が選んだ）。`~/.claude/settings.json` の読み取りは、`permissions.deny` とこのフックの両方が止める。
 
 `apiKeyHelper` でキーチェーンから渡す案は採らなかった。`setup.sh` の元データの `.env` にも同じ値があり、
 環境変数が無くなると、この値で会社用かを見分けている `statusline.js` も直すことになるためである。
 
-ファイルの中身がほかの経路で読まれると、トークンが漏れるリスクは残る。
-このファイルか `.env` からトークンが出た事例が1件でも見つかったら、`apiKeyHelper` への移行を検討し直す（この条件は AI が書いた）。
+`permissions.deny` とこのフックが止めない方法で `~/.claude/settings.json` の中身が読まれ、トークンが漏れるリスクは残る。
+`~/.claude/settings.json` か `.env` からトークンが出た事例が1件でも見つかったら、`apiKeyHelper` への移行を検討し直す（この条件は AI が書いた）。
 
 ## 追記（2026-12-30）: 守る範囲を自動レビューに伝えるファイルを作らない
 
