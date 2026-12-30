@@ -1,5 +1,5 @@
 #!/bin/bash
-# 同一リポジトリ・同一作業ディレクトリで動いている他の Claude セッションを検出する。
+# 同一リポジトリ・同一作業ツリーで動いている他の Claude セッションを検出する。
 #
 # 出力: JSON 配列。検出ゼロなら []
 #   [{"pid":1234,"cwd":"/path/to/repo","status":"idle","name":"作業内容 (ブランチ名)"}]
@@ -16,8 +16,10 @@
 #   2 = 検出できなかった。標準出力は空で、理由を標準エラーに出す
 #
 # 判定:
-#   git の common-dir が一致し、かつ作業ディレクトリも一致するものだけを衝突とみなす。
-#   common-dir が一致して作業ディレクトリが違う場合は worktree で分離済みなので出さない。
+#   git の common-dir が一致し、かつ作業ツリーのルートも一致するものだけを衝突とみなす。
+#   サブディレクトリで動くセッションも、同じ作業ツリーを共有しているので衝突に数える。
+#   common-dir が一致してルートが違う場合は worktree で分離済みなので出さない。
+#   パスの前方一致で比べないのは、本体の下の .claude/worktrees/ にある worktree を取り違えないため。
 #   common-dir は worktree から呼んでも本体と同じ値を返すため、同一リポジトリの
 #   判定キーとして使える。
 #
@@ -94,7 +96,8 @@ enumerate() {
 
 # `claude agents --json` の一覧。取れなければ空のままにする。
 # claude-headless を使うのは、素の claude だと呼び出し元のプロファイルと違う設定で動くため。
-# perl の alarm を使うのは、macOS に timeout コマンドが無いため。
+# perl で打ち切るのは、macOS に timeout コマンドが無いため。子のプロセスグループごと止めないと、
+# 残った孫プロセスが標準出力をつかんだままになり、$() が制限時間を過ぎても戻らない。
 agents=""
 load_agents() {
   local cmd raw
@@ -105,7 +108,14 @@ load_agents() {
   else
     cmd="${BASH_SOURCE[0]%/*}/claude-headless"
   fi
-  if raw=$(perl -e 'alarm shift; exec @ARGV or exit 127' \
+  if raw=$(perl -e '
+             my $limit = shift;
+             my $pid = fork // exit 127;
+             if (!$pid) { setpgrp(0, 0); exec @ARGV or exit 127 }
+             $SIG{ALRM} = sub { kill "KILL", -$pid; exit 124 };
+             alarm $limit;
+             waitpid $pid, 0;
+             exit($? ? 1 : 0)' \
              "${DETECT_PARALLEL_SESSIONS_AGENTS_TIMEOUT:-3}" "$cmd" agents --json 2>/dev/null) \
      && printf '%s' "$raw" | jq -e 'type == "array"' >/dev/null 2>&1; then
     agents="$raw"
@@ -133,7 +143,14 @@ main_root=""
 read -r main_root < <(git worktree list --porcelain 2>/dev/null)
 main_root="${main_root#worktree }"
 main_root=$(cd "$main_root" 2>/dev/null && pwd -P)
-my_root=$(git rev-parse --show-toplevel 2>/dev/null)
+
+# ディレクトリが属する作業ツリーのルート。.git の中などでルートが無ければ、そのディレクトリ自身
+tree_root() {
+  local top
+  top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || top="$1"
+  (cd "$top" 2>/dev/null && pwd -P)
+}
+my_root=$(tree_root "$my_cwd")
 
 # 自分自身と祖先の pid 集合を作る。
 # 直接親は sandbox で ps が拒否されても取れる PPID を使い、ps はそれより上を補完する。
@@ -163,8 +180,9 @@ while IFS=$'\t' read -r pid cwd; do
   [ "$common" = "$my_common" ] || continue
 
   real=$(cd "$cwd" 2>/dev/null && pwd -P) || continue
-  if [ "$real" != "$my_cwd" ]; then
-    [ "$real" = "$main_root" ] && [ "$my_root" != "$main_root" ] || continue
+  root=$(tree_root "$real")
+  if [ "$root" != "$my_root" ]; then
+    [ "$root" = "$main_root" ] || continue
     label=$(printf '%s' "${agents:-[]}" | jq -r --argjson pid "$pid" \
       '(first(.[] | select(.pid? == $pid)) // {})
        | [.status // "unknown", .name // empty] | join(", ")')

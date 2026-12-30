@@ -206,6 +206,35 @@ class TestAgentsList(unittest.TestCase):
         self.assertEqual([(s["pid"], s["status"]) for s in found], [(111, "unknown")])
         self.assertIn("状態を取れなかった", stderr)
 
+    def test_child_holding_the_output_does_not_delay_the_cut_off(self):
+        # exec しないラッパーでは、親を止めても子が出力をつかんだまま残る
+        started = time.monotonic()
+        found, stderr = self.detect([(111, self.repo)], "sleep 30\necho '[]'", timeout_sec="1")
+        self.assertLess(time.monotonic() - started, 20)
+        self.assertEqual([(s["pid"], s["status"]) for s in found], [(111, "unknown")])
+        self.assertIn("状態を取れなかった", stderr)
+
+    def test_session_in_subdirectory_shares_the_working_tree(self):
+        sub = self.repo / "sub"
+        other = self.repo / "other"
+        sub.mkdir()
+        other.mkdir()
+        for label, cwd in (("ルートから", self.repo), ("別のサブディレクトリから", other)):
+            with self.subTest(label):
+                found, _ = self.detect([(111, sub)], self.listing(self.agent(111, cwd=sub)), cwd=cwd)
+                self.assertEqual([(s["pid"], s["cwd"]) for s in found], [(111, str(sub.resolve()))])
+        with self.subTest("worktree から"):
+            found, stderr = self.detect([(111, sub)], self.listing(self.agent(111, cwd=sub)), cwd=self.worktree)
+            self.assertEqual(found, [])
+            self.assertIn("pid 111 (idle, 作業)", stderr)
+
+    def test_worktree_inside_the_main_tree_is_separated(self):
+        # .claude/worktrees/ の worktree は、パスでは本体の下にあるが、作業ツリーは別
+        nested = self.repo / ".claude" / "worktrees" / "x"
+        git(self.repo, "worktree", "add", "-q", "--detach", str(nested), "HEAD")
+        found, stderr = self.detect([(111, nested)], self.listing())
+        self.assertEqual((found, stderr), ([], ""))
+
     def test_worktree_run_warns_about_sessions_in_main_tree(self):
         found, stderr = self.detect(
             [(111, self.repo)], self.listing(self.agent(111, status="busy")), cwd=self.worktree)
