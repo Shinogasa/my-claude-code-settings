@@ -158,16 +158,20 @@ function buildRepoRow(data) {
   const prText = formatPr(data.pr);
   if (prText) segs.push({ id: 'pr', text: prText });
 
+  // mod auto-rename が読み込まれないと、名前は付かず知らせも出ない。今のブランチ名が無い名前と、
+  // 名前の無いセッションに印を付けて気づけるようにする（ADR 0079）
+  // worktree へ移った会話では project_dir が本体のままなので、今いる場所のブランチを見る
+  const sessionBranch = !projectDir || currentDirPath === projectDir ? git?.branch : getBranch(currentDirPath);
+  const isWorkBranch = sessionBranch && !DEFAULT_BRANCHES.includes(sessionBranch);
   if (sessionName) {
-    // mod auto-rename が読み込まれないと、名前は付かず知らせも出ない。今のブランチ名が無い名前に印を付けて気づけるようにする（ADR 0079）
-    // worktree へ移った会話では project_dir が本体のままなので、今いる場所のブランチを見る
-    const branch = !projectDir || currentDirPath === projectDir ? git?.branch : getBranch(currentDirPath);
-    const isStale = branch && !DEFAULT_BRANCHES.includes(branch) && !hasBranchName(sessionName, branch);
+    const isStale = isWorkBranch && !hasBranchName(sessionName, sessionBranch);
     segs.push({
       id: 'session',
       name: sessionName,
       render: n => (isStale ? `${C.yellow}📌⚠ ${n}${C.reset}` : `${C.dim}📌 ${n}${C.reset}`),
     });
+  } else if (isWorkBranch) {
+    segs.push({ id: 'session', text: `${C.yellow}📌⚠ 名前なし${C.reset}` });
   }
   if (agent) segs.push({ id: 'agent', text: `${C.magenta}🤝 ${agent}${C.reset}` });
 
