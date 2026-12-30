@@ -193,7 +193,7 @@ Core i5-8500 のマシンが混んでいるときに、判定が8秒の制限に
 
 ### 全件テストを流す回数が減ったかを数える（2027-01-27 以降）
 
-文書だけの変更で流し直しを求めないようにし、日本語レビューの直しを先に済ませる順番にした（ADR 0081）。
+テストが読まない `docs/`・`tasks/` の文書だけの変更では、流し直しを求めないようにし、日本語レビューの直しを先に済ませる順番にした（ADR 0081）。
 順番は文章で伝えるだけなので、守られていない可能性がある。導入の1か月後に、会話記録で効果を確かめる。
 
 - 数えるもの: PR 1本あたりの、PR 作成までの全件テストの回数。導入前は約2.2回（267回 / 120本）
@@ -229,30 +229,16 @@ Core i5-8500 のマシンが混んでいるときに、判定が8秒の制限に
 設計は `docs/superpowers/specs/2026-10-01-jp-doc-review-design.md`、判断の経緯はADR 0024・0025・0032・0078。
 最初の実装はClaude Codeだけを対象にした。
 
-### 軽いレビュワー（ADR 0078）を5回使った後の確認
+### 長い文書の PR 前レビューを `jp-doc-reviewer` に戻す
 
-PR作成時の日本語レビューを `jp-tech-reviewer` に替えた。設計書（`docs/superpowers/specs/2026-12-23-jp-doc-review-light-design.md`）の成功の条件の3・5・7を、
-マージ後の最初の5回で確かめる。
+2026-12-30 に Shinogasa が、長い文書のレビューを `jp-doc-reviewer` に戻すと決めた（ADR 0078 の「マージ後の確認」）。
+今の `hooks/jp-doc-review.py` は、文書の長さによらず `jp-tech-reviewer` の起動を求める。
 
-- 質: 意味を変えた直しが0件か。読み違えにつながる見落としが見つかった回が、5回のうち1回以下か
+材料: 直近の、Markdown を変えた PR 57本で、1本の PR の中で最も多く足した文書の日本語（ひらがな・カタカナ・漢字）の文字数を数えた。
+中央値は674文字で、1000文字以上が19本、2000文字以上が12本、3000文字以上が10本だった。
+見落としがあった文書のうち、PR #233 の設計書は3373文字だった。
 
-2026-12-29 に、会話記録と PR から費用と PR 本文を確かめた。どちらも条件を満たした。
-
-- 費用: 5本の PR の中央値は0.54ドルで、条件の0.6ドル以下に収まった
-- PR 本文: レビュワーの報告から、PR 本文への直しを19か所抜き出して照合した。19か所とも、PR の本文に残っていた
-
-| 回 | PR | 費用 | 直した本文を使ったか | 意味を変えた直し | 見落とし |
-|---|---|---|---|---|---|
-| 1 | #225 | 1.05ドル（レビュワーを2回起動した） | 使った | | |
-| 2 | #229 | 0.51ドル | 使った | | |
-| 3 | #230 | 0.54ドル | 使った | | |
-| 4 | #232 | 0.45ドル | 使った | | |
-| 5 | #233 | 0.68ドル | 使った | | |
-
-残るのは質の確認である。Shinogasa が5本の PR の文書を読み、表の右の2列を埋める。
-
-**決めること**: 質の条件を満たさなかったら、長い文書だけ `jp-doc-reviewer` に戻すか。
-**着手条件**: なし。5本の PR はそろっている。
+**決めること**: 長い文書の境目（足した日本語の文字数か、文書の種類か）。長い文書と短い文書が両方ある PR で、レビュワーを2つ起動するか。
 
 ### P2: 日本語文書レビューで、実機ではまだ確かめていない点
 
@@ -586,16 +572,20 @@ medium と high を比べて測るか。差が出た作業だけ、`effort:` を
 | `git push --dry-run`（SSH） | 失敗 | 成功 | `excludedCommands` に `git push *` と `rtk git push *` |
 | `gh repo view` | 失敗 | 成功 | `excludedCommands` に `gh *` |
 | `uv run --with pytest` | 失敗 | 成功 | `allowWrite` に `~/.cache/uv`、`allowedDomains` に `pypi.org` と `files.pythonhosted.org` |
-| `git switch -c`・`git commit` | 試していない | 失敗 | - |
+| `git switch -c` | 試していない | 成功 | `allowRead` に `~/.gitconfig.local` |
+| `git commit`（SSH 鍵で署名） | 試していない | 成功 | 上の `allowRead` と、`excludedCommands` に `git commit *` と `rtk git commit *` |
 | ホーム直下への書き込み、許可していないサイトへの接続 | 失敗（狙いどおり） | 試していない | - |
 
 - `git push *` だけでは、push は制限の外に出なかった。`rtk` のフックがコマンドを `rtk git push` に書き換えるためと見ている
-- `git switch` と `git commit` は、`~/.gitconfig.local` を読めずに失敗した。読み取りを禁じたのは、`permissions.deny` の `Read(~/.gitconfig.local)` と見ている。
-  試したのは2つだけだが、同じ設定ファイルを読むほかの `git` のコマンドも、制限の中では使えないと見ている
+- `allowRead` を足す前は、`git switch` と `git commit` が `~/.gitconfig.local` を読めずに失敗した。`permissions.deny` の `Read(~/.gitconfig.local)` が、sandbox の読み取り禁止にも足されるためである。
+  同じパスを `allowRead` に書くと、`permissions.deny` を残したまま `git switch` が成功した
+- `allowRead` だけでは、`git commit` は `Couldn't get agent socket?` で失敗した。署名に使う ssh-agent のソケットに、sandbox の中から接続できないためと見ている。
+  `git commit` を制限の外に出すと、pre-commit のフックも制限の外で動く
 - 制限の外に出したコマンドは守られない。auto mode では、`allowUnsandboxedCommands` を `false` にしないと、失敗したコマンドを確認なしで制限の外で再実行できる
 
-**決めること**: `~/.gitconfig.local` をどうするか。コマンドからの読み取りを許すか、git が要る設定と secret を別のファイルに分けるか、sandbox を採用しないか。
-許すなら、このファイルに secret が無いことを、先に本人が確かめる。
+2026-12-30 に Shinogasa は、`~/.gitconfig.local` にトークンやパスワードが無いことを確かめた。書いてある鍵は公開鍵（`signingkey = ssh-ed25519 …`）である。
+
+**決めること**: 上の設定で sandbox を有効にするか。`git commit` は、制限の外に出すか、`allowUnixSockets` で ssh-agent のソケットだけを許すか（後者は試していない）。
 **残る確認**: フックは sandbox の外で動くと公式の文書にあるが、`setup.sh` と全件テストが sandbox の中で通るかは試していない。
 
 ### P3: `env.json.template` から消した環境変数キーも、settings.json から消す
