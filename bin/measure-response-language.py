@@ -8,6 +8,7 @@
 エージェントからの読み取りを止めるので、ユーザーが端末（Claude Codeでは `!`）で実行する。
 
 数える単位は、メインの会話（サブエージェントを除く）のアシスタントの text ブロック1つ。
+APIエラーの表示もアシスタントの発言として記録されるが、Claudeが書いた文章ではないので数えない。
 - 場面: 同じターンの後ろにツール呼び出しが続くものを「途中経過」、続かないものを「ターン末」とする
 - 直前: その text より前で最後に来た、ユーザー発言・ツール結果・ハーネスの通知（タグで始まる発言）のどれか。圧縮の後かどうかも別に数える
 - 前後は会話記録の timestamp（UTC）と --since を、UTC の日時にそろえて比べて分ける。--since に日付だけを渡すと、その日の
@@ -194,7 +195,7 @@ def measure(path: Path):
             entry = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if not isinstance(entry, dict) or entry.get("isSidechain"):
+        if not isinstance(entry, dict) or entry.get("isSidechain") or entry.get("isApiErrorMessage"):
             continue
         kind = entry.get("type")
         if kind == "system" and entry.get("subtype") == "compact_boundary":
@@ -266,7 +267,7 @@ def measure_hook(path: Path):
             entry = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if not isinstance(entry, dict) or entry.get("isSidechain"):
+        if not isinstance(entry, dict) or entry.get("isSidechain") or entry.get("isApiErrorMessage"):
             continue
         at = entry.get("timestamp") or ""
         if entry.get("type") == "assistant":

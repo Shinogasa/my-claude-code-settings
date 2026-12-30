@@ -352,6 +352,23 @@ class LanguageHookTests(unittest.TestCase):
         self.assertEqual(self.kinds(*start, self.say(f"了解。\n{ENGLISH}\n{ENGLISH}")), ["other"])
 
 
+class ApiErrorTests(TranscriptTestCase):
+    """APIエラーの表示は、アシスタントの発言として記録されるが、Claudeが書いた文章ではない。"""
+
+    def test_api_error_messages_are_not_counted(self):
+        self.session("a", [
+            prompt("やって", "2026-12-20T00:00:00Z"),
+            say("終わったよ。", "2026-12-20T00:01:00Z"),
+            feedback("証拠が無い", "2026-12-20T00:02:00Z"),
+            say(ENGLISH, "2026-12-20T00:03:00Z", isApiErrorMessage=True),
+            prompt("日本語で続けて", "2026-12-20T00:04:00Z"),
+        ])
+        output = self.run_script("--since", "2026-12-17")
+        self.assertIn("後 応答 1 英語 0 ", output)
+        self.assertIn("後 言語フック 指示し直し 0 差し戻し（報告） 0 差し戻し（問い） 0 "
+                      "別のフックの差し戻し 1 検査されずに通った英語 0 ", output)
+
+
 class LanguageHookOutputTests(TranscriptTestCase):
     """件数の行と、前後の期間をそろえる --window-days。"""
 
