@@ -12,6 +12,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -104,6 +105,147 @@ class TestCollisionDetection(unittest.TestCase):
     def test_nonexistent_cwd_is_skipped(self):
         found = run_detect(self.repo, [("111", "/no/such/dir")], self_pid="999")
         self.assertEqual(found, [])
+
+
+class TestAgentsList(unittest.TestCase):
+    """`claude agents --json` の一覧から状態と名前を足し、pgrep に出ないセッションも拾う。
+
+    一覧を返すコマンドは DETECT_PARALLEL_SESSIONS_AGENTS_CMD で偽物に差し替える。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.repo = make_repo(cls._tmp.name, "repo")
+        cls.other = make_repo(cls._tmp.name, "other")
+        cls.worktree = Path(cls._tmp.name) / "wt"
+        git(cls.repo, "worktree", "add", "-q", "--detach", str(cls.worktree), "HEAD")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
+
+    def detect(self, processes, agents_script, cwd=None, timeout_sec="60", **extra_env):
+        """processes を pgrep の結果として、agents_script を一覧のコマンドとして実行する。"""
+        base = Path(tempfile.mkdtemp(dir=self._tmp.name))
+        fixture = base / "sessions.tsv"
+        fixture.write_text("".join(f"{pid}\t{path}\n" for pid, path in processes))
+        command = base / "agents"
+        command.write_text(f"#!/bin/bash\n{agents_script}\n")
+        command.chmod(0o755)
+        env = dict(os.environ)
+        env.pop("CLAUDE_CODE_SESSION_ID", None)
+        env.update(
+            DETECT_PARALLEL_SESSIONS_FIXTURE=str(fixture),
+            DETECT_PARALLEL_SESSIONS_AGENTS_CMD=str(command),
+            # 時間の制限を確かめないテストが、マシンの負荷で落ちないように延ばす
+            DETECT_PARALLEL_SESSIONS_AGENTS_TIMEOUT=timeout_sec,
+            **extra_env,
+        )
+        result = subprocess.run(
+            ["bash", str(DETECT), "--self-pid", "999"],
+            capture_output=True, text=True, cwd=str(cwd or self.repo), env=env, timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout), result.stderr
+
+    def listing(self, *agents):
+        return f"cat <<'JSON'\n{json.dumps(list(agents), ensure_ascii=False)}\nJSON"
+
+    def agent(self, pid, cwd=None, **fields):
+        return {"pid": pid, "cwd": str(cwd or self.repo), "status": "idle", "name": "作業", **fields}
+
+    def test_status_and_name_are_added(self):
+        name = '検出の"表示"\tを直す (feat/x)'
+        found, stderr = self.detect(
+            [(111, self.repo)], self.listing(self.agent(111, status="busy", name=name)))
+        self.assertEqual(found, [
+            {"pid": 111, "cwd": str(self.repo.resolve()), "status": "busy", "name": name}])
+        self.assertEqual(stderr, "")
+
+    def test_session_only_in_list_is_detected(self):
+        # バックグラウンドのセッションはプロセス名が違い、pgrep -x claude に出ない
+        found, _ = self.detect([], self.listing(self.agent(222, kind="background")))
+        self.assertEqual([(s["pid"], s["status"]) for s in found], [(222, "idle")])
+
+    def test_session_only_in_processes_is_unknown(self):
+        found, _ = self.detect([(111, self.repo)], self.listing())
+        self.assertEqual([(s["pid"], s["status"], s["name"]) for s in found], [(111, "unknown", None)])
+
+    def test_list_entries_without_process_or_in_other_places_are_ignored(self):
+        stopped = self.agent(0, state="blocked")
+        del stopped["pid"]
+        found, _ = self.detect([], self.listing(
+            stopped, self.agent(333, cwd=self.other), self.agent(444, cwd=self.worktree)))
+        self.assertEqual(found, [])
+
+    def test_own_session_in_list_is_excluded(self):
+        # ps が使えず祖先をたどれない環境でも、セッション ID で自分を除く
+        found, _ = self.detect(
+            [(111, self.repo)],
+            self.listing(self.agent(111, sessionId="me"), self.agent(222, sessionId="other")),
+            CLAUDE_CODE_SESSION_ID="me")
+        self.assertEqual([s["pid"] for s in found], [222])
+
+    def test_unavailable_list_falls_back_to_unknown(self):
+        for label, script in (
+            ("失敗", "exit 1"),
+            ("JSON でない", "echo oops"),
+            ("配列でない", "echo '{}'"),
+            ("空", "true"),
+        ):
+            with self.subTest(label):
+                found, stderr = self.detect([(111, self.repo)], script)
+                self.assertEqual([(s["pid"], s["status"]) for s in found], [(111, "unknown")])
+                self.assertIn("状態を取れなかった", stderr)
+
+    def test_slow_list_is_cut_off(self):
+        started = time.monotonic()
+        found, stderr = self.detect([(111, self.repo)], "exec sleep 60", timeout_sec="1")
+        self.assertLess(time.monotonic() - started, 40)
+        self.assertEqual([(s["pid"], s["status"]) for s in found], [(111, "unknown")])
+        self.assertIn("状態を取れなかった", stderr)
+
+    def test_child_holding_the_output_does_not_delay_the_cut_off(self):
+        # exec しないラッパーでは、親を止めても子が出力をつかんだまま残る
+        started = time.monotonic()
+        found, stderr = self.detect([(111, self.repo)], "sleep 30\necho '[]'", timeout_sec="1")
+        self.assertLess(time.monotonic() - started, 20)
+        self.assertEqual([(s["pid"], s["status"]) for s in found], [(111, "unknown")])
+        self.assertIn("状態を取れなかった", stderr)
+
+    def test_session_in_subdirectory_shares_the_working_tree(self):
+        sub = self.repo / "sub"
+        other = self.repo / "other"
+        sub.mkdir()
+        other.mkdir()
+        for label, cwd in (("ルートから", self.repo), ("別のサブディレクトリから", other)):
+            with self.subTest(label):
+                found, _ = self.detect([(111, sub)], self.listing(self.agent(111, cwd=sub)), cwd=cwd)
+                self.assertEqual([(s["pid"], s["cwd"]) for s in found], [(111, str(sub.resolve()))])
+        with self.subTest("worktree から"):
+            found, stderr = self.detect([(111, sub)], self.listing(self.agent(111, cwd=sub)), cwd=self.worktree)
+            self.assertEqual(found, [])
+            self.assertIn("pid 111 (idle, 作業)", stderr)
+
+    def test_worktree_inside_the_main_tree_is_separated(self):
+        # .claude/worktrees/ の worktree は、パスでは本体の下にあるが、作業ツリーは別
+        nested = self.repo / ".claude" / "worktrees" / "x"
+        git(self.repo, "worktree", "add", "-q", "--detach", str(nested), "HEAD")
+        found, stderr = self.detect([(111, nested)], self.listing())
+        self.assertEqual((found, stderr), ([], ""))
+
+    def test_worktree_run_warns_about_sessions_in_main_tree(self):
+        found, stderr = self.detect(
+            [(111, self.repo)], self.listing(self.agent(111, status="busy")), cwd=self.worktree)
+        # 配列に混ぜると、SessionStart フックが衝突として数える
+        self.assertEqual(found, [])
+        self.assertIn("本体の作業ツリー", stderr)
+        self.assertIn("pid 111 (busy, 作業)", stderr)
+
+    def test_worktree_run_is_silent_without_sessions_in_main_tree(self):
+        found, stderr = self.detect([], self.listing(), cwd=self.worktree)
+        self.assertEqual((found, stderr), ([], ""))
 
 
 # 検出できなかったときの終了コード。「いない」(0 と []) と区別する。
