@@ -169,6 +169,14 @@ class SplitDiffsTests(unittest.TestCase):
                 # YAML の字下げは入れ子で、コードブロックではない
                 self.assertGreater(len(self.split(file_diff("a.yaml", "", code))), 1)
 
+    def test_consecutive_blank_lines_in_an_indented_code_block_are_not_cut(self):
+        for blank in ("\n\n\n", "\n\n\n\n", "\n    \n\n"):
+            with self.subTest(blank=blank):
+                code = blank.join(["    " + TEN * 8] * 4) + "\n"
+                self.assertEqual(len(self.split(file_diff("a.md", "", code))), 1)
+                # 字下げしていない段落どうしは、空行が続いても切れる
+                self.assertEqual(len(self.split(file_diff("a.md", "", code.replace("    ", "")))), 4)
+
     def test_empty_range_starts_at_the_line_before(self):
         # unified diff では、行数が0の範囲の開始行は、挿入する位置の直前の行を指す
         new = "intro\n\n" + "".join(f"{TEN * 8}\n\n" for _ in range(4)) + "end\n"

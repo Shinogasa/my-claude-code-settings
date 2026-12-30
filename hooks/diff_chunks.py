@@ -113,11 +113,13 @@ def _cuts(text: str, markdown: bool) -> Set[int]:
     fence = ""
     after_blank = False
     for number, line in enumerate(text.split("\n"), 1):
+        blank = not line.strip()
+        # 空行の前では切らない（空行が続くとき、次に何が来るかがまだ分からない）。
         # Markdown の字下げした行は、コードブロックかリストの続きなので、空行の後でも切らない
-        starts_block = after_blank and not (markdown and INDENTED.match(line))
+        starts_block = after_blank and not blank and not (markdown and INDENTED.match(line))
         if not fence and (starts_block or (markdown and HEADING.match(line))):
             cuts.add(number)
-        after_blank = not line.strip()
+        after_blank = blank
         match = FENCE.match(line)
         if match and not fence:
             fence = match[1]
