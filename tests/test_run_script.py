@@ -2,7 +2,9 @@
 """tests/run.sh が組み立てるテスト実行コマンドの契約を検証する。"""
 
 import os
+import shutil
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -67,6 +69,57 @@ class RunScriptTests(unittest.TestCase):
         result = dry_run("--fast")
         self.assertEqual(result.returncode, 2)
         self.assertIn("Usage:", result.stderr)
+
+
+class FailureLogTests(unittest.TestCase):
+    """失敗したときの出力を残す。たまにしか落ちないテストの原因を、後から調べられるようにするため。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name) / "repo"
+        (self.root / "tests").mkdir(parents=True)
+        shutil.copy(SCRIPT, self.root / "tests" / "run.sh")
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.logs = self.root / ".git" / "test-failures"
+
+    def run_tests(self, *args: str, passing: bool) -> subprocess.CompletedProcess[str]:
+        (self.root / "tests" / "test_sample.py").write_text(
+            "import unittest\n\n\nclass Sample(unittest.TestCase):\n"
+            f"    def test_sample(self):\n        self.assertTrue({passing}, '目印の失敗')\n",
+            encoding="utf-8")
+        # uv の無い PATH にして、一時環境を作らずに unittest で流す
+        env = dict(os.environ, PATH="/usr/bin:/bin")
+        return subprocess.run(["bash", "tests/run.sh", *args], cwd=self.root, env=env,
+                              text=True, capture_output=True, check=False)
+
+    def test_failure_output_is_kept_and_its_path_is_shown(self):
+        for args in ((), ("--all",)):
+            with self.subTest(args=args):
+                shutil.rmtree(self.logs, ignore_errors=True)
+                result = self.run_tests(*args, passing=False)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("目印の失敗", result.stdout)
+                (log,) = self.logs.glob("*.log")
+                self.assertIn("目印の失敗", log.read_text(encoding="utf-8"))
+                self.assertIn(log.name, result.stderr)
+
+    def test_success_leaves_no_log(self):
+        result = self.run_tests(passing=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(list(self.logs.glob("*.log")), [])
+
+    def test_old_logs_are_pruned(self):
+        self.logs.mkdir()
+        for number in range(25):
+            old = self.logs / f"old-{number:02}.log"
+            old.write_text("", encoding="utf-8")
+            os.utime(old, (number, number))
+        self.run_tests(passing=False)
+        names = {path.name for path in self.logs.glob("*.log")}
+        self.assertEqual(len(names), 20)
+        self.assertIn("old-24.log", names)
+        self.assertNotIn("old-00.log", names)
 
 
 if __name__ == "__main__":

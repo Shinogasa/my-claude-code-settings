@@ -61,8 +61,33 @@ if [ "$DRY_RUN" = true ]; then
   exit 0
 fi
 
+# 失敗したときの出力を残す数。古いものから消す
+KEPT_FAILURE_LOGS=20
+
+# 引数のコマンドを流し、失敗したら出力をファイルに残す。たまにしか落ちないテストの原因を、後から調べるため。
+# worktreeを消しても残るように、本体と共有する .git の下に置く
+run_keeping_failure_log() {
+  local dir log status=0
+  dir="$(git rev-parse --git-common-dir)/test-failures"
+  mkdir -p "$dir"
+  log="$dir/$(date +%Y%m%d-%H%M%S)-$$.log"
+  "$@" 2>&1 | tee "$log" || status=$?
+  if [ "$status" -eq 0 ]; then
+    rm -f "$log"
+    return 0
+  fi
+  echo "失敗したテストの出力を残した: $log" >&2
+  # shellcheck disable=SC2012 # 名前は上の行で作った形だけなので、ls の出力を行で扱える
+  ls -t "$dir"/*.log | tail -n "+$((KEPT_FAILURE_LOGS + 1))" | while IFS= read -r old; do
+    rm -f "$old"
+  done
+  return "$status"
+}
+
 if [ "$INCLUDE_SLOW" = false ]; then
-  exec "${COMMAND[@]}"
+  STATUS=0
+  run_keeping_failure_log "${COMMAND[@]}" || STATUS=$?
+  exit "$STATUS"
 fi
 
 # PR作成時のhook（hooks/require-full-tests-before-pr.py）が、このファイル名と目印を見る
@@ -90,7 +115,7 @@ fi
 
 STARTED_AT="$(clean_head)"
 STATUS=0
-"${COMMAND[@]}" || STATUS=$?
+run_keeping_failure_log "${COMMAND[@]}" || STATUS=$?
 if [ "$STATUS" -ne 0 ]; then
   exit "$STATUS"
 fi

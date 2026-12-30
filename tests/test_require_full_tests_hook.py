@@ -144,7 +144,7 @@ class RunScriptStampTests(unittest.TestCase):
         result = run_all_without_uv(repository, self.base)
         self.assertNotEqual(result.returncode, 0, result.stderr)
         self.assertFalse(stamp_path(repository).exists())
-        self.assertIn("\nOK\n", result.stderr)  # 落ちたのはテストではなく見張り
+        self.assertIn("\nOK\n", result.stdout)  # 落ちたのはテストではなく見張り
         for text in expected:
             self.assertIn(text, result.stderr)
         return result.stderr

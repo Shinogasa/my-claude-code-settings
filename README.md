@@ -857,6 +857,8 @@ bash tests/run.sh --all    # 全件（約1分）
 bash tests/run.sh --dry-run --all  # 実行するコマンドを表示するだけ
 ```
 
+テストが落ちると、出力を `.git/test-failures/` に残す（新しいものから20件）。
+
 未コミットの変更が無い状態で `--all` が通ると、HEADを `.git/tests-all-passed` に記録する。
 PR作成時のhookはこの記録とHEADを照らし合わせ、一致しなければ `gh pr create` を止める。
 ただし、記録の後の変更が `docs/`・`tasks/` の中の、テストが読まないファイルだけなら止めない（ADR 0081）。
