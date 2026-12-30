@@ -3,7 +3,7 @@
 
 pstack などの cursor-plugins のプラグインは、自動更新で上流の変更が審査なしに入る。
 skills と agents の文面の変化は受け入れるが、このマシンでコードを動かす部品（フック・モニタ・MCP サーバー・
-LSP サーバー・bin/・mod・workflow）が足されたときは気づきたい。そこで、キャッシュの今入っている版の部品を、
+LSP サーバー・bin/・mod・workflow・Markdown に埋め込まれたコマンド）が足されたときは気づきたい。そこで、キャッシュの今入っている版の部品を、
 確かめ済みの記録（STATE_FILE）と比べ、記録に無い部品があれば警告する。
 警告は、--accept で印を付けるまで、セッションを始めるたびに出る。
 
@@ -17,8 +17,10 @@ cursor-plugins が入っていないと見分けられたときだけ、何も�
 
 設計: docs/superpowers/specs/2026-12-11-pstack-update-watch-design.md
 """
+import hashlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Dict, List, Set, Tuple
@@ -50,7 +52,38 @@ MANIFEST_KINDS = (
 )
 MANIFESTS = ("plugin.json", ".claude-plugin/plugin.json")
 
+# skill や command の本文に埋め込まれたコマンド。読み込んだ時点で、許可の確認も PreToolUse フックも通らずに動く。
+# `!` が行頭か空白の後にあるときだけ動く: https://code.claude.com/docs/en/skills#inject-dynamic-context
+EMBEDDED_COMMAND_RE = re.compile(r"(?:^|(?<=\s))!`([^`\n]+)`|^[ \t]*```!([^\n]*\n.*?)^[ \t]*```", re.MULTILINE | re.DOTALL)
+
 Found = Dict[str, Dict[str, Set[str]]]
+
+
+def embedded_commands(version_dir: Path) -> Tuple[Set[str], List[str]]:
+    """Markdown に埋め込まれたコマンドの種類の名前と、確かめられなかった理由の一覧。
+
+    コマンドごとに別の名前にして、確かめ済みのファイルに別のコマンドが足されても気づけるようにする。
+    警告は会話にも入るので、上流が書いたコマンドの文字列は出さず、ハッシュで表す。
+    skill の置き場所は plugin.json で変えられるので、場所を絞らずにすべての .md を見る。
+    """
+    kinds: Set[str] = set()
+    problems: List[str] = []
+    walk_errors: List[OSError] = []
+    for folder, _, names in os.walk(version_dir, onerror=walk_errors.append):
+        for name in names:
+            if not name.lower().endswith(".md"):
+                continue
+            path = Path(folder) / name
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace")
+            except OSError as error:
+                problems.append(f"{path} を読めない（{error}）")
+                continue
+            for match in EMBEDDED_COMMAND_RE.finditer(text):
+                digest = hashlib.sha256((match.group(1) or match.group(2)).encode("utf-8")).hexdigest()[:12]
+                kinds.add(f"埋め込みコマンド {path.relative_to(version_dir)} [{digest}]")
+    problems.extend(f"{error.filename} を読めない（{error}）" for error in walk_errors)
+    return kinds, problems
 
 
 def parts_in(version_dir: Path) -> Tuple[Set[str], List[str]]:
@@ -81,7 +114,8 @@ def parts_in(version_dir: Path) -> Tuple[Set[str], List[str]]:
         experimental = manifest.get("experimental")
         if isinstance(experimental, dict) and "monitors" in experimental:
             kinds.add("monitors")
-    return kinds, problems
+    embedded, unread = embedded_commands(version_dir)
+    return kinds | embedded, problems + unread
 
 
 def scan(plugins_dir: Path) -> Tuple[Found, List[str]]:

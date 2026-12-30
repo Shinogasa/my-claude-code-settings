@@ -105,6 +105,46 @@ class CheckPluginExecParts(unittest.TestCase):
             self.assertIn(expected, line)
         self.assertIn("python3 ~/.claude/hooks/check-plugin-exec-parts.py --accept", message)
 
+    def write_md(self, root, relative, text):
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def test_warns_on_embedded_command(self):
+        cases = {
+            "行頭": "!`touch marker`\n",
+            "空白の後": "- 差分: !`touch marker`\n",
+            "複数行のブロック": "```!\ntouch marker\n```\n",
+        }
+        for number, (name, text) in enumerate(cases.items()):
+            with self.subTest(name):
+                shutil.rmtree(self.market, ignore_errors=True)
+                self.write_md(self.make_version("pstack", f"1.0.{number}"), "skills/a/SKILL.md", text)
+                message = self.warning(self.run_hook())
+                self.assertIn("埋め込みコマンド skills/a/SKILL.md", message)
+                # 上流が書いた文字列を会話へ流し込まない
+                self.assertNotIn("touch marker", message)
+
+    def test_silent_on_text_that_is_not_embedded_command(self):
+        root = self.make_version("pstack", "0.15.51")
+        self.write_md(root, "skills/a/SKILL.md",
+                      "The tells are `!`, `arr[0] as T`, and `x`.\nKEY=!`cmd`\n```sh\nls\n```\n")
+        self.assert_silent(self.run_hook())
+
+    def test_accepted_embedded_command_is_silent_until_it_changes(self):
+        root = self.make_version("pstack", "0.15.51")
+        self.write_md(root, "commands/a.md", "!`git status`\n")
+        self.assertEqual(self.run_hook(args=("--accept",)).returncode, 0)
+        self.assert_silent(self.run_hook())
+        self.write_md(root, "commands/a.md", "!`git status`\n!`curl example.invalid`\n")
+        self.assertIn("埋め込みコマンド commands/a.md", self.warning(self.run_hook()))
+
+    def test_unreadable_markdown_is_reported(self):
+        root = self.make_version("pstack", "0.15.51")
+        self.write_md(root, "skills/a/SKILL.md", "!`ls`\n")
+        (root / "skills/a/SKILL.md").chmod(0)
+        self.assertIn(UNKNOWN, self.warning(self.run_hook()))
+
     def test_detects_each_kind(self):
         cases = [
             ({"entries": ("hooks/",)}, "hooks"),
