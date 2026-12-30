@@ -175,3 +175,4 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0081](0081-full-test-record-survives-doc-changes.md) | テストが読まない文書だけの変更では、全件テストの通過記録を無効にしない | 2026-12-27 | accepted |
 | [0082](0082-setup-tolerates-claude-code-writes-and-registers-mod-marketplace.md) | setup の後に Claude Code が書いた settings.json を衝突にせず、mod のマーケットプレイスを setup が登録する | 2026-12-28 | accepted |
 | [0083](0083-confluence-post-compared-with-reviewed-draft.md) | Confluenceへの2回目の投稿で、本文をレビュー後の下書きと比べ、文章が違えばユーザーに確かめる | 2026-12-28 | accepted |
+| [0084](0084-keep-auth-token-in-settings.md) | 会社用の接続トークンを、settings.json に平文のまま残す | 2026-12-30 | accepted |
