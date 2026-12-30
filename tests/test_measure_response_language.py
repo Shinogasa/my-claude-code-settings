@@ -88,7 +88,9 @@ class IsEnglishTests(unittest.TestCase):
         self.assertFalse(self.is_english("```\nthe and is to\n```"))
 
 
-class MeasureTests(unittest.TestCase):
+class TranscriptTestCase(unittest.TestCase):
+    """会話記録の置き場所を作り、スクリプトを実行する。"""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
@@ -108,6 +110,8 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
+
+class MeasureTests(TranscriptTestCase):
     def test_counts_progress_and_final_lines_per_period(self):
         en = "Now the tests are running in the background."
         self.session("a", [
@@ -233,6 +237,147 @@ class MeasureTests(unittest.TestCase):
                                 text=True, capture_output=True, check=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("会話記録", result.stderr)
+
+
+HOOK = REPO_ROOT / "hooks" / "reply-language-check.py"
+ENGLISH = "The fix is in and the tests pass."
+
+
+def load_hook():
+    spec = importlib.util.spec_from_file_location("reply_language_check", HOOK)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def feedback(reason, at="2026-12-20T00:00:00Z"):
+    """Stop フックの差し戻し（形は docs/research/2026-10-02-claude-code-hook-payloads.md）。"""
+    return {"type": "user", "isMeta": True, "timestamp": at,
+            "message": {"role": "user", "content": f"Stop hook feedback:\n{reason}"}}
+
+
+def result_text(text, is_error, at="2026-12-20T00:00:00Z"):
+    return {"type": "user", "timestamp": at, "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "x", "is_error": is_error, "content": text}]}}
+
+
+class LanguageHookTests(unittest.TestCase):
+    """言語フック（hooks/reply-language-check.py）で足りたかを決めるための件数。"""
+
+    AT = "2026-12-20T00:00:00Z"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.script = load_script()
+        cls.hook = load_hook()
+
+    def kinds(self, *entries):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "a.jsonl"
+            path.write_text("\n".join(json.dumps(e, ensure_ascii=False) for e in entries) + "\n", encoding="utf-8")
+            return [kind for _, kind in self.script.measure_hook(path)]
+
+    def ask(self, text):
+        return prompt(text, self.AT)
+
+    def say(self, text):
+        return say(text, self.AT)
+
+    def test_markers_are_part_of_the_hook_reasons(self):
+        # フックの文面が変わると、黙って0件になる
+        self.assertIn(self.script.STOP_MARKER, self.hook.STOP_REASON)
+        self.assertIn(self.script.ASK_MARKER, self.hook.ASK_REASON)
+
+    def test_counts_redo_request_after_english(self):
+        for text in ("日本語でお願い", "日本語にして"):
+            with self.subTest(text):
+                self.assertEqual(self.kinds(self.ask("やって"), self.say(ENGLISH), self.ask(text)), ["redo"])
+
+    def test_redo_request_needs_english_and_an_instruction(self):
+        for label, answer, text in (
+            ("英語の後の別の話", ENGLISH, "日本語レビューして"),
+            ("日本語の後", "終わったよ。", "日本語でコミットして"),
+        ):
+            with self.subTest(label):
+                self.assertEqual(self.kinds(self.ask("やって"), self.say(answer), self.ask(text)), [])
+
+    def test_english_before_the_previous_prompt_is_not_counted(self):
+        self.assertEqual(self.kinds(
+            self.ask("やって"), self.say(ENGLISH), self.ask("次"), self.say("終わったよ。"), self.ask("日本語で書いて")), [])
+
+    def test_interruption_and_notice_do_not_hide_redo_request(self):
+        interrupted = {"type": "user", "timestamp": self.AT, "message": {"role": "user", "content": [
+            {"type": "text", "text": "[Request interrupted by user]"}]}}
+        self.assertEqual(self.kinds(
+            self.ask("やって"), self.say(ENGLISH), interrupted,
+            self.ask("<task-notification>日本語で</task-notification>"), self.ask("日本語で")), ["redo"])
+
+    def test_counts_own_and_other_feedback(self):
+        self.assertEqual(self.kinds(
+            self.ask("やって"), self.say(ENGLISH), feedback(self.hook.STOP_REASON), self.say("直したよ。"),
+            self.ask("次"), self.say("終わったよ。"), feedback("証拠が無い"), self.say("証拠を足したよ。"),
+        ), ["own_report", "other"])
+
+    def test_counts_denied_question_only_from_error_results(self):
+        self.assertEqual(self.kinds(
+            result_text(self.hook.ASK_REASON, True),
+            result_text([{"type": "text", "text": self.hook.ASK_REASON}], True),
+            # フックのファイルや設計書を読んだだけの結果
+            result_text(self.hook.ASK_REASON, False),
+        ), ["own_ask", "own_ask"])
+
+    def test_counts_english_report_after_other_feedback(self):
+        expected = ["other", "unchecked"]
+        start = [self.ask("やって"), self.say("終わったよ。"), feedback("証拠が無い"), self.say(ENGLISH)]
+        self.assertEqual(self.kinds(*start), expected, "記録の終わり")
+        self.assertEqual(self.kinds(*start, self.ask("次")), expected, "次の発言")
+        self.assertEqual(self.kinds(*start, feedback("まだ無い")), [*expected, "other"], "次の差し戻し")
+
+    def test_counts_english_report_after_own_feedback(self):
+        self.assertEqual(self.kinds(
+            self.ask("やって"), self.say(ENGLISH), feedback(self.hook.STOP_REASON), self.say(ENGLISH),
+        ), ["own_report", "still_english"])
+
+    def test_both_hooks_on_the_same_stop_are_not_unchecked(self):
+        for reasons in ((self.hook.STOP_REASON, "証拠が無い"), ("証拠が無い", self.hook.STOP_REASON)):
+            with self.subTest(reasons[0][:5]):
+                kinds = self.kinds(self.ask("やって"), self.say(ENGLISH), *map(feedback, reasons), self.say(ENGLISH))
+                self.assertEqual(sorted(kinds), ["other", "own_report", "still_english"])
+
+    def test_progress_and_mixed_reports_are_not_english_reports(self):
+        start = [self.ask("やって"), self.say("終わったよ。"), feedback("証拠が無い")]
+        self.assertEqual(self.kinds(*start, self.say(ENGLISH), call(self.AT), tool_result(self.AT),
+                                    self.say("証拠を足したよ。")), ["other"])
+        # 日本語の文字が1つでもあれば、フックも通す
+        self.assertEqual(self.kinds(*start, self.say(f"了解。\n{ENGLISH}\n{ENGLISH}")), ["other"])
+
+
+class LanguageHookOutputTests(TranscriptTestCase):
+    """件数の行と、前後の期間をそろえる --window-days。"""
+
+    def redo(self, day):
+        return [prompt("やって", f"{day}T00:00:00Z"), say(ENGLISH, f"{day}T00:01:00Z"),
+                prompt("日本語で", f"{day}T00:02:00Z"), say("直したよ。", f"{day}T00:03:00Z")]
+
+    def test_prints_counts_per_period(self):
+        self.session("a", [*self.redo("2026-12-10"), *self.redo("2026-12-20"),
+                           feedback("証拠が無い", "2026-12-20T00:04:00Z"), say(ENGLISH, "2026-12-20T00:05:00Z")])
+        output = self.run_script("--since", "2026-12-17")
+        self.assertIn("前 言語フック 指示し直し 1 差し戻し（報告） 0 差し戻し（問い） 0 "
+                      "別のフックの差し戻し 0 検査されずに通った英語 0 差し戻しの後も英語 0", output)
+        self.assertIn("後 言語フック 指示し直し 1 差し戻し（報告） 0 差し戻し（問い） 0 "
+                      "別のフックの差し戻し 1 検査されずに通った英語 1 差し戻しの後も英語 0", output)
+
+    def test_window_days_limits_both_periods(self):
+        self.session("a", [entry for day in ("2026-12-01", "2026-12-16", "2026-12-18", "2026-12-30")
+                           for entry in self.redo(day)])
+        output = self.run_script("--since", "2026-12-17", "--window-days", "3")
+        self.assertIn("前 応答 2 英語 1 ", output)
+        self.assertIn("後 応答 2 英語 1 ", output)
+        self.assertIn("前 言語フック 指示し直し 1 ", output)
+        self.assertIn("後 言語フック 指示し直し 1 ", output)
+        self.assertNotIn("2026-12-01", output)
+        self.assertNotIn("2026-12-30", output)
 
 
 if __name__ == "__main__":
