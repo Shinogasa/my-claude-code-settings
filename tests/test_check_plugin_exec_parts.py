@@ -143,6 +143,7 @@ class CheckPluginExecParts(unittest.TestCase):
         self.write_md(root, "commands/a.md", "!`git status`\n!`curl example.invalid`\n")
         self.assertIn("埋め込みコマンド commands/a.md", self.warning(self.run_hook()))
 
+    @unittest.skipIf(os.geteuid() == 0, "root は権限で読み取りを拒まれない")
     def test_unreadable_markdown_is_reported(self):
         root = self.make_version("pstack", "0.15.51")
         self.write_md(root, "skills/a/SKILL.md", "!`ls`\n")

@@ -83,7 +83,7 @@ class FailureLogTests(unittest.TestCase):
         subprocess.run(["git", "init", "-q", str(self.root)], check=True)
         self.logs = self.root / ".git" / "test-failures"
 
-    def run_tests(self, *args: str, passing: bool) -> subprocess.CompletedProcess[str]:
+    def run_tests(self, *args: str, passing: bool | str) -> subprocess.CompletedProcess[str]:
         (self.root / "tests" / "test_sample.py").write_text(
             "import unittest\n\n\nclass Sample(unittest.TestCase):\n"
             f"    def test_sample(self):\n        self.assertTrue({passing}, '目印の失敗')\n",
@@ -108,6 +108,21 @@ class FailureLogTests(unittest.TestCase):
         result = self.run_tests(passing=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(list(self.logs.glob("*.log")), [])
+
+    def test_unwritable_log_dir_does_not_change_the_result(self):
+        self.logs.write_text("", encoding="utf-8")  # フォルダを作れない状態にする
+        for passing, code in ((True, 0), (False, 1)):
+            with self.subTest(passing=passing):
+                result = self.run_tests(passing=passing)
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertIn("ログを残せない", result.stderr)
+                self.assertNotIn("出力を残した", result.stderr)
+
+    def test_running_log_is_not_a_target_of_pruning(self):
+        # ほかの実行の整理は *.log を消すので、実行中のログがその名前だと消える
+        result = self.run_tests(passing="not list(__import__('pathlib').Path('.git/test-failures').glob('*.log'))")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(list(self.logs.iterdir()), [])
 
     def test_old_logs_are_pruned(self):
         self.logs.mkdir()
