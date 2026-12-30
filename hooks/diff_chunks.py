@@ -8,8 +8,9 @@ import re
 from typing import Iterator, List, NamedTuple, Set, Tuple
 
 JP_CHAR = re.compile(r"[ぁ-ゖァ-ヺー々一-鿿]")
-HUNK_HEADER = re.compile(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+HUNK_HEADER = re.compile(r"@@ -(\d+)(,0)?(?:,\d+)? \+(\d+)(,0)?(?:,\d+)? @@")
 HEADING = re.compile(r"#{1,6}\s")
+INDENTED = re.compile(r" {4}|\t")
 FENCE = re.compile(r"\s*(`{3,}|~{3,})(.*)")
 
 
@@ -27,7 +28,7 @@ class Chunk(NamedTuple):
 
 
 class _Hunk(NamedTuple):
-    """hunk の全体か、その一部。"""
+    """hunk の全体か、その一部。開始行は、行数が0でも、次に読む行を指す（hunk の見出しは直前の行を指す）。"""
     old_start: int
     new_start: int
     lines: List[str]
@@ -98,7 +99,7 @@ def _parse(diff: str) -> Tuple[List[str], List[_Hunk]]:
     for line in lines:
         match = HUNK_HEADER.match(line)
         if match:
-            hunks.append(_Hunk(int(match[1]), int(match[2]), []))
+            hunks.append(_Hunk(int(match[1]) + bool(match[2]), int(match[3]) + bool(match[4]), []))
         elif hunks:
             hunks[-1].lines.append(line)
         else:
@@ -112,7 +113,9 @@ def _cuts(text: str, markdown: bool) -> Set[int]:
     fence = ""
     after_blank = False
     for number, line in enumerate(text.split("\n"), 1):
-        if not fence and (after_blank or (markdown and HEADING.match(line))):
+        # Markdown の字下げした行は、コードブロックかリストの続きなので、空行の後でも切らない
+        starts_block = after_blank and not (markdown and INDENTED.match(line))
+        if not fence and (starts_block or (markdown and HEADING.match(line))):
             cuts.add(number)
         after_blank = not line.strip()
         match = FENCE.match(line)
@@ -175,4 +178,4 @@ def _render(pieces: List[_Piece]) -> Iterator[str]:
 
 
 def _range(start: int, count: int) -> str:
-    return f"{start},{count}"
+    return f"{start if count else start - 1},{count}"

@@ -161,6 +161,24 @@ class SplitDiffsTests(unittest.TestCase):
         self.assertEqual(len(self.split(file_diff("a.yaml", "", comment))), 1)
         self.assertGreater(len(self.split(file_diff("a.md", "", comment))), 1)
 
+    def test_indented_code_block_is_not_cut(self):
+        for indent in ("    ", "\t"):
+            with self.subTest(indent=indent):
+                code = "\n\n".join([indent + TEN * 8] * 4) + "\n"
+                self.assertEqual(len(self.split(file_diff("a.md", "", "前置き\n\n" + code))), 1)
+                # YAML の字下げは入れ子で、コードブロックではない
+                self.assertGreater(len(self.split(file_diff("a.yaml", "", code))), 1)
+
+    def test_empty_range_starts_at_the_line_before(self):
+        # unified diff では、行数が0の範囲の開始行は、挿入する位置の直前の行を指す
+        new = "intro\n\n" + "".join(f"{TEN * 8}\n\n" for _ in range(4)) + "end\n"
+        chunks = self.split(file_diff("a.md", "intro\n\nend\n", new))
+        headers = [HUNK.match(line).groups() for chunk in chunks for line in chunk.diff.split("\n") if HUNK.match(line)]
+        self.assertEqual([header[0] for header in headers if header[1] == "0"], ["2"] * (len(chunks) - 2))
+        self.assertGreater(len(chunks), 2)
+        added = self.split(file_diff("b.md", "", new))
+        self.assertTrue(all("@@ -0,0 +" in chunk.diff for chunk in added), [chunk.diff[:90] for chunk in added])
+
 
 if __name__ == "__main__":
     unittest.main()
