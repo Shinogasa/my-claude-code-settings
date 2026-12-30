@@ -212,7 +212,7 @@ class TestAgentsList(unittest.TestCase):
         # 配列に混ぜると、SessionStart フックが衝突として数える
         self.assertEqual(found, [])
         self.assertIn("本体の作業ツリー", stderr)
-        self.assertIn("pid 111 (busy)", stderr)
+        self.assertIn("pid 111 (busy, 作業)", stderr)
 
     def test_worktree_run_is_silent_without_sessions_in_main_tree(self):
         found, stderr = self.detect([], self.listing(), cwd=self.worktree)

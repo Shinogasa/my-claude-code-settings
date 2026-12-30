@@ -165,9 +165,10 @@ while IFS=$'\t' read -r pid cwd; do
   real=$(cd "$cwd" 2>/dev/null && pwd -P) || continue
   if [ "$real" != "$my_cwd" ]; then
     [ "$real" = "$main_root" ] && [ "$my_root" != "$main_root" ] || continue
-    status=$(printf '%s' "${agents:-[]}" | jq -r --argjson pid "$pid" \
-      'first(.[] | select(.pid? == $pid) | .status // empty) // "unknown"')
-    in_main="${in_main:+$in_main, }pid $pid ($status)"
+    label=$(printf '%s' "${agents:-[]}" | jq -r --argjson pid "$pid" \
+      '(first(.[] | select(.pid? == $pid)) // {})
+       | [.status // "unknown", .name // empty] | join(", ")')
+    in_main="${in_main:+$in_main, }pid $pid ($label)"
     continue
   fi
 
