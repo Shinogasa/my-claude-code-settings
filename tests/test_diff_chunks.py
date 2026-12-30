@@ -136,6 +136,31 @@ class SplitDiffsTests(unittest.TestCase):
         self.assertIn("\\ No newline at end of file", chunks[-1].diff)
         self.assertIn("\u2028続き\x0c続き", chunks[0].diff)
 
+    def test_replaced_last_line_without_newline_stays_together(self):
+        old = f"前{TEN}\n\n末尾"
+        new = f"前{TEN * 8}\n\n末尾{TEN * 8}"
+        diff = ("diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1,3 +1,3 @@\n"
+                f"-前{TEN}\n+前{TEN * 8}\n \n-末尾\n\\ No newline at end of file\n"
+                f"+末尾{TEN * 8}\n\\ No newline at end of file\n")
+        chunks = self.split(diff_chunks.FileDiff("a.md", diff, new))
+        self.assertEqual(len(chunks), 2)
+        self.assertIn(f"-末尾\n\\ No newline at end of file\n+末尾{TEN}", chunks[1].diff)
+
+    def test_part_without_japanese_joins_its_neighbor(self):
+        # 直すものが無い差分のために、レビュワーを起動させない
+        code = "```\n" + "make all\n" * 30 + "```\n"
+        table = f"| {TEN * 13} |\n"
+        for name, new in (("真ん中", f"{table}\n{code}\n{table}"), ("先頭", f"{code}\n{table}\n{table}")):
+            with self.subTest(name=name):
+                chunks = self.split(file_diff("a.md", "", new))
+                self.assertGreater(len(chunks), 1)
+                self.assertTrue(all(chunk.jp_chars for chunk in chunks), [chunk.jp_chars for chunk in chunks])
+
+    def test_hash_comment_in_yaml_is_not_a_heading(self):
+        comment = "".join(f"# {TEN * 5}\n" for _ in range(6))
+        self.assertEqual(len(self.split(file_diff("a.yaml", "", comment))), 1)
+        self.assertGreater(len(self.split(file_diff("a.md", "", comment))), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

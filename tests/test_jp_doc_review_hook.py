@@ -688,6 +688,19 @@ class PrSplitReviewTests(GitRepoCase):
         self.transcript(*(agent_call("jp-tech-reviewer", tool_use_id=f"t{index}") for index in range(3)))
         self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
 
+    def test_undecodable_bytes_far_from_the_change_do_not_block_the_pr(self):
+        path = self.git_repo / "docs/a.md"
+        path.parent.mkdir()
+        old = "古い行".encode("cp932") + b"\n" * 60
+        path.write_bytes(old)
+        self.git("add", "docs/a.md")
+        self.git("commit", "-q", "-m", "x")
+        self.git("branch", "-f", "main")
+        path.write_bytes(old + self.long_text(12).encode("utf-8"))
+        self.git("commit", "-qam", "x" + CLAUDE_TRAILER)
+        _, reason = self.start()
+        self.assertEqual(len(self.diffs_in(reason)), 3, reason)
+
     def test_declined_user_documents_are_not_counted_as_missing(self):
         self.commit_file("docs/mine.md", self.long_text(12), claude=False)
         self.commit_file("docs/a.md", self.long_text(3))

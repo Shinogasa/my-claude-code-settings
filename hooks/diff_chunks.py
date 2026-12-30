@@ -56,7 +56,7 @@ def split_diffs(files: List[FileDiff], limit: int) -> List[Chunk]:
 
 def _split_file(file: FileDiff, limit: int) -> List[Chunk]:
     header, hunks = _parse(file.diff)
-    pieces = _pieces(hunks, _cuts(file.new_text))
+    pieces = _pieces(hunks, _cuts(file.new_text, file.path.endswith(".md")))
     total = sum(piece.jp_chars for piece in pieces)
     count = math.ceil(total / limit)
     if count <= 1 or len(pieces) <= 1:
@@ -67,10 +67,25 @@ def _split_file(file: FileDiff, limit: int) -> List[Chunk]:
         # 塊の真ん中がどの区間に入るかで決める。順番は変わらず、隣り合う塊は隣り合う区間に入る
         groups[min(count - 1, int((seen + piece.jp_chars / 2) * count / total))].append(piece)
         seen += piece.jp_chars
-    groups = [group for group in groups if group]
+    groups = _join_empty(groups)
     partial = [file.path] if len(groups) > 1 else []
     return [Chunk([file.path], "\n".join([*header, *_render(group)]) + "\n", sum(piece.jp_chars for piece in group), partial)
             for group in groups]
+
+
+def _join_empty(groups: List[List[_Piece]]) -> List[List[_Piece]]:
+    """足した日本語の無いまとまりを、隣へ足す。直すものが無い差分のために、レビュワーを起動させない。"""
+    joined: List[List[_Piece]] = []
+    for group in groups:
+        if joined and not (_has_japanese(group) and _has_japanese(joined[-1])):
+            joined[-1] += group
+        else:
+            joined.append(group)
+    return joined
+
+
+def _has_japanese(group: List[_Piece]) -> bool:
+    return any(piece.jp_chars for piece in group)
 
 
 def _parse(diff: str) -> Tuple[List[str], List[_Hunk]]:
@@ -91,13 +106,13 @@ def _parse(diff: str) -> Tuple[List[str], List[_Hunk]]:
     return header, hunks
 
 
-def _cuts(text: str) -> Set[int]:
-    """直前で切ってよい行の番号（1始まり）。"""
+def _cuts(text: str, markdown: bool) -> Set[int]:
+    """直前で切ってよい行の番号（1始まり）。YAML や TOML の # はコメントなので、見出しとみなさない。"""
     cuts: Set[int] = set()
     fence = ""
     after_blank = False
     for number, line in enumerate(text.split("\n"), 1):
-        if not fence and (after_blank or HEADING.match(line)):
+        if not fence and (after_blank or (markdown and HEADING.match(line))):
             cuts.add(number)
         after_blank = not line.strip()
         match = FENCE.match(line)
@@ -137,7 +152,8 @@ def _cut_hunk(hunk: _Hunk, cuts: Set[int]) -> Iterator[_Hunk]:
         part.lines.append(line)
         old += kind in ("-", " ")
         new += kind in ("+", " ")
-        previous = kind
+        if kind != "\\":  # 「\ No newline」の行は、前の行の付け足し
+            previous = kind
     yield part
 
 

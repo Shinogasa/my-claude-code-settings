@@ -466,7 +466,7 @@ def _git_env() -> dict:
     return {**env, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1"}
 
 
-def _git(root: Path, *args: str) -> str:
+def _git(root: Path, *args: str, errors: str = "strict") -> str:
     """利用者がコマンドを承認する前に走るので、リポジトリの設定のコマンドを起動させない（principle-review.py の _git と同じ考え方）。"""
     step = f"git {args[0]}"
     remaining = _remaining(step)
@@ -475,7 +475,7 @@ def _git(root: Path, *args: str) -> str:
         args = (args[0], "--no-ext-diff", "--no-textconv", *args[1:])
     try:
         result = subprocess.run(["git", "-C", str(root), *SAFE_GIT_CONFIG, *args], capture_output=True, text=True,
-                                timeout=timeout, env=_git_env(), stdin=subprocess.DEVNULL)
+                                errors=errors, timeout=timeout, env=_git_env(), stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired as error:
         _remaining(step)  # 予算の側で切れたなら BudgetError にする
         raise GitError(f"git {' '.join(args)}: {type(error).__name__}") from error
@@ -741,7 +741,9 @@ def _file_diff(root: Path, merge_base: str, path: str):
     relative = os.path.relpath(path, root)
     diff = _git(root, "diff", "--no-color", merge_base, "HEAD", "--", f":(literal){relative}")
     # 差分が無いのは、リンクの先などでコミットに無いファイル。全文は取り出せない
-    return diff_chunks().FileDiff(path, diff, _git(root, "show", f"HEAD:{relative}") if diff else "")
+    # 全文は切る位置を決めるだけに使う。変えていない行に UTF-8 でないバイトがあっても、PR作成を止め続けない
+    text = _git(root, "show", f"HEAD:{relative}", errors="replace") if diff else ""
+    return diff_chunks().FileDiff(path, diff, text)
 
 
 def _pr_reason(base_ref: str, authored: List[str], others: List[str], diffs: PrDiffs) -> str:
@@ -793,7 +795,7 @@ def _split_launches(base_ref: str, diffs: PrDiffs) -> List[str]:
                   f"含めることになった差分も、差分ごとに{PR_REVIEWER_AGENT}を1回ずつ起動して渡して。"]
     return lines + [
         PATHS_IN_REQUEST,
-        "それぞれの依頼文には、担当の差分のパスと、その差分にある文書のパスだけを書く。",
+        "それぞれの依頼文には、担当の差分のパスを書き、文書のパスは、その差分にあるものだけを書く。",
         "レビュワーには、担当の差分で足された行だけを直させること。差分のファイルは読むだけで、レビュワーは直せない。",
         "「一部だけ」と付いた文書では、直す前に文書の全体を読み、直すのは担当の行だけにするよう、依頼文に書く。",
         f"PR本文は、このうち1つの依頼でだけレビューさせる。{PR_BODY_FILE}",
