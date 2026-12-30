@@ -60,7 +60,7 @@ status: accepted
 （`rules/proving-absence.md` と ADR 0024 の「常時ruleだけで指示する」と同じ理由）。
 今回も、ツールの説明に「HTML を使え」と書いてあったのに Markdown を選んでいる。
 
-**`cw_coding_agent_workspace` 側に置く**
+**業務ワークスペースのリポジトリ側に置く**
 
 採らなかった。同じ Confluence 投稿に効く jp-doc-review のフックは、このリポジトリにある。
 同じツール呼び出しへのフックが2つのリポジトリに分かれると、片方を変えたときにもう片方との関係を確かめる場所が増える。
