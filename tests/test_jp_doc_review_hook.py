@@ -701,6 +701,31 @@ class PrSplitReviewTests(GitRepoCase):
         _, reason = self.start()
         self.assertEqual(len(self.diffs_in(reason)), 3, reason)
 
+    def move_document(self, edit=lambda text: text):
+        """main にある長い文書を、feature で別の場所へ移す。"""
+        old = "\n\n".join(f"段落{index}。{self.PARAGRAPH}" for index in range(12)) + "\n"
+        self.git("switch", "-q", "main")
+        self.commit_file("docs/old.md", old, claude=False)
+        self.git("switch", "-q", "feature")
+        self.git("merge", "-q", "main")
+        self.git("mv", "docs/old.md", "docs/new.md")
+        return self.commit_file("docs/new.md", edit(old))
+
+    def test_moved_document_without_changes_is_not_reviewed(self):
+        self.move_document()
+        self.assertEqual(self.pr(), (0, {}, ""))
+
+    def test_moved_document_shows_only_the_changed_lines(self):
+        # 利用者が名前の変更の検出を切っていても、同じ結果になる
+        self.git("config", "diff.renames", "false")
+        path = self.move_document(lambda text: text.replace("段落5。", "書き換えた段落。"))
+        _, reason = self.start()
+        self.assertIn(str(path), reason)
+        [diff] = self.diffs_in(reason)
+        added = [line for line in diff.read_text(encoding="utf-8").split("\n")
+                 if line.startswith("+") and not line.startswith("+++")]
+        self.assertEqual(added, [f"+書き換えた段落。{self.PARAGRAPH}"])
+
     def test_declined_user_documents_are_not_counted_as_missing(self):
         self.commit_file("docs/mine.md", self.long_text(12), claude=False)
         self.commit_file("docs/a.md", self.long_text(3))
@@ -1355,6 +1380,22 @@ class ReviewerDiffTests(HookCase):
         # 直せるファイルの記録は、これまでどおり行う
         allow = json.loads((self.state / "s1.reviewer-allow.json").read_text(encoding="utf-8"))["paths"]
         self.assertEqual(allow, [os.path.realpath(self.doc)])
+
+    def test_moved_file_shows_only_the_changed_lines(self):
+        lines = [f"{index}行目の文\n" for index in range(20)]
+        self.doc.write_text("".join(lines), encoding="utf-8")
+        self.git("commit", "-q", "-am", "y")
+        self.git("branch", "-f", "main")
+        self.git("mv", "docs/a.md", "docs/moved.md")
+        moved = self.git_repo / "docs" / "moved.md"
+        for text, expected in (("".join(lines), []),
+                               ("".join(lines).replace("5行目の文\n", "書き換えた行\n", 1), ["+書き換えた行"])):
+            with self.subTest(expected=expected):
+                moved.write_text(text, encoding="utf-8")
+                [diff] = self.diff_paths(self.updated_prompt(self.agent(f"{moved} を直して")))
+                added = [line for line in diff.read_text(encoding="utf-8").split("\n")
+                         if line.startswith("+") and not line.startswith("+++")]
+                self.assertEqual(added, expected)
 
     def test_unchanged_file_adds_nothing(self):
         self.assertEqual(self.agent(f"{self.doc} を直して"), (0, {}, ""))
