@@ -466,6 +466,19 @@ class PrReviewTests(GitRepoCase):
             with self.subTest(command=command):
                 self.assertEqual(decision_of(self.pr(command, session=f"s{index}")), "deny")
 
+    def test_pr_create_through_gh_agent_is_detected(self):
+        # 業務ワークスペースのコンテナでは、引数をそのまま gh に渡すラッパー gh-agent で PR を作る
+        self.commit_file("docs/a.md", JP_LONG)
+        for index, command in enumerate(("gh-agent pr create --repo org/repo --fill",
+                                         "gh-agent --repo org/repo pr create --fill",
+                                         "git push && bin/gh-agent pr create --repo org/repo --fill")):
+            with self.subTest(command=command):
+                self.assertEqual(decision_of(self.pr(command, session=f"s{index}")), "deny")
+        for command in ("gh-agent pr view 1 --repo org/repo", "gh-agent issue create --repo org/repo",
+                        "gh-agent-old pr create"):
+            with self.subTest(command=command):
+                self.assertEqual(self.pr(command), (0, {}, ""))
+
     def test_other_gh_commands_with_flags_are_not_pr_create(self):
         self.commit_file("docs/a.md", JP_LONG)
         for command in ("gh -R org/repo pr list", "gh --repo org/repo issue create", "gh pr view create",

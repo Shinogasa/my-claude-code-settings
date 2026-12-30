@@ -676,10 +676,14 @@ medium と high を比べて測るか。差が出た作業だけ、`effort:` を
 
 ### P3: `env.json.template` から消した環境変数キーも、settings.json から消す
 
-ADR 0041で、`settings.json.template` から消したキーは3-wayで消すようにした。`env.json.template` 由来の `env` のキーは
-対象外で、テンプレートから消しても `settings.json` と `settings.personal.json` に残る。
+ADR 0041 で、`settings.json.template` から消したキーは、前回のテンプレートの記録と比べて `settings.json` からも消すようにした。
+`env.json.template` の `env` のキーは対象外で、テンプレートから消しても `~/.claude/settings.json` に残る。
 
-**決めること**: 同じ3-wayの仕組みを `env` にも使うか。`.env` の値との関係（空文字で上書きする今の動き）をどう扱うか。
+2026-12-30 に見送った。`env.json.template` の履歴では、`env` のキーを消したことが一度も無く、消し残しがまだ起きていないためである。
+`settings.personal.json` は `setup.sh` が毎回作り直すので、消したキーは残らない（コードを読んで確かめた）。
+
+**決めること**: 自動で消すか、消えたキーを知らせるだけにするか、手で消すか。自動で消すなら、`.env` の値との関係をどう扱うか。
+**着手条件**: `env.json.template` から `env` のキーを消すとき。そのときは、少なくとも `~/.claude/settings.json` から手で消す。
 
 ### P3: フックで言語の規約 rule を書く前に差し込むか決める
 
@@ -745,16 +749,14 @@ deny の規則に当たるものだけが止まり、`PreToolUse` フック（`g
 **決めること**: 次に設計書を含む PR を出したときの、チームの指摘と読み手役の指摘の件数と種類を見て、テンプレートの節や設計判断の4項目を足すか削るか。
 **着手条件**: 設計書を含む PR を次に出し、レビューの指摘が出そろったとき。
 
-### P3: コンテナ内の `gh-agent pr create` では読み手確認と日本語レビューの段を通らない → 判断待ち
+### コンテナ内の `gh-agent pr create` で、フックが実際に止めるかを確かめる
 
-`hooks/jp-doc-review.py` の `_is_gh_pr_create` は、コマンドの1語目の basename が `gh` のときだけ PR 作成とみなす。
-業務ワークスペース（cw_coding_agent_workspace）の `AGENTS.md` は、コンテナ内の GitHub 操作に `gh` ではなく `gh-agent` を使うよう定めている。
-そのため、コンテナ内のエージェントが `gh-agent pr create` で PR を作ると、新しい設計書の読み手確認の段と日本語レビューの段の両方を通らない。
-2026-12-17 にコードを読んで見つけた。実行して確かめてはいない（cw-workspace-local の `scripts/launchers/gh` がコンテナ内の `gh` をどう扱うかも未確認）。
-業務ワークスペースへ読み手確認を移植する設計の引き継ぎ（同ワークスペースの `tasks/handoff/spec-outside-reader-port.md`）にも、同じ事実を書いた。
+`hooks/jp-doc-review.py` は、2026-12-30 に `gh-agent pr create` もPRの作成とみなすように直した。
+コンテナの `~/.claude/hooks/` は、このリポジトリへのリンクではなく写しである（2026-12-24 に作られた版を確認した）。写しを作り直すまで、この修正はコンテナに効かない。
+コンテナ内の一時フォルダでフックを直接実行し、修正した版が止めることは確かめた。コンテナの設定がこのフックを呼ぶかは確かめていない。
 
-**決めること**: `gh-agent` を PR 作成のコマンドとして数えるか（数えるなら、`gh-agent` に続く語の読み方を `gh` と同じにしてよいか）。
-着手するときは、コンテナ内で `gh-agent pr create` を打つと止まることを、実機で確かめる。
+**着手条件**: この修正を含む写しを、コンテナに作り直した後。
+**やること**: コンテナ内の Claude Code のセッションで、日本語の文書を含むブランチから `gh-agent pr create` を実行し、レビューの依頼で止まるかを見る。
 
 ---
 

@@ -104,6 +104,7 @@ UNSAFE_ID_CHARS = re.compile(r"[^A-Za-z0-9_-]")
 SEPARATOR_CHARS = ";&|()<>\n"
 ENV_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 COMMAND_PREFIXES = {"command", "builtin", "exec", "env", "time", "nohup", "noglob", "rtk"}  # rtk hook claude が rtk を前に付ける
+GH_COMMANDS = {"gh", "gh-agent"}  # gh-agent は、業務ワークスペースのコンテナで使う、引数をそのまま gh に渡すラッパー
 PR_CREATE_WORDS = ["pr", "create"]  # gh の後の、フラグを除いた最初の2語
 GH_FLAGS_WITH_VALUE = {"-R", "--repo"}  # 値を次の語に取る gh のフラグ。値を pr / create と取り違えない
 SHELLS = {"bash", "sh", "zsh"}
@@ -490,8 +491,8 @@ def _shell_words(command: str) -> List[str]:
 
 
 def _is_gh_pr_create(words: List[str]) -> bool:
-    """単純コマンドの語が gh pr create か。gh はパス付きでもよく、gh の後のフラグ（-R / --repo は値ごと）は読み飛ばす。"""
-    if not words or Path(words[0]).name != "gh":
+    """単純コマンドの語が gh pr create か。gh は gh-agent でもパス付きでもよく、gh の後のフラグ（-R / --repo は値ごと）は読み飛ばす。"""
+    if not words or Path(words[0]).name not in GH_COMMANDS:
         return False
     positionals: List[str] = []
     rest = iter(words[1:])

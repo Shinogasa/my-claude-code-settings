@@ -632,7 +632,7 @@ PRを作らないリポジトリや、Claude Codeの外（ブラウザなど）�
 
 | フック | イベント | 役割 |
 |---|---|---|
-| `jp-doc-review.py pre-tool-use-bash` | PreToolUse（Bash） | `gh pr create` の前にレビューを依頼する |
+| `jp-doc-review.py pre-tool-use-bash` | PreToolUse（Bash） | `gh pr create`（`gh-agent pr create` も含む）の前にレビューを依頼する |
 | `jp-doc-review.py pre-tool-use-confluence` | PreToolUse（Confluenceの投稿） | 投稿の前に下書きのレビューを依頼する |
 | `jp-doc-review.py pre-tool-use-agent` | PreToolUse（Agent・Task） | レビュワーへの依頼文のパスを、Editの許可リストに記録する |
 | `skill-read-check.py` | Stop・SubagentStop | 必読資料の読み漏れを会話記録から見つける |
