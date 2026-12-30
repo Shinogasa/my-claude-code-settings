@@ -611,6 +611,104 @@ class PrReviewTests(GitRepoCase):
         self.assertNotIn("systemMessage", self.pr()[1])
 
 
+class PrSplitReviewTests(GitRepoCase):
+    """足した日本語が2,500文字を超えるPRでは、差分を分けて、分けた数だけレビュワーを起動させる。"""
+
+    PARAGRAPH = "日本語の文書をレビューするためのテスト用の文です" * 20  # 480文字
+
+    def long_text(self, paragraphs):
+        return "\n\n".join([self.PARAGRAPH] * paragraphs) + "\n"
+
+    def diffs_in(self, reason):
+        return [Path(path) for path in dict.fromkeys(re.findall(r"/\S+\.diff", reason))]
+
+    def start(self):
+        """1回止めて、会話記録のパスと、止めた理由を返す。"""
+        transcript = self.transcript({"type": "user", "message": {"content": "x"}})
+        result = self.pr(transcript=transcript)
+        self.assertEqual(decision_of(result), "deny")
+        return transcript, self.reason(result)
+
+    def test_up_to_the_limit_stays_one_launch(self):
+        self.commit_file("docs/a.md", self.long_text(3))
+        self.commit_file("docs/mine.md", self.long_text(2), claude=False)
+        _, reason = self.start()
+        self.assertEqual(len(self.diffs_in(reason)), 1)
+        self.assertIn("起動は全部で1回にまとめる", reason)
+        self.assertNotIn("同時に起動", reason)
+
+    def test_long_document_is_split_into_parallel_launches(self):
+        path = self.commit_file("docs/a.md", self.long_text(12))  # 5,760文字
+        _, reason = self.start()
+        diffs = self.diffs_in(reason)
+        self.assertEqual(len(diffs), 3)
+        added = "".join(diff.read_text(encoding="utf-8") for diff in diffs).count("+" + self.PARAGRAPH)
+        self.assertEqual(added, 12)
+        self.assertEqual({stat.S_IMODE(diff.stat().st_mode) for diff in diffs}, {0o600})
+        for marker in ("起動は3回", "1つのメッセージで同時に起動", "文書の全体を読", "一部だけ", "そろえ", "--body-file", "元 → 後",
+                       "書かれていないファイルは、レビュワーが直せない"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, reason)
+        self.assertEqual(reason.count(str(path)), 3)
+        self.assertNotIn("1回にまとめる", reason)
+
+    def test_pr_body_goes_to_only_one_launch(self):
+        self.commit_file("docs/a.md", self.long_text(12))
+        _, reason = self.start()
+        self.assertIn("PR本文は、このうち1つの依頼でだけ", reason)
+        self.assertNotIn("PR本文も同じ依頼で", reason)
+
+    def test_user_documents_are_kept_in_separate_diffs(self):
+        mine = self.commit_file("docs/mine.md", self.long_text(3), claude=False)
+        path = self.commit_file("docs/a.md", self.long_text(3))
+        _, reason = self.start()
+        auto, _, ask = reason.partition("確かめて")
+        self.assertIn(str(path), auto)
+        self.assertNotIn(str(mine), auto)
+        self.assertIn(str(mine), ask)
+        [first], [second] = self.diffs_in(auto), self.diffs_in(ask)
+        self.assertNotIn("mine.md", first.read_text(encoding="utf-8"))
+        self.assertNotIn("a.md", second.read_text(encoding="utf-8"))
+
+    def test_fewer_launches_than_diffs_are_reported_once(self):
+        self.commit_file("docs/a.md", self.long_text(12))
+        transcript, _ = self.start()
+        self.transcript(agent_call("jp-tech-reviewer", tool_use_id="t1"), agent_call("jp-tech-reviewer", tool_use_id="t2"))
+        result = self.pr(transcript=transcript)
+        self.assertIsNone(decision_of(result))
+        message = result[1].get("systemMessage", "")
+        self.assertIn("3つに分けた差分", message)
+        self.assertIn("2回", message)
+        self.transcript({"type": "assistant", "message": {"content": "もう一度"}})
+        self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
+
+    def test_enough_launches_pass_silently(self):
+        self.commit_file("docs/a.md", self.long_text(12))
+        transcript, _ = self.start()
+        self.transcript(*(agent_call("jp-tech-reviewer", tool_use_id=f"t{index}") for index in range(3)))
+        self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
+
+    def test_undecodable_bytes_far_from_the_change_do_not_block_the_pr(self):
+        path = self.git_repo / "docs/a.md"
+        path.parent.mkdir()
+        old = "古い行".encode("cp932") + b"\n" * 60
+        path.write_bytes(old)
+        self.git("add", "docs/a.md")
+        self.git("commit", "-q", "-m", "x")
+        self.git("branch", "-f", "main")
+        path.write_bytes(old + self.long_text(12).encode("utf-8"))
+        self.git("commit", "-qam", "x" + CLAUDE_TRAILER)
+        _, reason = self.start()
+        self.assertEqual(len(self.diffs_in(reason)), 3, reason)
+
+    def test_declined_user_documents_are_not_counted_as_missing(self):
+        self.commit_file("docs/mine.md", self.long_text(12), claude=False)
+        self.commit_file("docs/a.md", self.long_text(3))
+        transcript, _ = self.start()
+        self.transcript(agent_call("jp-tech-reviewer"))
+        self.assertEqual(self.pr(transcript=transcript), (0, {}, ""))
+
+
 class PrReaderStageTests(GitRepoCase):
     """gh pr create の直前に、新しい設計書を会話の外の読み手に読ませる段を、日本語レビューの段の前に1回だけ置く。"""
 
