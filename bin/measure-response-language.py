@@ -8,6 +8,7 @@
 エージェントからの読み取りを止めるので、ユーザーが端末（Claude Codeでは `!`）で実行する。
 
 数える単位は、メインの会話（サブエージェントを除く）のアシスタントの text ブロック1つ。
+APIエラーの表示もアシスタントの発言として記録されるが、Claudeが書いた文章ではないので数えない。
 - 場面: 同じターンの後ろにツール呼び出しが続くものを「途中経過」、続かないものを「ターン末」とする
 - 直前: その text より前で最後に来た、ユーザー発言・ツール結果・ハーネスの通知（タグで始まる発言）のどれか。圧縮の後かどうかも別に数える
 - 前後は会話記録の timestamp（UTC）と --since を、UTC の日時にそろえて比べて分ける。--since に日付だけを渡すと、その日の
@@ -18,13 +19,17 @@
 2つ以上あり、ひらがながその数より少ない行を英語の行、ひらがなが3つ以上ある行を日本語の行とし、
 英語の行が日本語の行より多い text を英語の応答とする。日本語の文に識別子が混じっても英語にしない一方、
 「Now rewrite the reviewer's 返す形 section.」のような英語の文は英語として拾う。
+
+「言語フック」の行は、hooks/reply-language-check.py の差し戻しで足りたかを決めるための件数（数え方は measure_hook）。
+導入の前後を同じ長さの期間で比べるときは、--window-days を付ける:
+  python3 bin/measure-response-language.py --since 2026-12-17T01:22 --window-days 14
 """
 import argparse
 import json
 import re
 import sys
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 # CommonMark のコードフェンス。閉じるのは、開いたときと同じ文字が同じ長さ以上並び、後ろが空白だけの行
@@ -38,6 +43,19 @@ a an the is are was were be been being am to of and or but in on at for with fro
 now next then so it its it's this that these those i i'll i'm let let's me my we we'll you your
 will would can could should not no all done has have had do does did here there what which
 """.split())
+
+
+# ひらがな・カタカナ・漢字（半角カタカナを含む）。言語フックの JAPANESE と同じ範囲
+JAPANESE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]")
+REDO_REQUEST = re.compile(r"日本語[でに]")
+FEEDBACK_PREFIX = "Stop hook feedback:"
+# 言語フックの理由文の一部。フックの文面と一致することは、テストで確かめる
+STOP_MARKER = "最後の報告が英語で書かれていた"
+ASK_MARKER = "AskUserQuestion の問いが英語で書かれていた"
+HOOK_LABELS = (
+    ("redo", "指示し直し"), ("own_report", "差し戻し（報告）"), ("own_ask", "差し戻し（問い）"),
+    ("other", "別のフックの差し戻し"), ("unchecked", "検査されずに通った英語"), ("still_english", "差し戻しの後も英語"),
+)
 
 
 def strip_fenced_code(text: str) -> str:
@@ -177,7 +195,7 @@ def measure(path: Path):
             entry = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if not isinstance(entry, dict) or entry.get("isSidechain"):
+        if not isinstance(entry, dict) or entry.get("isSidechain") or entry.get("isApiErrorMessage"):
             continue
         kind = entry.get("type")
         if kind == "system" and entry.get("subtype") == "compact_boundary":
@@ -202,11 +220,96 @@ def measure(path: Path):
     return records
 
 
+def read_lines(path: Path):
+    with path.open(encoding="utf-8", errors="replace") as lines:
+        yield from lines
+
+
+def is_english_report(text: str) -> bool:
+    """言語フックが差し戻す報告と同じ条件: 英語で、本文に日本語の文字が1つも無い。"""
+    return is_english(text) and not JAPANESE.search("\n".join(prose_lines(text)))
+
+
+def denied_questions(entry: dict) -> int:
+    """言語フックが拒否した AskUserQuestion の数。フックのファイルを読んだだけの結果は is_error が無いので数えない。"""
+    count = 0
+    for item in (entry.get("message") or {}).get("content") or []:
+        if isinstance(item, dict) and item.get("type") == "tool_result" and item.get("is_error"):
+            count += ASK_MARKER in json.dumps(item.get("content"), ensure_ascii=False)
+    return count
+
+
+def measure_hook(path: Path):
+    """言語フックで足りたかを決めるための出来事を、(時刻, 種類) で返す。種類は HOOK_LABELS のキー。
+
+    - redo: 1つ前のユーザー発言より後に英語の応答があり、次の発言が「日本語で」か「日本語に」を含む。
+      「英語やめて」のような別の言い方と、AskUserQuestion の回答欄に書かれた指示は数えられない
+    - own_report / own_ask / other: 言語フックによる報告・問いの差し戻しと、別の Stop フックの差し戻し。
+      other が0なら、差し戻しの行の形が変わって数えられていない疑いがある
+    - unchecked: 別のフックだけに差し戻された後の、英語の報告（stop_hook_active が true で検査されない）
+    - still_english: 言語フックに差し戻された後も英語のままの報告。利用者が英語を求めた報告も入る
+    """
+    events = []
+    english_since_prompt = False
+    report = None  # 後ろにツール呼び出しが無い、いちばん新しい text（時刻, 本文）
+    sent_back_by = None  # 直前の停止を差し戻したフック（"own"・"other"）。同じ停止で両方なら "own"
+
+    def close_report():
+        nonlocal report, sent_back_by
+        if report is None:
+            return
+        if sent_back_by and is_english_report(report[1]):
+            events.append((report[0], "still_english" if sent_back_by == "own" else "unchecked"))
+        report = sent_back_by = None
+
+    for line in read_lines(path):
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(entry, dict) or entry.get("isSidechain") or entry.get("isApiErrorMessage"):
+            continue
+        at = entry.get("timestamp") or ""
+        if entry.get("type") == "assistant":
+            for content in (entry.get("message") or {}).get("content") or []:
+                if not isinstance(content, dict):
+                    continue
+                if content.get("type") == "tool_use":
+                    report = None
+                elif content.get("type") == "text" and content.get("text", "").strip():
+                    report = (at, content["text"])
+                    english_since_prompt = english_since_prompt or is_english(content["text"])
+        elif entry.get("type") == "user":
+            text = message_text(entry)
+            if entry.get("isMeta") and text.startswith(FEEDBACK_PREFIX):
+                close_report()
+                own = STOP_MARKER in text
+                events.append((at, "own_report" if own else "other"))
+                if own or sent_back_by is None:
+                    sent_back_by = "own" if own else "other"
+            elif is_tool_result(entry):
+                events.extend([(at, "own_ask")] * denied_questions(entry))
+            elif is_prompt(entry):
+                if text.startswith("[Request interrupted"):
+                    report = sent_back_by = None  # 途中で止められた文章は、最後の報告ではない
+                    continue
+                close_report()
+                sent_back_by = None
+                if is_notice(entry):
+                    continue
+                if english_since_prompt and REDO_REQUEST.search(text):
+                    events.append((at, "redo"))
+                english_since_prompt = False
+    close_report()
+    return events
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=Path.home() / ".claude" / "projects")
     parser.add_argument("--since", default="2026-12-03", help="この日付か日時（UTC、例 2026-12-05T06:00）以降を「後」とする")
     parser.add_argument("--project", default="", help="プロジェクトのディレクトリ名にこの文字列を含むものだけ数える")
+    parser.add_argument("--window-days", type=float, help="--since の前後それぞれ、この日数だけを数える（省略すると全期間）")
     args = parser.parse_args()
     since = parse_time(args.since)
     if since == datetime.min.replace(tzinfo=timezone.utc):
@@ -220,6 +323,9 @@ def main() -> int:
         print(f"会話記録が見つからない: {args.root}/*/*.jsonl（--project {args.project!r}）", file=sys.stderr)
         return 2
 
+    def in_window(at: str) -> bool:
+        return args.window_days is None or abs(parse_time(at) - since) <= timedelta(days=args.window_days)
+
     days = defaultdict(lambda: [0, 0])
     periods = {name: Counter() for name in ("前", "後")}
     unreadable = 0
@@ -227,10 +333,13 @@ def main() -> int:
         try:
             records = measure(path)
             summaries = measure_summaries(path)
+            hook_events = measure_hook(path)
         except OSError:
             unreadable += 1
             continue
         for at, english, scene, context, compaction in records:
+            if not in_window(at):
+                continue
             compacted = compaction is not None
             after = parse_time(at) >= since
             if not compacted:
@@ -256,9 +365,14 @@ def main() -> int:
                 counter["english_compacted"] += int(compacted)
                 counter[f"english_summary_{summary_lang}"] += 1
         for at, lang in summaries:
+            if not in_window(at):
+                continue
             counter = periods["後" if parse_time(at) >= since else "前"]
             counter["summary"] += 1
             counter[f"summary_lang_{lang}"] += 1
+        for at, kind in hook_events:
+            if in_window(at):
+                periods["後" if parse_time(at) >= since else "前"][f"hook_{kind}"] += 1
 
     print(f"区切り: {args.since}（UTC）。数える単位はメインの会話のアシスタントの text ブロック")
     for name, c in periods.items():
@@ -279,6 +393,8 @@ def main() -> int:
               + " ".join(f"{label} {c[f'english_summary_{key}']}/{c[f'summary_{key}']}" for label, key in (
                   ("要約が英語", "en"), ("要約が日本語", "ja"), ("要約が判定不能", "unknown"),
                   ("要約なし", "missing"), ("区切り前の圧縮", "carried"))))
+    for name, c in periods.items():
+        print(f"{name} 言語フック " + " ".join(f"{label} {c[f'hook_{kind}']}" for kind, label in HOOK_LABELS))
     print("日 応答 英語")
     for day in sorted(days):
         print(day, *days[day])
