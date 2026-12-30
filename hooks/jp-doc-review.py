@@ -60,6 +60,15 @@ def reader():
 
 
 @functools.lru_cache(maxsize=None)
+def diff_chunks():
+    """diff_chunks.py を読み込む。PR作成を止めるときにだけ読む。"""
+    spec = importlib.util.spec_from_file_location("diff_chunks", HOOK_DIR / "diff_chunks.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@functools.lru_cache(maxsize=None)
 def guard():
     """guard-dangerous-bash.py を読み込む。cd の移動先の解決を、コミットの判定とそろえるために使う。"""
     spec = importlib.util.spec_from_file_location("guard_dangerous_bash", HOOK_DIR / "guard-dangerous-bash.py")
@@ -68,6 +77,7 @@ def guard():
     return module
 
 MIN_JP_CHARS = 100
+PR_CHUNK_JP_CHARS = 2500  # レビュワーに一度に見せる、足した日本語の目安。超えるPRでは差分を分ける
 DRAFT_SUFFIXES = {"markdown": ".md", "adf": ".json"}  # それ以外（html、指定なし）は .html
 # 公式 Atlassian MCP v2 では、コメントは専用のツールではなく executeWrite の操作名で呼ぶ。ページの作成と更新も同じ形で呼べる
 EXECUTE_WRITE_SUFFIX = "__executeWrite"
@@ -384,12 +394,12 @@ def _transcript_size(payload: dict) -> Optional[int]:
         return None
 
 
-def reviewer_invoked_after(transcript_path: object, offset: object, agent: str) -> bool:
-    """会話記録の offset より後に、agent を起動したか。確かめられないときは TranscriptError。"""
+def reviewer_launches_after(transcript_path: object, offset: object, agent: str) -> int:
+    """会話記録の offset より後に、agent を起動した回数。確かめられないときは TranscriptError。"""
     if not isinstance(offset, int):
         raise TranscriptError("依頼した時点の会話記録の大きさが分からない")
     entries = read_entries(transcript_path if isinstance(transcript_path, str) else None, offset)
-    return any(
+    return sum(
         name in AGENT_TOOL_NAMES and tool_input.get("subagent_type") == agent
         for name, tool_input in tool_uses(entries)
     )
@@ -686,18 +696,73 @@ def pr_candidates(root: Path, base_ref: str) -> Tuple[List[str], List[str], int]
     return authored, others, unsafe
 
 
-def _write_pr_diff(key: str, root: Path, base_ref: str, paths: List[str]) -> Path:
-    """候補のファイルについて、ブランチで変わった差分を書き出す。レビュワーのBashは git diff を実行できない。"""
+class PrDiff(NamedTuple):
+    """1回の起動で見せる差分。"""
+    path: Path
+    documents: List[str]
+    partial: List[str]  # documents のうち、続きがほかの差分にもある文書
+
+
+class PrDiffs(NamedTuple):
+    whole: Optional[Path]  # 分けないときの差分。分けたときは None で、下の2つに入る
+    authored: List[PrDiff]
+    others: List[PrDiff]
+
+
+def _write_pr_diffs(key: str, root: Path, base_ref: str, authored: List[str], others: List[str]) -> PrDiffs:
+    """候補のファイルについて、ブランチで変わった差分を書き出す。レビュワーは git diff を実行できない。
+
+    足した日本語が目安を超えるときだけ分ける。利用者の文書は、レビューに含めないと決まったら渡さずに済むよう、
+    Claudeの文書とは別の差分にする。
+    """
     merge_base = _git(root, "merge-base", base_ref, "HEAD").strip()
-    diff = _git(root, "diff", "--no-color", merge_base, "HEAD", "--", *paths)
     digest = hashlib.sha256(f"{root}\0{base_ref}".encode("utf-8")).hexdigest()
-    path = diffs_dir() / f"{key}-{digest[:12]}.diff"
-    _write_private(path, diff)
-    return path
+    name = f"{key}-{digest[:12]}"
+    files = {path: _file_diff(root, merge_base, path) for path in authored + others}
+
+    def split(paths: List[str]) -> list:
+        return diff_chunks().split_diffs([files[path] for path in paths], PR_CHUNK_JP_CHARS)
+
+    if len(split(authored + others)) <= 1:
+        whole = diffs_dir() / f"{name}.diff"
+        _write_private(whole, "".join(file.diff for file in files.values()))
+        return PrDiffs(whole, [], [])
+    written = []
+    for group, chunks in (("a", split(authored)), ("b", split(others))):
+        diffs = [PrDiff(diffs_dir() / f"{name}-{group}{number}.diff", chunk.paths, chunk.partial)
+                 for number, chunk in enumerate(chunks, 1)]
+        for diff, chunk in zip(diffs, chunks):
+            _write_private(diff.path, chunk.diff)
+        written.append(diffs)
+    return PrDiffs(None, *written)
 
 
-def _pr_reason(base_ref: str, authored: List[str], others: List[str], diff: Path) -> str:
-    lines = ["日本語の文書を含むPRを作る前に、レビューが要る。このPRはまだ作っていない。"]
+def _file_diff(root: Path, merge_base: str, path: str):
+    relative = os.path.relpath(path, root)
+    diff = _git(root, "diff", "--no-color", merge_base, "HEAD", "--", f":(literal){relative}")
+    # 差分が無いのは、リンクの先などでコミットに無いファイル。全文は取り出せない
+    return diff_chunks().FileDiff(path, diff, _git(root, "show", f"HEAD:{relative}") if diff else "")
+
+
+def _pr_reason(base_ref: str, authored: List[str], others: List[str], diffs: PrDiffs) -> str:
+    head = "日本語の文書を含むPRを作る前に、レビューが要る。このPRはまだ作っていない。"
+    launch = _one_launch(base_ref, authored, others, diffs.whole) if diffs.whole else _split_launches(base_ref, diffs)
+    return "\n".join([
+        head, *launch,
+        "文書を直したらコミットしてpushし、gh pr create を、本文の指定だけ --body-file <PR本文のファイル> に替えて、"
+        "もう一度実行して。2回目は止めない。",
+        "PRの前に全件テストが要るリポジトリでは、直しをコミットした後に流す（先に流すと、流し直しになる）。",
+        "レビュワーの報告を受けたら、重要な直しの「元 → 後」の対を要約せずにそのままユーザーに見せ、"
+        "書き手に確かめたい点も伝えて。",
+    ])
+
+
+PATHS_IN_REQUEST = "依頼文には、対象のパスを絶対パスでそのまま書く。書かれていないファイルは、レビュワーが直せない。"
+PR_BODY_FILE = "起動の前に、PR本文を一時ファイルに書き出し、英数字だけの絶対パスを依頼文に書く。"
+
+
+def _one_launch(base_ref: str, authored: List[str], others: List[str], diff: Path) -> List[str]:
+    lines = []
     if authored:
         lines += [f"Agentツールで、subagent_typeを{PR_REVIEWER_AGENT}にしたサブエージェントを1回起動し、次のファイルを渡して。",
                   *(f"- {path}" for path in authored)]
@@ -707,18 +772,42 @@ def _pr_reason(base_ref: str, authored: List[str], others: List[str], diff: Path
                   *(f"- {path}" for path in others),
                   f"含めることになったファイルは、subagent_typeを{PR_REVIEWER_AGENT}にしたサブエージェントに渡して。"
                   "起動は全部で1回にまとめる。"]
-    lines += [
-        "依頼文には、対象のパスを絶対パスでそのまま書く。書かれていないファイルは、レビュワーが直せない。",
+    return lines + [
+        PATHS_IN_REQUEST,
         f"{base_ref} から変わった行の差分を、{diff} に書き出した。依頼文にはこのパスも書き、",
         "レビュワーには、この差分で足された行だけを直させること。差分のファイルは読むだけで、レビュワーは直せない。",
-        "PR本文も同じ依頼でレビューさせる。起動の前に、PR本文を一時ファイルに書き出し、英数字だけの絶対パスを依頼文に書く。",
-        "文書を直したらコミットしてpushし、gh pr create を、本文の指定だけ --body-file <PR本文のファイル> に替えて、"
-        "もう一度実行して。2回目は止めない。",
-        "PRの前に全件テストが要るリポジトリでは、直しをコミットした後に流す（先に流すと、流し直しになる）。",
-        "レビュワーの報告を受けたら、重要な直しの「元 → 後」の対を要約せずにそのままユーザーに見せ、"
-        "書き手に確かめたい点も伝えて。",
+        f"PR本文も同じ依頼でレビューさせる。{PR_BODY_FILE}",
     ]
-    return "\n".join(lines)
+
+
+def _split_launches(base_ref: str, diffs: PrDiffs) -> List[str]:
+    lines = [f"{base_ref} から足された日本語が多く、一度に見せると見落としが増えるので、差分を分けて書き出した。"]
+    if diffs.authored:
+        lines += [f"Agentツールで、subagent_typeを{PR_REVIEWER_AGENT}にしたサブエージェントを、次の差分ごとに1回ずつ、"
+                  f"1つのメッセージで同時に起動して（起動は{len(diffs.authored)}回）。",
+                  *_diff_list(diffs.authored)]
+    if diffs.others:
+        lines += ["次の差分の文書は、Claudeのコミット（Co-Authored-By: Claude）では変わっていない。"
+                  "レビューに含めてよいかを、AskUserQuestionでユーザーに確かめて。",
+                  *_diff_list(diffs.others),
+                  f"含めることになった差分も、差分ごとに{PR_REVIEWER_AGENT}を1回ずつ起動して渡して。"]
+    return lines + [
+        PATHS_IN_REQUEST,
+        "それぞれの依頼文には、担当の差分のパスと、その差分にある文書のパスだけを書く。",
+        "レビュワーには、担当の差分で足された行だけを直させること。差分のファイルは読むだけで、レビュワーは直せない。",
+        "「一部だけ」と付いた文書では、直す前に文書の全体を読み、直すのは担当の行だけにするよう、依頼文に書く。",
+        f"PR本文は、このうち1つの依頼でだけレビューさせる。{PR_BODY_FILE}",
+        "全員が終わったら、コミットの前に git diff で直しを通して読む。同じものを指す言葉が別々に直されていたり、"
+        "差分のつなぎ目で話がずれていたりしたら、そろえる。",
+    ]
+
+
+def _diff_list(diffs: List[PrDiff]) -> List[str]:
+    lines = []
+    for diff in diffs:
+        lines.append(f"- 差分: {diff.path}")
+        lines += [f"  - 文書: {path}{'（一部だけ）' if path in diff.partial else ''}" for path in diff.documents]
+    return lines
 
 
 def _pr_state_path(key: str) -> Path:
@@ -726,14 +815,18 @@ def _pr_state_path(key: str) -> Path:
 
 
 def _pr_dispatch_message(payload: dict, entry: dict) -> Optional[str]:
-    """止めた後の2回目に、レビュワーが起動したかを確かめる。起動していないか、確かめられなければ、その文を返す。"""
+    """止めた後の2回目に、レビュワーが要る回数だけ起動したかを確かめる。足りないか、確かめられなければ、その文を返す。"""
     try:
-        invoked = reviewer_invoked_after(payload.get("transcript_path"), entry.get("transcript_offset"),
-                                         PR_REVIEWER_AGENT)
+        launches = reviewer_launches_after(payload.get("transcript_path"), entry.get("transcript_offset"),
+                                           PR_REVIEWER_AGENT)
     except TranscriptError as error:
         return f"{PR_REVIEWER_AGENT}が起動したかを確認できなかった（{error}）"
-    if invoked:
+    expected = entry.get("expected", 1)  # 差分を分けるようになる前に書いた記録には無い
+    if launches >= max(expected, 1):
         return None
+    if launches:
+        return (f"{expected}つに分けた差分に対して、{PR_REVIEWER_AGENT}の起動が{launches}回のまま、2回目のPR作成を通した。"
+                "レビューされていない差分がある。")
     names = "、".join(sorted(Path(path).name for path in entry.get("paths", [])))
     return f"{PR_REVIEWER_AGENT}が起動されないまま、2回目のPR作成を通した。レビューされていない文書: {names}"
 
@@ -875,10 +968,11 @@ def _handle_pr_create(key: str, payload: dict, root: Path, command: str) -> None
                         f"次の日本語の文書は、レビューしないままPRになる: {names}")
         emit(with_messages({}, messages))
         return
-    diff = _write_pr_diff(key, root, base_ref, candidates)
-    write_json(_pr_state_path(key), {**state, state_id: {"paths": candidates,
+    diffs = _write_pr_diffs(key, root, base_ref, authored, others)
+    # 利用者の文書の差分は、レビューに含めないと決まることがあるので、起動の数に入れない
+    write_json(_pr_state_path(key), {**state, state_id: {"paths": candidates, "expected": len(diffs.authored) or 1,
                                                          "transcript_offset": _transcript_size(payload)}})
-    emit(with_messages(_deny_bash(_pr_reason(base or base_ref, authored, others, diff)), messages))
+    emit(with_messages(_deny_bash(_pr_reason(base or base_ref, authored, others, diffs)), messages))
 
 
 def _confluence_path(key: str) -> Path:
