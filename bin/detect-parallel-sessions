@@ -2,7 +2,14 @@
 # 同一リポジトリ・同一作業ディレクトリで動いている他の Claude セッションを検出する。
 #
 # 出力: JSON 配列。検出ゼロなら []
-#   [{"pid":1234,"cwd":"/path/to/repo"}]
+#   [{"pid":1234,"cwd":"/path/to/repo","status":"idle","name":"作業内容 (ブランチ名)"}]
+#
+#   status は `claude agents --json` の値で、busy（応答中）・waiting（承認や回答を待っている）・
+#   idle（次の入力を待っている）のどれか。取れなければ unknown。
+#   idle は作業の完了とは限らない。name は /clear の後も前の作業名が残ることがある。無ければ null。
+#
+#   worktree から実行して、本体の作業ツリーに別のセッションがいるときは、標準エラーに注意を出す。
+#   配列に混ぜないのは、SessionStart フックが配列の要素数を衝突の数として使うため。
 #
 # 終了コード:
 #   0 = 検出した（[] なら「いない」）
@@ -16,6 +23,12 @@
 #
 #   出力を同一リポジトリのセッションに絞るのは、無関係な他プロジェクトの絶対パスを
 #   コンテキストへ漏らさないため。lsof は全セッションの作業ディレクトリを取れてしまう。
+#
+# セッションの探し方:
+#   pgrep で見つけたプロセスと、`claude agents --json` の一覧を合わせる。片方だけでは漏れる。
+#   バックグラウンドのセッションはプロセス名が違って pgrep -x claude に出ず、
+#   一覧には `claude -c` で起動したセッションが出ないことがあった（2026-12-30、2.1.358 で確認）。
+#   一覧が取れないときは pgrep の結果だけを使い、status を unknown にして、標準エラーに理由を出す。
 #
 # 検出できなかったとき:
 #   pgrep / lsof / git / jq のいずれかが使えない、または作業ディレクトリの
@@ -79,6 +92,49 @@ enumerate() {
   done
 }
 
+# `claude agents --json` の一覧。取れなければ空のままにする。
+# claude-headless を使うのは、素の claude だと呼び出し元のプロファイルと違う設定で動くため。
+# perl の alarm を使うのは、macOS に timeout コマンドが無いため。
+agents=""
+load_agents() {
+  local cmd raw
+  if [ -n "${DETECT_PARALLEL_SESSIONS_AGENTS_CMD:-}" ]; then
+    cmd="$DETECT_PARALLEL_SESSIONS_AGENTS_CMD"
+  elif [ -n "${DETECT_PARALLEL_SESSIONS_FIXTURE:-}" ]; then
+    return   # テストが、実際に動いているセッションを拾わないようにする
+  else
+    cmd="${BASH_SOURCE[0]%/*}/claude-headless"
+  fi
+  if raw=$(perl -e 'alarm shift; exec @ARGV or exit 127' \
+             "${DETECT_PARALLEL_SESSIONS_AGENTS_TIMEOUT:-3}" "$cmd" agents --json 2>/dev/null) \
+     && printf '%s' "$raw" | jq -e 'type == "array"' >/dev/null 2>&1; then
+    agents="$raw"
+  else
+    printf '状態を取れなかった: claude agents --json が失敗したか、時間内に終わらなかった。バックグラウンドのセッションは検出できていない\n' >&2
+  fi
+}
+load_agents
+
+# 一覧のうち、プロセスが生きているもの。自分のセッションは除く
+# （ps が使えないと祖先をたどれず、下の祖先による除外が効かないため）。
+own_session_pid=""
+if [ -n "$agents" ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+  own_session_pid=$(printf '%s' "$agents" | jq -r --arg id "$CLAUDE_CODE_SESSION_ID" \
+    'first(.[] | select(.sessionId? == $id) | .pid // empty)' 2>/dev/null)
+fi
+enumerate_agents() {
+  [ -n "$agents" ] || return
+  printf '%s' "$agents" | jq -r \
+    '.[] | select((.pid? | type) == "number" and (.cwd? | type) == "string") | "\(.pid)\t\(.cwd)"' 2>/dev/null
+}
+
+# 本体の作業ツリー。`git worktree list` の先頭が、worktree の中から呼んでも本体を指す
+main_root=""
+read -r main_root < <(git worktree list --porcelain 2>/dev/null)
+main_root="${main_root#worktree }"
+main_root=$(cd "$main_root" 2>/dev/null && pwd -P)
+my_root=$(git rev-parse --show-toplevel 2>/dev/null)
+
 # 自分自身と祖先の pid 集合を作る。
 # 直接親は sandbox で ps が拒否されても取れる PPID を使い、ps はそれより上を補完する。
 # comm 名の一致に依存しないため claude が node 等で動いていても効き、
@@ -91,10 +147,15 @@ while [ -n "$p" ] && [ "$p" -gt 1 ] 2>/dev/null; do
 done
 
 first=1
+seen=" "
+in_main=""
 printf '['
 while IFS=$'\t' read -r pid cwd; do
   [ -n "${pid:-}" ] && [ -n "${cwd:-}" ] || continue
+  case "$seen" in *" $pid "*) continue ;; esac
+  seen="${seen}${pid} "
   [ "$pid" = "$self_pid" ] && continue
+  [ "$pid" = "$own_session_pid" ] && continue
   case "$ancestors" in *" $pid "*) continue ;; esac
   [ -d "$cwd" ] || continue
 
@@ -102,10 +163,23 @@ while IFS=$'\t' read -r pid cwd; do
   [ "$common" = "$my_common" ] || continue
 
   real=$(cd "$cwd" 2>/dev/null && pwd -P) || continue
-  [ "$real" = "$my_cwd" ] || continue
+  if [ "$real" != "$my_cwd" ]; then
+    [ "$real" = "$main_root" ] && [ "$my_root" != "$main_root" ] || continue
+    status=$(printf '%s' "${agents:-[]}" | jq -r --argjson pid "$pid" \
+      'first(.[] | select(.pid? == $pid) | .status // empty) // "unknown"')
+    in_main="${in_main:+$in_main, }pid $pid ($status)"
+    continue
+  fi
 
   [ $first -eq 1 ] || printf ','
   first=0
-  printf '{"pid":%s,"cwd":%s}' "$pid" "$(printf '%s' "$real" | jq -R .)"
-done < <(enumerate)
+  printf '%s' "${agents:-[]}" | jq -cj --argjson pid "$pid" --arg cwd "$real" \
+    '(first(.[] | select(.pid? == $pid)) // {})
+     | {pid: $pid, cwd: $cwd, status: (.status // "unknown"), name: (.name // null)}'
+done < <(enumerate; enumerate_agents)
 printf ']\n'
+
+if [ -n "$in_main" ]; then
+  printf '注意: 本体の作業ツリー（%s）で別のセッションが動いている: %s\n' "$main_root" "$in_main" >&2
+fi
+exit 0
