@@ -12,15 +12,15 @@ alwaysApply: true
 
 良い例:
 ```
-- BFFのdev1環境を作る https://app.asana.com/1/xxx/project/yyy/task/zzz
-- コイン残高APIの実装 https://app.asana.com/1/xxx/project/yyy/task/zzz
+- 検証環境を作る https://app.asana.com/1/xxx/project/yyy/task/zzz
+- 一覧APIの実装 https://app.asana.com/1/xxx/project/yyy/task/zzz
 ```
 
 悪い例:
 ```
 | タスク | URL |
 |---|---|
-| BFFのdev1環境を作る | https://app.asana.com/1/xxx/project/yyy/task/zzz |
+| 検証環境を作る | https://app.asana.com/1/xxx/project/yyy/task/zzz |
 ```
 
 ## 判断や確認を求めるとき
