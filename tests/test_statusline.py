@@ -299,8 +299,15 @@ class StatuslineTest(unittest.TestCase):
         git(self.repo, "switch", "-q", "-c", "feat/other")
         self.assertNotIn("⚠", row("作業 (wt-branch)"))
 
+    def test_名前の無いセッションにも作業ブランチでは印を付ける(self):
+        for name in (None, ""):
+            with self.subTest(name=name):
+                self.assertIn("📌⚠ 名前なし", self.session_row("feat/x", name))
+
     def test_既定のブランチではセッション名に印を付けない(self):
-        self.assertNotIn("⚠", self.session_row("main", "調べもの"))
+        for name in ("調べもの", None):
+            with self.subTest(name=name):
+                self.assertNotIn("⚠", self.session_row("main", name))
 
     def test_日本語のセッション名は全角2桁で数えて省略する(self):
         # 「📁 not_a_repo 📌 あ×30」は 13+1+63=77桁。COLUMNS=50 で名前は33桁 → あ×8 + … + あ×8

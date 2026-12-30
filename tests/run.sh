@@ -61,8 +61,48 @@ if [ "$DRY_RUN" = true ]; then
   exit 0
 fi
 
+# 失敗したときの出力を残す数。古いものから消す
+KEPT_FAILURE_LOGS=20
+
+# 引数のコマンドを流し、失敗したら出力をファイルに残す。たまにしか落ちないテストの原因を、後から調べるため。
+# worktreeを消しても残るように、本体と共有する .git の下に置く。
+# ログを残せなくても、テストの終了コードは変えない
+run_keeping_failure_log() {
+  local dir running log codes
+  dir="$(git rev-parse --git-common-dir)/test-failures"
+  # 実行中は別の拡張子にする。.log だと、ほかの実行の整理で消えうる
+  running="$dir/$(date +%Y%m%d-%H%M%S)-$$.running"
+  if ! { mkdir -p "$dir" && touch "$running"; } 2>/dev/null; then
+    echo "注意: $dir に書けないため、失敗してもログを残せない。" >&2
+    "$@" 2>&1
+    return
+  fi
+  "$@" 2>&1 | tee "$running"
+  codes=("${PIPESTATUS[@]}")
+  if [ "${codes[1]}" -ne 0 ]; then
+    echo "注意: ログを最後まで書けなかった。" >&2
+  fi
+  if [ "${codes[0]}" -eq 0 ]; then
+    rm -f "$running"
+    return 0
+  fi
+  log="${running%.running}.log"
+  if mv "$running" "$log"; then
+    echo "失敗したテストの出力を残した: $log" >&2
+  fi
+  # shellcheck disable=SC2012 # 名前は上の行で作った形だけなので、ls の出力を行で扱える
+  ls -t "$dir"/*.log | tail -n "+$((KEPT_FAILURE_LOGS + 1))" | while IFS= read -r old; do
+    rm -f "$old"
+  done
+  # 中断した実行が残した .running を消す。1日を超えて動く実行は無いとみなす
+  find "$dir" -name '*.running' -mtime +1 -exec rm -f {} +
+  return "${codes[0]}"
+}
+
 if [ "$INCLUDE_SLOW" = false ]; then
-  exec "${COMMAND[@]}"
+  STATUS=0
+  run_keeping_failure_log "${COMMAND[@]}" || STATUS=$?
+  exit "$STATUS"
 fi
 
 # PR作成時のhook（hooks/require-full-tests-before-pr.py）が、このファイル名と目印を見る
@@ -90,7 +130,7 @@ fi
 
 STARTED_AT="$(clean_head)"
 STATUS=0
-"${COMMAND[@]}" || STATUS=$?
+run_keeping_failure_log "${COMMAND[@]}" || STATUS=$?
 if [ "$STATUS" -ne 0 ]; then
   exit "$STATUS"
 fi
