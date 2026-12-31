@@ -135,6 +135,12 @@ class TestGapSkillContract(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, write)
 
+    def test_write_scene_moves_on_when_the_users_test_fails_as_intended(self):
+        """本人がテストを書いた回は、狙いどおりの失敗で止まらず、AIが実装へ進む。"""
+        done = next(line for line in section(self.skill_text(), "### 書く").split("\n- ") if "「できた」" in line)
+        self.assertIn("本人がテストを書いた回は", done)
+        self.assertIn("AIが実装", done)
+
     def test_write_scene_returns_the_vital_points_after_review(self):
         """本人が書いたコードをAIがレビューし、間違えると壊れる所を返す。"""
         write = section(self.skill_text(), "### 書く")
@@ -147,6 +153,20 @@ class TestGapSkillContract(unittest.TestCase):
                        "references/tuning-log.md", "最大2つ", "本人が決める"):
             with self.subTest(marker=marker):
                 self.assertIn(marker, review)
+
+    def test_review_checks_the_condition_to_stop_the_exercises(self):
+        """本人が承認した「出題をやめる案を検討する条件」（ADR 0086）を、見直しの手順から外さない。"""
+        review = section(self.skill_text(), "## 見直し")
+        row = next((line for line in review.splitlines() if line.startswith("|") and "3つ以上の場面" in line), "")
+        for marker in ("2回続", "月1回の手書きだけ"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, row)
+        # 前回の割合と比べられるように、回数を記録に残す
+        self.assertIn("場面ごとの出題とスキップの回数", review)
+
+    def test_review_guide_uses_only_what_the_counter_shows(self):
+        """集計は件数だけで、順番を出さない。続いた回数を条件にすると、確かめられない。"""
+        self.assertNotIn("予想どおりが3回続いた", section(self.skill_text(), "## 見直し"))
 
     def test_skill_is_short_and_host_neutral(self):
         skill = self.skill_text()
