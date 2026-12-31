@@ -3,11 +3,11 @@
 
 使い方: python3 bin/measure-response-language.py [--since 2026-12-03] [--project keiba] [--root ~/.claude/projects]
 
-`language: japanese` を入れた前後で、英語の応答の割合を比べるために使う（tasks/backlog.md の
-「応答の言語の効果測定」）。出力は件数だけで、会話の中身は出さない。会話記録は guard-secret-read.py が
+設定やモデルを変えた前後で、英語の応答の割合を比べるために使う。出力は件数だけで、会話の中身は出さない。会話記録は guard-secret-read.py が
 エージェントからの読み取りを止めるので、ユーザーが端末（Claude Codeでは `!`）で実行する。
 
 数える単位は、メインの会話（サブエージェントを除く）のアシスタントの text ブロック1つ。
+長い途中経過の要約は thinking ブロックに入るので数えない。英語が0件でも、画面に英語が出なかったとは言えない。
 APIエラーの表示もアシスタントの発言として記録されるが、Claudeが書いた文章ではないので数えない。
 - 場面: 同じターンの後ろにツール呼び出しが続くものを「途中経過」、続かないものを「ターン末」とする
 - 直前: その text より前で最後に来た、ユーザー発言・ツール結果・ハーネスの通知（タグで始まる発言）のどれか。圧縮の後かどうかも別に数える
@@ -20,7 +20,8 @@ APIエラーの表示もアシスタントの発言として記録されるが�
 英語の行が日本語の行より多い text を英語の応答とする。日本語の文に識別子が混じっても英語にしない一方、
 「Now rewrite the reviewer's 返す形 section.」のような英語の文は英語として拾う。
 
-「言語フック」の行は、hooks/reply-language-check.py の差し戻しで足りたかを決めるための件数（数え方は measure_hook）。
+「言語フック」の行は、英語の報告と問いを差し戻していたフック（reply-language-check。2026-12-31 に外した）の件数（数え方は measure_hook）。
+フックを外した後の期間では、差し戻しの件数は0になる。「指示し直し」は、フックが無くても数えられる。
 導入の前後を同じ長さの期間で比べるときは、--window-days を付ける:
   python3 bin/measure-response-language.py --since 2026-12-17T01:22 --window-days 14
 """
@@ -45,11 +46,11 @@ will would can could should not no all done has have had do does did here there 
 """.split())
 
 
-# ひらがな・カタカナ・漢字（半角カタカナを含む）。言語フックの JAPANESE と同じ範囲
+# ひらがな・カタカナ・漢字（半角カタカナを含む）。全角の記号は含めない
 JAPANESE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]")
 REDO_REQUEST = re.compile(r"日本語[でに]")
 FEEDBACK_PREFIX = "Stop hook feedback:"
-# 言語フックの理由文の一部。フックの文面と一致することは、テストで確かめる
+# 外した言語フックの理由文の一部。過去の会話記録に残る差し戻しを数えるために使う
 STOP_MARKER = "最後の報告が英語で書かれていた"
 ASK_MARKER = "AskUserQuestion の問いが英語で書かれていた"
 HOOK_LABELS = (
@@ -226,7 +227,7 @@ def read_lines(path: Path):
 
 
 def is_english_report(text: str) -> bool:
-    """言語フックが差し戻す報告と同じ条件: 英語で、本文に日本語の文字が1つも無い。"""
+    """言語フックが差し戻していた報告と同じ条件: 英語で、本文に日本語の文字が1つも無い。"""
     return is_english(text) and not JAPANESE.search("\n".join(prose_lines(text)))
 
 
