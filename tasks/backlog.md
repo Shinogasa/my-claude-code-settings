@@ -543,34 +543,22 @@ medium と high を比べて測るか。差が出た作業だけ、`effort:` を
 候補は security-reviewer と principle-reviewer（`effort: high` を付けていた `agents/planner.md` は ADR 0076 で削除した）。
 上の測定で差が出た作業に当たるものから付ける。
 
-### P2: sandbox を有効にするか決める
+### P3: sandbox を有効にする → 見送り中
 
-コマンドが読めるファイルと通信先を、OS のレベルで制限する仕組み。`guard-secret-read.py` はコマンドの文字列から推測するので、
-書き方を変えて素通りする形は無くせない（ADR 0043 の既知の限界）。公式も、deny 規則と sandbox の両方を勧めている（ADR 0040）。
+sandbox は、コマンドが読み書きできるファイルと通信先を、OS のレベルで制限する Claude Code の機能である。
+`guard-secret-read.py` はコマンドの文字列から推測するので、書き方を変えて素通りする形は無くせない（ADR 0043 の既知の限界）。
 
-2026-12-30 に、このリポジトリを一時フォルダに複製し、sandbox を有効にした非対話のセッション（モデルは Haiku）でコマンドを試した。
-制限の外での再実行は、`allowUnsandboxedCommands: false` で禁止した。
+2026-12-31 に Shinogasa が見送った。今は困っておらず、危険な作業は Docker の中で行えばよいためである。
 
-| コマンド | 既定の設定 | 設定を足した後 | 足した設定 |
-|---|---|---|---|
-| `git push --dry-run`（SSH） | 失敗 | 成功 | `excludedCommands` に `git push *` と `rtk git push *` |
-| `gh repo view` | 失敗 | 成功 | `excludedCommands` に `gh *` |
-| `uv run --with pytest` | 失敗 | 成功 | `allowWrite` に `~/.cache/uv`、`allowedDomains` に `pypi.org` と `files.pythonhosted.org` |
-| `git switch -c` | 試していない | 成功 | `allowRead` に `~/.gitconfig.local` |
-| `git commit`（SSH 鍵で署名） | 試していない | 成功 | 上の `allowRead` と、`excludedCommands` に `git commit *` と `rtk git commit *` |
-| ホーム直下への書き込み、許可していないサイトへの接続 | 失敗（狙いどおり） | 試していない | - |
+2026-12-30 と 12-31 に、このリポジトリの複製で試した結果は次のとおり（Claude Code 2.1.358、macOS）。
 
-- `git push *` だけでは、push は制限の外に出なかった。`rtk` のフックがコマンドを `rtk git push` に書き換えるためと見ている
-- `allowRead` を足す前は、`git switch` と `git commit` が `~/.gitconfig.local` を読めずに失敗した。`permissions.deny` の `Read(~/.gitconfig.local)` が、sandbox の読み取り禁止にも足されるためである。
-  同じパスを `allowRead` に書くと、`permissions.deny` を残したまま `git switch` が成功した
-- `allowRead` だけでは、`git commit` は `Couldn't get agent socket?` で失敗した。署名に使う ssh-agent のソケットに、sandbox の中から接続できないためと見ている。
-  `git commit` を制限の外に出すと、pre-commit のフックも制限の外で動く
-- 制限の外に出したコマンドは守られない。auto mode では、`allowUnsandboxedCommands` を `false` にしないと、失敗したコマンドを確認なしで制限の外で再実行できる
+- `git push`・`gh`・`git commit`・`setup.sh`・全件テストは、sandbox の中では失敗し、`excludedCommands` で制限の外に出すと成功した（`setup.sh` は `--dry-run` だけを試した）
+- `excludedCommands` が効くのは、コマンドを単独で実行したときだけだった。`| tail`・`&&`・`;` を付けると、制限の中で動いた
+- `rtk` のフックがコマンドを書き換えるので、`git push *` と `rtk git push *` のように両方の形を書く必要があった
+- sandbox は、`permissions.deny` に書いた `.env` の読み書きと削除を、一時フォルダの中でも拒否した
+- `docker`・`aws`・`terraform` など、ほかのリポジトリで使うコマンドは試していない
 
-2026-12-30 に Shinogasa は、`~/.gitconfig.local` にトークンやパスワードが無いことを確かめた。書いてある鍵は公開鍵（`signingkey = ssh-ed25519 …`）である。
-
-**決めること**: 上の設定で sandbox を有効にするか。`git commit` は、制限の外に出すか、`allowUnixSockets` で ssh-agent のソケットだけを許すか（後者は試していない）。
-**残る確認**: フックは sandbox の外で動くと公式の文書にあるが、`setup.sh` と全件テストが sandbox の中で通るかは試していない。
+**着手条件**: 普段の作業で、`guard-secret-read.py` が見抜けずに secret が読まれたとき。または、Docker の中では行えない危険な作業が出たとき。
 
 ### P3: `env.json.template` から消した環境変数キーも、settings.json から消す
 
