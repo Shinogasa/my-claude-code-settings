@@ -666,8 +666,22 @@ def _claude_authored(root: Path, merge_base: str) -> set:
     return files
 
 
-def _added_text(root: Path, merge_base: str, relative: str) -> str:
-    diff = _git(root, "diff", "--no-color", "--unified=0", merge_base, "HEAD", "--", relative)
+def _renamed_from(root: Path, *revisions: str) -> Dict[str, str]:
+    """名前を変えたファイルの、新しいパスから元のパスへの対応（どちらもリポジトリからの相対パス）。"""
+    fields = _git(root, "diff", "-M", "--name-status", "--diff-filter=R", "-z", *revisions).split("\0")
+    return dict(zip(fields[2::3], fields[1::3]))  # 「R<類似度>」「元」「新」の繰り返し
+
+
+def _pathspecs(relative: str, renamed_from: Dict[str, str]) -> List[str]:
+    """1つのファイルの差分を取るときに渡すパス。元のパスも渡さないと、名前を変えたファイルの全文が新しい行になる。
+
+    実体のファイル名に * などがあっても、パターンとして別のファイルに一致させない。
+    """
+    return [f":(literal){path}" for path in (relative, renamed_from.get(relative)) if path]
+
+
+def _added_text(root: Path, merge_base: str, pathspecs: List[str]) -> str:
+    diff = _git(root, "diff", "-M", "--no-color", "--unified=0", merge_base, "HEAD", "--", *pathspecs)
     return "\n".join(line[1:] for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++"))
 
 
@@ -678,8 +692,9 @@ def pr_candidates(root: Path, base_ref: str) -> Tuple[List[str], List[str], int]
     ファイル名の改行で偽の指示を書き込めないよう、候補にしない。
     """
     merge_base = _git(root, "merge-base", base_ref, "HEAD").strip()
-    changed = [name for name in _git(root, "diff", "--name-only", "--diff-filter=AMR", "-z", merge_base, "HEAD").split("\0") if name]
+    changed = [name for name in _git(root, "diff", "-M", "--name-only", "--diff-filter=AMR", "-z", merge_base, "HEAD").split("\0") if name]
     claude = _claude_authored(root, merge_base)
+    renamed_from = _renamed_from(root, merge_base, "HEAD")
     authored, others, unsafe = [], [], 0
     for relative in sorted(changed):
         if CONTROL_CHAR.search(relative):
@@ -688,7 +703,7 @@ def pr_candidates(root: Path, base_ref: str) -> Tuple[List[str], List[str], int]
         path = Path(os.path.realpath(root / relative))
         if not path.is_file() or not is_target(path):
             continue
-        if count_jp_chars(_added_text(root, merge_base, relative)) < MIN_JP_CHARS:
+        if count_jp_chars(_added_text(root, merge_base, _pathspecs(relative, renamed_from))) < MIN_JP_CHARS:
             continue
         if not KANA.search(path.read_text(encoding="utf-8", errors="replace")):
             continue
@@ -718,7 +733,8 @@ def _write_pr_diffs(key: str, root: Path, base_ref: str, authored: List[str], ot
     merge_base = _git(root, "merge-base", base_ref, "HEAD").strip()
     digest = hashlib.sha256(f"{root}\0{base_ref}".encode("utf-8")).hexdigest()
     name = f"{key}-{digest[:12]}"
-    files = {path: _file_diff(root, merge_base, path) for path in authored + others}
+    renamed_from = _renamed_from(root, merge_base, "HEAD")
+    files = {path: _file_diff(root, merge_base, path, renamed_from) for path in authored + others}
 
     def split(paths: List[str]) -> list:
         return diff_chunks().split_diffs([files[path] for path in paths], PR_CHUNK_JP_CHARS)
@@ -737,9 +753,9 @@ def _write_pr_diffs(key: str, root: Path, base_ref: str, authored: List[str], ot
     return PrDiffs(None, *written)
 
 
-def _file_diff(root: Path, merge_base: str, path: str):
+def _file_diff(root: Path, merge_base: str, path: str, renamed_from: Dict[str, str]):
     relative = os.path.relpath(path, root)
-    diff = _git(root, "diff", "--no-color", merge_base, "HEAD", "--", f":(literal){relative}")
+    diff = _git(root, "diff", "-M", "--no-color", merge_base, "HEAD", "--", *_pathspecs(relative, renamed_from))
     # 差分が無いのは、リンクの先などでコミットに無いファイル。全文は取り出せない
     # 全文は切る位置を決めるだけに使う。変えていない行に UTF-8 でないバイトがあっても、PR作成を止め続けない
     text = _git(root, "show", f"HEAD:{relative}", errors="replace") if diff else ""
@@ -1368,14 +1384,14 @@ def _branch_diff_lines(key: str, root: Path, files: List[str]) -> List[str]:
     未追跡のファイルは git diff に出ないので、新しいファイルとして名前だけ挙げる。
     """
     relatives = [os.path.relpath(path, root) for path in files]
-    # 実体のファイル名に * などがあっても、パターンとして別のファイルに一致させない
-    literal = [f":(literal){relative}" for relative in relatives]
+    literal = [spec for relative in relatives for spec in _pathspecs(relative, {})]
     try:
         base_ref = _resolve_base(root, None)
         merge_base = _git(root, "merge-base", base_ref, "HEAD").strip()
         tracked = {name for name in _git(root, "ls-files", "-z", "--", *literal).split("\0") if name}
-        changed = [f":(literal){relative}" for relative in relatives if relative in tracked]
-        diff = _git(root, "diff", "--no-color", merge_base, "--", *changed) if changed else ""
+        renamed_from = _renamed_from(root, merge_base) if tracked else {}
+        changed = [spec for relative in relatives if relative in tracked for spec in _pathspecs(relative, renamed_from)]
+        diff = _git(root, "diff", "-M", "--no-color", merge_base, "--", *changed) if changed else ""
         path = None
         if diff:
             # 起動ごとの対象と中身で名前を分ける。並行するレビュワーの差分を上書きしない
