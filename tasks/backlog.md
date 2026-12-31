@@ -546,19 +546,19 @@ medium と high を比べて測るか。差が出た作業だけ、`effort:` を
 ### P3: sandbox を有効にする → 見送り中
 
 sandbox は、コマンドが読み書きできるファイルと通信先を、OS のレベルで制限する Claude Code の機能である。
-`guard-secret-read.py` はコマンドの文字列から推測するので、書き方を変えて素通りする形は無くせない（ADR 0043 の既知の限界）。
+`guard-secret-read.py` は、コマンドが secret を読むかどうかを文字列から推測するので、書き方を変えたコマンドが素通りすることは無くせない（ADR 0043 の既知の限界）。
 
-2026-12-31 に Shinogasa が見送った。今は困っておらず、危険な作業は Docker の中で行えばよいためである。
+2026-12-31 に Shinogasa が sandbox の有効化を見送った。今は困っておらず、危険な作業は Docker の中で行えばよいためである。
 
 2026-12-30 と 12-31 に、このリポジトリの複製で試した結果は次のとおり（Claude Code 2.1.358、macOS）。
 
 - `git push`・`gh`・`git commit`・`setup.sh`・全件テストは、sandbox の中では失敗し、`excludedCommands` で制限の外に出すと成功した（`setup.sh` は `--dry-run` だけを試した）
-- `excludedCommands` が効くのは、コマンドを単独で実行したときだけだった。`| tail`・`&&`・`;` を付けると、制限の中で動いた
+- `excludedCommands` に書いたコマンドが制限の外で動くのは、そのコマンドを単独で実行したときだけだった。`| tail`・`&&`・`;` を付けると、制限の中で動いた
 - `rtk` のフックがコマンドを書き換えるので、`git push *` と `rtk git push *` のように両方の形を書く必要があった
 - sandbox は、`permissions.deny` に書いた `.env` の読み書きと削除を、一時フォルダの中でも拒否した
 - `docker`・`aws`・`terraform` など、ほかのリポジトリで使うコマンドは試していない
 
-**着手条件**: 普段の作業で、`guard-secret-read.py` が見抜けずに secret が読まれたとき。または、Docker の中では行えない危険な作業が出たとき。
+**着手条件**: 普段の作業で、secret を読むコマンドを `guard-secret-read.py` が見抜けず、secret が読まれたとき。または、Docker の中では行えない危険な作業が出たとき。
 
 ### P3: `env.json.template` から消した環境変数キーも、settings.json から消す
 
