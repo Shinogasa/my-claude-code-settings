@@ -31,7 +31,7 @@ class TestSkillRoutingRule(unittest.TestCase):
     def test_pstack_stop_conditions_survive_compact(self):
         # フックが差し込んだ全文は compact で要約される。常に読まれる rule に、止まる場面を残す
         section = self.rule.split("## pstack で進めている間の優先順位\n", 1)[1].split("\n## ", 1)[0]
-        for condition in ("優先して止ま", "依頼の種類", "完了条件の合意", "確認の決まり", "予想"):
+        for condition in ("優先して止ま", "依頼の種類", "完了条件の合意", "確認の決まり", "学習モードで出題"):
             with self.subTest(condition=condition):
                 self.assertIn(condition, section)
 
