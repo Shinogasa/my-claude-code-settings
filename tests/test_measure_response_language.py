@@ -239,15 +239,10 @@ class MeasureTests(TranscriptTestCase):
         self.assertIn("会話記録", result.stderr)
 
 
-HOOK = REPO_ROOT / "hooks" / "reply-language-check.py"
+# 外した言語フック（reply-language-check）が、会話記録に残した差し戻しの文面
+STOP_REASON = "最後の報告が英語で書かれていた。同じ内容を日本語で書き直して、もう一度報告して。"
+ASK_REASON = "AskUserQuestion の問いが英語で書かれていた。問い・見出し・選択肢を日本語にして、もう一度呼び出して。"
 ENGLISH = "The fix is in and the tests pass."
-
-
-def load_hook():
-    spec = importlib.util.spec_from_file_location("reply_language_check", HOOK)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def feedback(reason, at="2026-12-20T00:00:00Z"):
@@ -262,14 +257,13 @@ def result_text(text, is_error, at="2026-12-20T00:00:00Z"):
 
 
 class LanguageHookTests(unittest.TestCase):
-    """言語フック（hooks/reply-language-check.py）で足りたかを決めるための件数。"""
+    """言語フック（外した reply-language-check）の差し戻しと、日本語での指示し直しの件数。"""
 
     AT = "2026-12-20T00:00:00Z"
 
     @classmethod
     def setUpClass(cls):
         cls.script = load_script()
-        cls.hook = load_hook()
 
     def kinds(self, *entries):
         with tempfile.TemporaryDirectory() as tmp:
@@ -282,11 +276,6 @@ class LanguageHookTests(unittest.TestCase):
 
     def say(self, text):
         return say(text, self.AT)
-
-    def test_markers_are_part_of_the_hook_reasons(self):
-        # フックの文面が変わると、黙って0件になる
-        self.assertIn(self.script.STOP_MARKER, self.hook.STOP_REASON)
-        self.assertIn(self.script.ASK_MARKER, self.hook.ASK_REASON)
 
     def test_counts_redo_request_after_english(self):
         for text in ("日本語でお願い", "日本語にして"):
@@ -314,16 +303,16 @@ class LanguageHookTests(unittest.TestCase):
 
     def test_counts_own_and_other_feedback(self):
         self.assertEqual(self.kinds(
-            self.ask("やって"), self.say(ENGLISH), feedback(self.hook.STOP_REASON), self.say("直したよ。"),
+            self.ask("やって"), self.say(ENGLISH), feedback(STOP_REASON), self.say("直したよ。"),
             self.ask("次"), self.say("終わったよ。"), feedback("証拠が無い"), self.say("証拠を足したよ。"),
         ), ["own_report", "other"])
 
     def test_counts_denied_question_only_from_error_results(self):
         self.assertEqual(self.kinds(
-            result_text(self.hook.ASK_REASON, True),
-            result_text([{"type": "text", "text": self.hook.ASK_REASON}], True),
+            result_text(ASK_REASON, True),
+            result_text([{"type": "text", "text": ASK_REASON}], True),
             # フックのファイルや設計書を読んだだけの結果
-            result_text(self.hook.ASK_REASON, False),
+            result_text(ASK_REASON, False),
         ), ["own_ask", "own_ask"])
 
     def test_counts_english_report_after_other_feedback(self):
@@ -335,11 +324,11 @@ class LanguageHookTests(unittest.TestCase):
 
     def test_counts_english_report_after_own_feedback(self):
         self.assertEqual(self.kinds(
-            self.ask("やって"), self.say(ENGLISH), feedback(self.hook.STOP_REASON), self.say(ENGLISH),
+            self.ask("やって"), self.say(ENGLISH), feedback(STOP_REASON), self.say(ENGLISH),
         ), ["own_report", "still_english"])
 
     def test_both_hooks_on_the_same_stop_are_not_unchecked(self):
-        for reasons in ((self.hook.STOP_REASON, "証拠が無い"), ("証拠が無い", self.hook.STOP_REASON)):
+        for reasons in ((STOP_REASON, "証拠が無い"), ("証拠が無い", STOP_REASON)):
             with self.subTest(reasons[0][:5]):
                 kinds = self.kinds(self.ask("やって"), self.say(ENGLISH), *map(feedback, reasons), self.say(ENGLISH))
                 self.assertEqual(sorted(kinds), ["other", "own_report", "still_english"])

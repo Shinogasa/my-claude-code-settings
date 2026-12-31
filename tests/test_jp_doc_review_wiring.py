@@ -247,14 +247,17 @@ class WiringTests(unittest.TestCase):
     def test_stop_runs_read_check_without_per_turn_learning_lines(self):
         # 毎ターン一行を求めるフック（コード学習の判定 ADR 0050、学習外の観測 ADR 0063 の決定6）は廃止した。Stopに戻さない
         # 報告の裏付けを確かめるフックは、誤りの無い応答を差し戻すことが多かったので外した（ADR 0080）
+        # 英語の報告と問いを差し戻すフックは、導入から2週間で一度も差し戻さなかったので外した
         # 原則レビューの書き写し漏れの確認も、親が問いを聞いたあとの応答を見るのでStopだけに置く
-        for removed in ("code-learning-check", "off-learning-observation-check", "report-evidence-check"):
+        for removed in ("code-learning-check", "off-learning-observation-check", "report-evidence-check",
+                        "reply-language-check"):
             with self.subTest(removed=removed):
                 self.assertFalse(any(removed in command for command in commands("Stop")))
         self.assertEqual(commands("Stop"), [guarded("skill-read-check.py", " stop"),
-                                            guarded("principle-relay-check.py", " stop"),
-                                            # 最後の報告が英語なら書き直させる（docs/superpowers/specs/2026-12-16-reply-language-check-design.md）
-                                            guarded("reply-language-check.py", " stop")])
+                                            guarded("principle-relay-check.py", " stop")])
+
+    def test_questions_are_not_checked_for_language(self):
+        self.assertNotIn("AskUserQuestion", [group.get("matcher") for group in SETTINGS["hooks"]["PreToolUse"]])
 
     def test_subagent_stop_runs_read_check(self):
         self.assertEqual(commands("SubagentStop"), [guarded("skill-read-check.py", " subagent-stop")])
