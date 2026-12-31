@@ -426,6 +426,7 @@ AIが書いたコードは、編集の差分が先に画面に出るので、読
 - `guard-dangerous-bash.py` と `warn-branch-behind-main` の見逃し: `sudo` / `timeout 600` / `nice` / `xargs` の後ろにあるコマンドと、`bash -c '...'` の中のコマンド
 - `warn-branch-behind-main` だけの見逃し: `aws-vault exec p --` のような認証情報のラッパーの後ろにあるコマンドと、`terragrunt apply`
 - `warn-branch-behind-main` の誤検知: 引用符の中の `; terraform apply`
+- `skill-read-check.py` の見逃し（#264 のレビュー）: `# don't skip` のように、コメントかヒアドキュメントにアポストロフィがあると、後ろの `git worktree add` を見つけられないことがある
 - `guard-agent-profile.py` の誤検知: ``time git commit -m "Claude の設定を直す"`` や `xargs grep "claude code" .` のように、前置きの後ろの引数が claude / codex で始まる形
 
 **決めること**: 前置きの解析を共通のモジュールへ切り出して、3つのフックで使うか。入れ子のシェルは、追わずに制約として受け入れるか。
