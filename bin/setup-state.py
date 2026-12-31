@@ -114,8 +114,9 @@ def rule_read_permissions(repository):
 
     symlink 経由の読み取りは、リンクと実体の両方が許可に当たらないと通らない（公式 permissions）。
     先頭の // は絶対パスを表す。
+    .md に限るのは、Codex が承認したコマンドを書き込む rules/default.rules を許可に含めないため。
     """
-    return ["Read(~/.claude/rules/**)", f"Read(/{repository}/rules/**)"]
+    return ["Read(~/.claude/rules/**/*.md)", f"Read(/{repository}/rules/**/*.md)"]
 
 
 def sha256_file(path):

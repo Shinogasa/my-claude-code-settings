@@ -579,7 +579,7 @@ class SetupCliTests(unittest.TestCase):
     def test_settings_allow_reading_rules_through_link_and_real_path(self):
         # acceptEdits では作業フォルダの外を読むのに許可が要る。symlink は、リンクと実体の両方が許可に当たらないと通らない
         (self.home / ".claude").mkdir()
-        wanted = ["Read(~/.claude/rules/**)", f"Read(/{self.repository}/rules/**)"]
+        wanted = ["Read(~/.claude/rules/**/*.md)", f"Read(/{self.repository}/rules/**/*.md)"]
         path = self.home / ".claude" / "settings.json"
         path.write_text(json.dumps({"permissions": {"allow": ["Bash(ls)"]}}), encoding="utf-8")
         for _ in range(2):  # 2回流しても増えない
