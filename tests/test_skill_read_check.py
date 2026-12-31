@@ -32,7 +32,7 @@ def skill_body(base_dir, as_list=False):
     return {"type": "user", "isMeta": True, "message": {"role": "user", "content": content}}
 
 
-class SkillReadCheckTests(unittest.TestCase):
+class HookTestCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.base = Path(self.tmp.name).resolve()
@@ -80,6 +80,8 @@ class SkillReadCheckTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout) if result.stdout.strip() else {}
 
+
+class SkillReadCheckTests(HookTestCase):
     def test_not_invoked_is_silent(self):
         self.transcript(prompt(), *self.reads("references/a.md"))
         self.assertEqual(self.run_hook(), {})
@@ -238,7 +240,52 @@ class SkillReadCheckTests(unittest.TestCase):
         self.assertIn("のうち1つ", system_message)
 
 
+class WorktreeStartTests(HookTestCase):
+    """スキルを呼ばずに worktree を作ったときも、必読資料の確認を始めるか。"""
+
+    def setUp(self):
+        super().setUp()
+        manifest = json.loads(self.manifest.read_text(encoding="utf-8"))
+        manifest["skills"]["demo"]["alsoStartedBy"] = ["worktree-create"]
+        self.manifest.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def test_creating_worktree_starts_check(self):
+        named = call("EnterWorktree")
+        named["message"]["content"][0]["input"]["name"] = "x"
+        for start in (named, call("EnterWorktree"),
+                      call("Bash", command="git worktree add .claude/worktrees/x -b x"),
+                      call("Bash", command="cd /repo && rtk git -C /repo worktree add x")):
+            with self.subTest(start=start["message"]["content"][0]["input"]):
+                self.transcript_path.write_text("", encoding="utf-8")
+                self.transcript(prompt(), start)
+                self.assertEqual(self.run_hook().get("decision"), "block")
+
+    def test_entering_existing_or_mentioning_worktree_does_not_start_check(self):
+        for other in (call("EnterWorktree", path="/repo/.claude/worktrees/x"), call("Bash", command="git worktree list"),
+                      call("Bash", command="grep -rn 'git worktree add' rules")):
+            with self.subTest(other=other["message"]["content"][0]["input"]):
+                self.transcript_path.write_text("", encoding="utf-8")
+                self.transcript(prompt(), other)
+                self.assertEqual(self.run_hook(), {})
+
+    def test_unknown_start_is_reported(self):
+        # 書き間違えた名前を無視すると、確認が始まらないことに気づけない
+        manifest = json.loads(self.manifest.read_text(encoding="utf-8"))
+        manifest["skills"]["demo"]["alsoStartedBy"] = ["worktree-creat"]
+        self.manifest.write_text(json.dumps(manifest), encoding="utf-8")
+        self.transcript(prompt())
+        self.assertIn("対応表を読めなかった", self.run_hook().get("systemMessage", ""))
+
+
 class RepositoryManifestTests(unittest.TestCase):
+    def test_on_demand_rules_are_checked(self):
+        # 起動時に読み込まない rule は、読まずに作業を始めたことをこの確認で知らせる（ADR 0085）
+        skills = json.loads(MANIFEST.read_text(encoding="utf-8"))["skills"]
+        rules = {"root": "~/.claude/rules"}
+        self.assertEqual(skills.get("brainstorming"), {**rules, "allOf": ["design-docs.md"]})
+        self.assertEqual(skills.get("using-git-worktrees"),
+                         {**rules, "allOf": ["parallel-worktree.md"], "alsoStartedBy": ["worktree-create"]})
+
     def test_yomiyasu_entry_points_to_existing_files_in_submodule(self):
         manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
         self.assertEqual(manifest["schemaVersion"], 1)

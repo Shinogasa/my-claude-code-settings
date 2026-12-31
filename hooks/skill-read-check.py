@@ -5,10 +5,14 @@
 対応表: manifests/skill-required-reads.json
 設計: docs/superpowers/specs/2026-10-01-jp-doc-review-design.md の5節
 
+起動時に読み込まない rule も、同じ対応表で確かめる（ADR 0085）。スキルを呼ばずに始まる作業は、
+対応表の alsoStartedBy に書いた出来事（STARTS）で見つける。
+
 確かめられるのは「読んだかどうか」だけで、読んだ内容に従ったかは確かめられない。
 """
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Dict, List, Set, Tuple
@@ -21,6 +25,10 @@ from hook_support import (  # noqa: E402
 DEFAULT_MANIFEST = Path(__file__).resolve().parent.parent / "manifests" / "skill-required-reads.json"
 EVENTS = {"stop": "transcript_path", "subagent-stop": "agent_transcript_path"}
 BASE_DIRECTORY_PREFIX = "Base directory for this skill: "  # スラッシュコマンドでスキルを呼んだときに残る行
+
+
+# コマンドの先頭にある git worktree add。検索やコミットメッセージの中の同じ語を拾わないよう、行頭か区切りの後だけを見る
+WORKTREE_ADD = re.compile(r"(?:^|[;&|])\s*(?:rtk\s+)?git\s+(?:-C\s+\S+\s+)?worktree\s+add\b", re.MULTILINE)
 
 
 def manifest_path() -> Path:
@@ -36,6 +44,9 @@ def load_manifest() -> Dict[str, dict]:
         alternates = entry.get("alternateRoots", []) if isinstance(entry, dict) else None
         if not isinstance(alternates, list) or not all(isinstance(item, str) for item in alternates):
             raise ValueError(f"skill-required-reads.json の {name} の alternateRoots が文字列のリストではない")
+        starts = entry.get("alsoStartedBy", [])
+        if not isinstance(starts, list) or not all(isinstance(item, str) and item in STARTS for item in starts):
+            raise ValueError(f"skill-required-reads.json の {name} の alsoStartedBy に、知らない値がある")
     return value["skills"]
 
 
@@ -54,6 +65,17 @@ def bash_commands(entries: List[dict]) -> List[str]:
         for name, tool_input in tool_uses(entries)
         if name == "Bash" and isinstance(tool_input.get("command"), str)
     ]
+
+
+def creates_worktree(entries: List[dict]) -> bool:
+    """worktree を新しく作ったか。path を渡した EnterWorktree は、既にある worktree へ入るだけなので数えない。"""
+    if any(name == "EnterWorktree" and not tool_input.get("path") for name, tool_input in tool_uses(entries)):
+        return True
+    return any(WORKTREE_ADD.search(command) for command in bash_commands(entries))
+
+
+# 対応表の alsoStartedBy に書ける出来事
+STARTS = {"worktree-create": creates_worktree}
 
 
 def base_directories(entries: List[dict]) -> Set[str]:
@@ -86,7 +108,8 @@ def is_partial_read(tool_input: dict) -> bool:
 def invoked_skills(manifest: Dict[str, dict], window: List[dict]) -> List[str]:
     """windowの中で呼ばれた登録済みのスキル。
 
-    Skillの呼び出し、いずれかの置き場のSKILL.mdのRead、スラッシュコマンドで残る置き場の行のどれかで判定する。
+    Skillの呼び出し、いずれかの置き場のSKILL.mdのRead、スラッシュコマンドで残る置き場の行、
+    対応表の alsoStartedBy の出来事のどれかで判定する。
     """
     called = {str(tool_input.get("skill", "")).split(":")[-1] for name, tool_input in tool_uses(window) if name == "Skill"}
     window_reads = read_paths(window)
@@ -95,7 +118,8 @@ def invoked_skills(manifest: Dict[str, dict], window: List[dict]) -> List[str]:
     for name, entry in manifest.items():
         skill_roots = roots(entry)
         if (name in called or bases.intersection(skill_roots)
-                or any(os.path.join(root, "SKILL.md") in window_reads for root in skill_roots)):
+                or any(os.path.join(root, "SKILL.md") in window_reads for root in skill_roots)
+                or any(STARTS[start](window) for start in entry.get("alsoStartedBy", []))):
             invoked.append(name)
     return invoked
 
@@ -142,7 +166,7 @@ def missing_reads(entry: dict, reads: Set[str], commands: List[str]) -> Tuple[Li
 
 
 def _block_reason(problems: Dict[str, List[Tuple[str, str]]]) -> str:
-    lines = ["スキルを呼んだのに、そのスキルが読むよう求める資料をまだ読んでいない。"
+    lines = ["始めた作業（スキルの呼び出しや worktree の作成）の前に読むよう決めた資料を、まだ読んでいない。"
              "作業を終える前に、次の資料をReadで全文読み、その基準で作業を見直して。"]
     for name, missing in problems.items():
         lines.extend(f"- {name}: {description}" for _display, description in missing)

@@ -117,7 +117,7 @@ class SuggestSkillRoutingTests(unittest.TestCase):
     def test_expansion_carries_every_stop_and_go_condition(self):
         # 優先順位の全文は rule に無く、この差し込みだけで届く
         context = self.assert_injected(EXPANSION, expansion())
-        for condition in ("提案し直す", "回答まで実行しない", "1件ずつ確認", "予想を頼む", "戻せる作業", "不可逆な書き込み"):
+        for condition in ("優先して止まり", "提案し直す", "回答まで実行しない", "1件ずつ確認", "予想を頼む", "戻せる作業", "不可逆な書き込み"):
             with self.subTest(condition=condition):
                 self.assertIn(condition, context)
 

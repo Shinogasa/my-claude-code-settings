@@ -50,7 +50,7 @@ class TestSharedInstructionIndex(unittest.TestCase):
                 self.assertRegex((REPO_ROOT / rule).read_text(encoding="utf-8"), r"\A---\npaths:\n(  - .+\n)+---\n")
 
     def test_keeps_points_that_apply_outside_on_demand_scenes(self):
-        for point in ("経緯ではなく対象", 'isolation: "worktree"', "使っていないかを本人に確かめる"):
+        for point in ("経緯ではなく対象", "指摘ごとのテストクラスは作らない", 'コミットを作るサブエージェントは `isolation: "worktree"`', "使っていないかを本人に確かめる"):
             with self.subTest(point=point):
                 self.assertIn(point, self.text)
 
