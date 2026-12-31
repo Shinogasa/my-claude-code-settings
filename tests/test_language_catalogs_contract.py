@@ -27,13 +27,13 @@ class LanguageCatalogContract(unittest.TestCase):
             items = text.split("\n### ")[1:]
             with self.subTest(catalog=catalog.name):
                 self.assertIn("## 選定の基準", text)
-                # 出題と採点は ADR 0073 で退役した。欄名と説明に残さない
+                # 採点は ADR 0073 で退役した。採点の材料に見える語を、欄名と説明に残さない
                 for removed in ("採点", "本人に見せない", "出題", "問う範囲"):
                     with self.subTest(catalog=catalog.name, removed=removed):
                         self.assertNotIn(removed, text)
                 self.assertGreaterEqual(len(items), 1)
-                # 読む前の予想では、変えた結果ではなく、何をするかを1行で書いてもらう
-                self.assertIn("何をするかを1行", text)
+                # 「読む」の場面では、具体的な1か所を変えた結果を聞く（ADR 0086）
+                self.assertIn("変えたら何が起きるか", text)
             for item in items:
                 with self.subTest(catalog=catalog.name, item=item.splitlines()[0]):
                     for field in ("- 能力ID: ", "- 検出: ", "- 変えて確かめる例: ", "- 読むときの観点: ",

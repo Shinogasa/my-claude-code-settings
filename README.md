@@ -540,7 +540,7 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 │   ├── grilling                 #   計画や設計を質問で詰める（上流からのフォーク。ADR 0057）
 │   ├── handoff                  #   別のエージェントへの引き継ぎ文書を作る（上流からのフォーク。ADR 0054）
 │   ├── retro, writing-for-agents  # セッションを振り返り、エージェントの環境の改善候補を挙げる（mattpocock-skills内へのsymlink）
-│   ├── learning-mode/           #   学習モード（予想とのずれ）の手順と書式、言語のパターン集と規約の根拠
+│   ├── learning-mode/           #   学習モード（実作業の出題）の手順と書式、見直しの手順と記録、言語のパターン集と規約の根拠
 │   ├── source-command-*/        #   commands/ をCodexのskillとして配る（Codex CLIだけ）
 │   ├── work-principles/         #   仕事の原則で助言する（principles.json は生成物）
 │   └── yomiyasu -> ../vendor/yomiyasu/skills/yomiyasu  # 日本語文書の書き直し（submodule内の本体へのsymlink）
@@ -563,7 +563,7 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 │   ├── config-repo-worktree.md  #   本体とworktreeの使い分け
 │   └── design-doc-lifetime.md   #   設計書と計画の置き場所と寿命（試行中）
 ├── rules/                       # 常時適用ルール（下の説明に読む場面を書いたルールは、起動時に読み込まない）
-│   ├── learning-mode.md         #   学習モード（予想とのずれ）の場面と記録
+│   ├── learning-mode.md         #   学習モード（実作業の出題）の場面と記録
 │   ├── proving-absence.md       #   「無い」と主張するときの形式
 │   ├── parallel-worktree.md     #   並列セッションとworktreeの分離（worktreeを作る前に読む）
 │   ├── security-review-policy.md #  セキュリティレビューを必須にする境界

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""学習モード（予想とのずれ）の両ホスト契約を検証する（ADR 0073）。"""
+"""学習モード（実作業の出題と、予想とのずれ）の両ホスト契約を検証する（ADR 0073・0086）。"""
 
+import importlib.util
 import json
 import re
 import unittest
@@ -20,7 +21,30 @@ OUTPUT_RULE = (ROOT / "rules" / "output-formatting.md").read_text(encoding="utf-
 SKILL_MANIFEST = json.loads(
     (ROOT / "manifests" / "skills.json").read_text(encoding="utf-8")
 )
-GAP_MODES = ("generate", "read", "review", "handwrite")
+GAP_MODES = ("design", "debug", "write", "read", "review", "handwrite")
+# 実作業の出題の場面と、出題の先頭に書く目印。bin/measure-learning-scenes.py が数える形と同じ
+SCENE_MARKERS = {"設計": "★ 予想（設計）", "原因": "★ 予想（原因）", "書く": "★ ここ書いて", "読む": "★ 予想（読む）"}
+TUNING_LOG = REFERENCES / "tuning-log.md"
+
+
+def load_counter():
+    path = ROOT / "bin" / "measure-learning-scenes.py"
+    spec = importlib.util.spec_from_file_location("measure_learning_scenes", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def section(text, heading):
+    """見出しの行から、同じ深さか、より浅い次の見出しの手前までを返す。"""
+    lines = text.splitlines()
+    start = lines.index(heading)
+    depth = len(heading) - len(heading.lstrip("#"))
+    for end in range(start + 1, len(lines)):
+        found = re.match(r"(#+) ", lines[end])
+        if found and len(found.group(1)) <= depth:
+            return "\n".join(lines[start:end])
+    return "\n".join(lines[start:])
 
 
 class TestGapRuleContract(unittest.TestCase):
@@ -42,8 +66,16 @@ class TestGapRuleContract(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, RULE)
 
-    def test_rule_marks_every_ask_so_it_can_be_counted(self):
-        self.assertIn("`★ 予想`", RULE)
+    def test_rule_defines_four_scenes_and_their_markers(self):
+        for scene, mode in (("設計", "design"), ("原因", "debug"), ("書く", "write"), ("読む", "read")):
+            with self.subTest(scene=scene):
+                self.assertIn(f"| {scene}（{mode}） |", RULE)
+        self.assertIn("`★ 予想（<場面>）`", RULE)
+        self.assertIn("`★ ここ書いて`", RULE)
+        self.assertNotIn("生成前の予想", RULE)
+
+    def test_rule_keeps_the_part_the_user_writes_out_of_plans(self):
+        self.assertIn("「本人が書く」", RULE)
 
 
 class TestGapSkillContract(unittest.TestCase):
@@ -71,12 +103,39 @@ class TestGapSkillContract(unittest.TestCase):
 
     def test_every_ask_template_starts_with_the_marker(self):
         skill = self.skill_text()
-        for heading, end in (("### 生成前の予想", "### 読む前の予想"),
-                             ("### 読む前の予想", "### レビューの問い")):
-            section = skill[skill.index(heading):skill.index(end)]
-            with self.subTest(heading=heading):
-                quoted = [line for line in section.splitlines() if line.startswith(">")]
-                self.assertEqual(quoted[:1], ["> ★ 予想"])
+        for scene, marker in SCENE_MARKERS.items():
+            with self.subTest(scene=scene):
+                quoted = [line for line in section(skill, f"### {scene}").splitlines() if line.startswith(">")]
+                self.assertEqual(quoted[:1], [f"> {marker}"])
+
+    def test_templates_are_counted_by_the_counter(self):
+        """skill の書式どおりに出した行を、集計コマンドが同じ場面として数える。"""
+        scene_events = load_counter().scene_events
+        skill = self.skill_text()
+        for scene in SCENE_MARKERS:
+            quoted = [line[2:] for line in section(skill, f"### {scene}").splitlines() if line.startswith("> ")]
+            with self.subTest(scene=scene):
+                self.assertEqual(set(scene_events("\n".join(quoted))), {(scene, "asked")})
+        for template, kind in (("★ スキップ（<場面>）", "skipped"), ("予想どおり（<場面>）", "matched"),
+                               ("★ ずれ（<場面>）", "gap"), ("★ 出題メモ（<場面>）: <要約>", "memo")):
+            with self.subTest(template=template):
+                self.assertIn(f"`{template}`", section(skill, "## 目印"))
+                self.assertEqual(scene_events(template.replace("<場面>", "書く")), [("書く", kind)])
+
+    def test_write_scene_gives_a_checkable_task_and_hands_over_on_request(self):
+        write = section(self.skill_text(), "### 書く")
+        for marker in ("場所:", "すること:", "条件:", "確かめ方:", "ヒント", "「書いて」", "`★ スキップ（書く）`"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, write)
+
+    def test_review_section_has_a_date_a_counter_and_a_log(self):
+        skill = self.skill_text()
+        self.assertRegex(skill, r"(?m)^次の見直し: \d{4}-\d{2}-\d{2}$")
+        review = section(skill, "## 見直し")
+        for marker in ("学習モードを見直して", "measure-learning-scenes.py", "learning-store.py gaps",
+                       "references/tuning-log.md", "最大2つ", "本人が決める"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, review)
 
     def test_skill_is_short_and_host_neutral(self):
         skill = self.skill_text()
@@ -93,6 +152,16 @@ class TestReferencesAndManifest(unittest.TestCase):
         for name in ("go-patterns.md", "kotlin-patterns.md", "go-conventions.md", "kotlin-conventions.md"):
             with self.subTest(name=name):
                 self.assertTrue((REFERENCES / name).is_file())
+
+    def test_every_tuning_log_entry_says_what_to_check_next(self):
+        """次の見直しで答え合わせができるように、変更ごとに4つの欄を必ず書く。"""
+        entries = TUNING_LOG.read_text(encoding="utf-8").split("\n## ")[1:]
+        self.assertGreaterEqual(len(entries), 1)
+        for entry in entries:
+            with self.subTest(entry=entry.splitlines()[0]):
+                self.assertRegex(entry, r"^\d{4}-\d{2}-\d{2} ")
+                for field in ("- 変えたこと: ", "- 理由: ", "- 期待する変化: ", "- 次に見る数字: "):
+                    self.assertIn(field, entry)
 
     def test_observation_reference_stays(self):
         self.assertTrue((REFERENCES / "observations.md").is_file())
