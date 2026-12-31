@@ -562,15 +562,15 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 ├── .claude/rules/               # このリポジトリでだけ読むルール（リンクしない）
 │   ├── config-repo-worktree.md  #   本体とworktreeの使い分け
 │   └── design-doc-lifetime.md   #   設計書と計画の置き場所と寿命（試行中）
-├── rules/                       # 常時適用ルール
+├── rules/                       # 常時適用ルール（下の説明に読む場面を書いたルールは、起動時に読み込まない）
 │   ├── learning-mode.md         #   学習モード（予想とのずれ）の場面と記録
 │   ├── proving-absence.md       #   「無い」と主張するときの形式
-│   ├── parallel-worktree.md     #   並列セッションとworktreeの分離
+│   ├── parallel-worktree.md     #   並列セッションとworktreeの分離（worktreeを作る前に読む）
 │   ├── security-review-policy.md #  セキュリティレビューを必須にする境界
 │   ├── persona.md               #   応答の口調（bin/persona が personas/ から書き写す。追跡しない）
 │   ├── output-formatting.md     #   URL表示フォーマット
 │   ├── task-management.md       #   タスク管理手順
-│   ├── design-docs.md           #   設計書の書き方と読み手確認の手順
+│   ├── design-docs.md           #   設計書の書き方と読み手確認の手順（設計を始める前に読む）
 │   ├── design-doc-template.md   #   設計書の節の構成と書き方（設計書を読んだときだけ）
 │   ├── go-conventions.md        #   Go の書き方（*.go を読んだときだけ。根拠は skills/learning-mode/references/）
 │   └── kotlin-conventions.md    #   Kotlin・Ktor・Kotest の書き方（*.kt・*.kts を読んだときだけ）
@@ -626,7 +626,7 @@ Claude Codeが `gh pr create` でPRを作るときに、フックが1回だけ�
 PR本文は、エージェントが一時ファイルに書き出して一緒に渡し、直した後のファイルを `--body-file` で使う。対象の文書が無いPRは止めない。
 `Co-Authored-By: Claude` の行が付いたコミットで変わった文書は、自動でレビューを依頼する。それ以外の文書は、レビューに含めてよいかをユーザーに確かめる。
 Confluenceへの日本語の投稿も、送る前に1回止めて、`jp-doc-reviewer` サブエージェントにyomiyasuの基準で下書きをレビューさせる。2回目のPR作成は止めない。2回目の投稿は、レビューが終わっていないか、本文の文章がレビュー後の下書きと違うときに、送ってよいかをユーザーに確かめる。
-あわせて、スキルを呼んだのに必読資料を読まずに作業を終えようとしたときに、`skill-read-check.py` が差し戻す。
+あわせて、スキルを呼ぶか worktree を作ったのに、必読資料（起動時に読み込まない rule を含む）を読まずに作業を終えようとしたときに、`skill-read-check.py` が差し戻す。
 
 PRを作らないリポジトリや、Claude Codeの外（ブラウザなど）で作ったPRでは、レビューは動かない。
 
@@ -721,10 +721,10 @@ git submodule update --remote codex-cli-best-practice
 
 ```bash
 ln -s ../agent-toolkit-for-aws/skills/core-skills/<名前> skills/<名前>   # 増やす
-# manifests/skills.json の shared に <名前> を足して、bash setup.sh --all を実行する
+# manifests/skills.json の shared に <名前>、settings.json.template の skillOverrides に "<名前>": "name-only" を足して、bash setup.sh --all を実行する
 ```
 
-減らすときは、symlinkとmanifestの行を消してから `setup.sh` を実行する。
+減らすときは、symlinkと、manifestと `skillOverrides` の行を消してから `setup.sh` を実行する。
 
 上流の更新を取り込む:
 

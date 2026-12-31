@@ -109,6 +109,16 @@ def local_marketplace_entry(repository):
     return name, {"source": {"source": "directory", "path": str(repository)}}
 
 
+def rule_read_permissions(repository):
+    """rules を、どの権限モードでも確認なしで読むための許可の規則を返す（ADR 0085）。
+
+    symlink 経由の読み取りは、リンクと実体の両方が許可に当たらないと通らない（公式 permissions）。
+    先頭の // は絶対パスを表す。
+    .md に限るのは、Codex が承認したコマンドを書き込む rules/default.rules を許可に含めないため。
+    """
+    return ["Read(~/.claude/rules/**/*.md)", f"Read(/{os.path.realpath(repository)}/rules/**/*.md)"]
+
+
 def sha256_file(path):
     """ファイル内容の SHA-256 を16進数で返す。"""
     digest = hashlib.sha256()
@@ -386,6 +396,8 @@ _REMOVABLE_TOP_LEVEL_KEYS = (
     "language",
     # 消すとサードパーティのマーケットプレイスの登録が外れるだけ。プラグインの有効・無効は enabledPlugins 側で守る
     "extraKnownMarketplaces",
+    # 消すと skill の説明文が一覧に戻るだけ（ADR 0085）
+    "skillOverrides",
 )
 _REMOVABLE_PERMISSION_KEYS = ("allow",)
 

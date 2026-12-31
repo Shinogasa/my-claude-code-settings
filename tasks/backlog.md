@@ -341,7 +341,8 @@ Claude Code だけにある仕組みを広げるか:
 
 - 2026-12-23: 開始時81件。同じ日に #212 と #218 で11件が消え、今は70件。防ぐ失敗がADRに書かれていないものは14件。表は `docs/research/2026-12-23-asset-inventory.md`。
   `parallel-worktree.md` は #222 で分けた。
-  **決めること**: `skill-routing.md` を、常時読む部分と作業のときだけ読む部分に分けるか
+  `skill-routing.md` の pstack の節は、2026-12-31 に ADR 0085 でフックの差し込みへ移した。plan mode の節（約1,000字）は残した。
+  次回の棚卸しでは、ADR 0085 で起動時の読み込みから外した規約が、必要な作業の前に読まれたかも見る
 
 ---
 
@@ -425,6 +426,7 @@ AIが書いたコードは、編集の差分が先に画面に出るので、読
 - `guard-dangerous-bash.py` と `warn-branch-behind-main` の見逃し: `sudo` / `timeout 600` / `nice` / `xargs` の後ろにあるコマンドと、`bash -c '...'` の中のコマンド
 - `warn-branch-behind-main` だけの見逃し: `aws-vault exec p --` のような認証情報のラッパーの後ろにあるコマンドと、`terragrunt apply`
 - `warn-branch-behind-main` の誤検知: 引用符の中の `; terraform apply`
+- `skill-read-check.py` の見逃し（#264 のレビュー）: `# don't skip` のように、コメントかヒアドキュメントにアポストロフィがあると、後ろの `git worktree add` を見つけられないことがある
 - `guard-agent-profile.py` の誤検知: ``time git commit -m "Claude の設定を直す"`` や `xargs grep "claude code" .` のように、前置きの後ろの引数が claude / codex で始まる形
 
 **決めること**: 前置きの解析を共通のモジュールへ切り出して、3つのフックで使うか。入れ子のシェルは、追わずに制約として受け入れるか。

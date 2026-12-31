@@ -67,6 +67,20 @@
     "auto-rename@my-claude-code-settings": true,
     "pstack@cursor-plugins": true
   },
+  "skillOverrides": {
+    "aws-billing-and-cost-management": "name-only",
+    "aws-compute": "name-only",
+    "aws-containers": "name-only",
+    "aws-database": "name-only",
+    "aws-iam": "name-only",
+    "aws-networking": "name-only",
+    "aws-observability": "name-only",
+    "aws-security": "name-only",
+    "aws-serverless": "name-only",
+    "aws-storage": "name-only",
+    "aws-well-architected-review": "name-only",
+    "signing-in-to-aws": "name-only"
+  },
   "extraKnownMarketplaces": {
     "cursor-plugins": {
       "source": {

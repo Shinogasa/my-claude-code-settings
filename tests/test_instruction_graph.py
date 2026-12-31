@@ -14,14 +14,18 @@ SESSION_RULES = (
     "rules/learning-mode.md",
     "rules/proving-absence.md",
     "rules/task-management.md",
-    "rules/parallel-worktree.md",
     "rules/output-formatting.md",
     "rules/persona.md",
     "rules/security-review-policy.md",
     "rules/fix-completion-criteria.md",
     "rules/off-learning-observations.md",
     "rules/skill-routing.md",
+)
+
+# Claude Code が必要な作業の前にだけ読む rule。paths: で起動時の読み込みから外し、CLAUDE.md の表で読む場面を示す
+ON_DEMAND_RULES = (
     "rules/design-docs.md",
+    "rules/parallel-worktree.md",
 )
 
 # 生成物の rule と、setup.sh が既定で書き写す元
@@ -29,19 +33,34 @@ GENERATED_RULES = {"rules/persona.md": "personas/casual.md"}
 
 
 class TestSharedInstructionIndex(unittest.TestCase):
-    """CLAUDE.mdが両ホスト共通の指示indexになっているか。"""
+    """CLAUDE.mdが、Claude Codeの指示のindexになっているか。"""
 
     @classmethod
     def setUpClass(cls):
         cls.text = CLAUDE_MD.read_text(encoding="utf-8")
 
-    def test_routes_to_every_session_rule(self):
-        for rule in SESSION_RULES:
+    def test_routes_to_every_on_demand_rule(self):
+        for rule in ON_DEMAND_RULES:
             with self.subTest(rule=rule):
-                self.assertIn(rule, self.text)
+                self.assertRegex(self.text, rf"(?m)^\| .+ \| `~/\.claude/{rule}` \|$")
 
-    def test_codex_requires_model_routing_instructions(self):
-        self.assertIn("~/.codex/MODEL_ROUTING.md", self.text)
+    def test_on_demand_rules_are_not_loaded_at_startup(self):
+        for rule in ON_DEMAND_RULES:
+            with self.subTest(rule=rule):
+                self.assertRegex((REPO_ROOT / rule).read_text(encoding="utf-8"), r"\A---\npaths:\n(  - .+\n)+---\n")
+
+    def test_keeps_points_that_apply_outside_on_demand_scenes(self):
+        for point in ("経緯ではなく対象", "指摘ごとのテストクラスは作らない", 'コミットを作るサブエージェントは `isolation: "worktree"`', "使っていないかを本人に確かめる"):
+            with self.subTest(point=point):
+                self.assertIn(point, self.text)
+
+    def test_stays_under_official_size_target(self):
+        # 公式: CLAUDE.md 1ファイル200行未満（https://code.claude.com/docs/en/memory）
+        self.assertLess(len(self.text.splitlines()), 200)
+
+    def test_leaves_codex_instructions_to_codex_guide(self):
+        # Codex は codex/AGENTS.md を読む。ここに書くと、Claude Code の全セッションで無駄に読まれる
+        self.assertNotIn("Codex CLIでは", self.text)
 
     def test_session_rules_are_always_loaded(self):
         # 常に効く必要があるruleに paths: を付けると、触るファイルが無い会話で読み込まれない
@@ -59,6 +78,17 @@ class TestSharedInstructionIndex(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIn(name, manifest["codex"])
                 self.assertNotIn(name, manifest["shared"] + manifest["claude"])
+
+    def test_aws_skills_are_listed_by_name_only(self):
+        # 説明文は12個で約1万字ある。上流の更新で skill が増えたときの付け忘れも、ここで見つける
+        manifest = json.loads((REPO_ROOT / "manifests/skills.json").read_text(encoding="utf-8"))
+        settings = json.loads((REPO_ROOT / "settings.json.template").read_text(encoding="utf-8"))
+        aws_skills = [name for name in manifest["shared"] if name.startswith("aws-") or name == "signing-in-to-aws"]
+        self.assertEqual({name: "name-only" for name in aws_skills}, settings.get("skillOverrides"))
+
+    def test_routes_aws_work_to_name_only_skills(self):
+        # 説明文が一覧に載らないので、使う場面を本文で示す
+        self.assertRegex(self.text, r"AWS.*アラート調査.*`aws-\*` skill")
 
     def test_session_rules_exist_as_files(self):
         for rule in SESSION_RULES:
@@ -93,7 +123,7 @@ class TestCodexGlobalGuidance(unittest.TestCase):
 
     def test_routes_to_the_shared_policies_and_codex_specific_guides(self):
         text = CODEX_AGENTS_MD.read_text(encoding="utf-8")
-        for path in (*SESSION_RULES, "RTK.md", "MODEL_ROUTING.md"):
+        for path in (*SESSION_RULES, *ON_DEMAND_RULES, "RTK.md", "MODEL_ROUTING.md"):
             with self.subTest(path=path):
                 self.assertIn(f"`{path}`", text)
 

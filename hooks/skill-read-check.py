@@ -5,10 +5,14 @@
 対応表: manifests/skill-required-reads.json
 設計: docs/superpowers/specs/2026-10-01-jp-doc-review-design.md の5節
 
+起動時に読み込まない rule も、同じ対応表で確かめる（ADR 0085）。スキルを呼ばずに始まる作業は、
+対応表の alsoStartedBy に書いた出来事（STARTS）で見つける。
+
 確かめられるのは「読んだかどうか」だけで、読んだ内容に従ったかは確かめられない。
 """
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Dict, List, Set, Tuple
@@ -21,6 +25,13 @@ from hook_support import (  # noqa: E402
 DEFAULT_MANIFEST = Path(__file__).resolve().parent.parent / "manifests" / "skill-required-reads.json"
 EVENTS = {"stop": "transcript_path", "subagent-stop": "agent_transcript_path"}
 BASE_DIRECTORY_PREFIX = "Base directory for this skill: "  # スラッシュコマンドでスキルを呼んだときに残る行
+
+
+# コマンドの先頭にある git worktree add。検索やコミットメッセージの中の同じ語を拾わないよう、行頭か区切りの後だけを見る
+WORKTREE_ADD = re.compile(r"(?:^|[;&|])\s*(?:rtk\s+)?git\s+(?:-C\s+\S+\s+)?worktree\s+add\b", re.MULTILINE)
+
+# 引用符で囲んだ部分。中の空白や ; を、引数やコマンドの区切りと取り違えないよう、1語に置き換えてから照合する
+QUOTED = re.compile(r"""'[^']*'|"(?:\\.|[^"\\])*\"""", re.DOTALL)
 
 
 def manifest_path() -> Path:
@@ -36,6 +47,9 @@ def load_manifest() -> Dict[str, dict]:
         alternates = entry.get("alternateRoots", []) if isinstance(entry, dict) else None
         if not isinstance(alternates, list) or not all(isinstance(item, str) for item in alternates):
             raise ValueError(f"skill-required-reads.json の {name} の alternateRoots が文字列のリストではない")
+        starts = entry.get("alsoStartedBy", [])
+        if not isinstance(starts, list) or not all(isinstance(item, str) and item in STARTS for item in starts):
+            raise ValueError(f"skill-required-reads.json の {name} の alsoStartedBy に、知らない値がある")
     return value["skills"]
 
 
@@ -56,6 +70,17 @@ def bash_commands(entries: List[dict]) -> List[str]:
     ]
 
 
+def creates_worktree(entries: List[dict]) -> bool:
+    """worktree を新しく作ったか。path を渡した EnterWorktree は、既にある worktree へ入るだけなので数えない。"""
+    if any(name == "EnterWorktree" and not tool_input.get("path") for name, tool_input in tool_uses(entries)):
+        return True
+    return any(WORKTREE_ADD.search(QUOTED.sub("QUOTED", command)) for command in bash_commands(entries))
+
+
+# 対応表の alsoStartedBy に書ける出来事
+STARTS = {"worktree-create": creates_worktree}
+
+
 def base_directories(entries: List[dict]) -> Set[str]:
     """スラッシュコマンドで呼ばれたスキルの置き場（実体のパス）。"""
     found = set()
@@ -66,6 +91,34 @@ def base_directories(entries: List[dict]) -> Set[str]:
         if text.startswith(BASE_DIRECTORY_PREFIX):
             found.add(real(text[len(BASE_DIRECTORY_PREFIX):].split("\n", 1)[0].strip()))
     return found
+
+
+def without_denied_calls(entries: List[dict]) -> List[dict]:
+    """実行されなかったツール呼び出し（許可が無い、フックが止めたなど）を除いた会話記録を返す。
+
+    失敗の結果のうち「Exit code」で始まるものは、Bash が動いた後の失敗なので除かない。前半で資料を読めていることがある。
+    """
+    def parts(entry: dict) -> List[dict]:
+        message = entry.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        return [part for part in content if isinstance(part, dict)] if isinstance(content, list) else []
+
+    def text(part: dict) -> str:
+        content = part.get("content")
+        if isinstance(content, list):
+            return "".join(str(item.get("text", "")) for item in content if isinstance(item, dict))
+        return str(content or "")
+
+    denied = {part.get("tool_use_id") for entry in entries for part in parts(entry)
+              if part.get("type") == "tool_result" and part.get("is_error") and not text(part).startswith("Exit code")}
+    if not denied:
+        return entries
+    return [
+        {**entry, "message": {**entry["message"], "content": [
+            part for part in parts(entry) if not (part.get("type") == "tool_use" and part.get("id") in denied)]}}
+        if any(part.get("type") == "tool_use" and part.get("id") in denied for part in parts(entry)) else entry
+        for entry in entries
+    ]
 
 
 def read_paths(entries: List[dict], whole_only: bool = False) -> Set[str]:
@@ -86,7 +139,9 @@ def is_partial_read(tool_input: dict) -> bool:
 def invoked_skills(manifest: Dict[str, dict], window: List[dict]) -> List[str]:
     """windowの中で呼ばれた登録済みのスキル。
 
-    Skillの呼び出し、いずれかの置き場のSKILL.mdのRead、スラッシュコマンドで残る置き場の行のどれかで判定する。
+    Skillの呼び出し、いずれかの置き場のSKILL.mdのRead、スラッシュコマンドで残る置き場の行、
+    対応表の alsoStartedBy の出来事のどれかで判定する。root が規約の置き場を指すスキルもあるので、
+    スラッシュコマンドの行は、置き場のフォルダ名がスキルの名前と同じときも数える。
     """
     called = {str(tool_input.get("skill", "")).split(":")[-1] for name, tool_input in tool_uses(window) if name == "Skill"}
     window_reads = read_paths(window)
@@ -95,7 +150,9 @@ def invoked_skills(manifest: Dict[str, dict], window: List[dict]) -> List[str]:
     for name, entry in manifest.items():
         skill_roots = roots(entry)
         if (name in called or bases.intersection(skill_roots)
-                or any(os.path.join(root, "SKILL.md") in window_reads for root in skill_roots)):
+                or any(os.path.basename(base) == name for base in bases)
+                or any(os.path.join(root, "SKILL.md") in window_reads for root in skill_roots)
+                or any(STARTS[start](window) for start in entry.get("alsoStartedBy", []))):
             invoked.append(name)
     return invoked
 
@@ -142,7 +199,7 @@ def missing_reads(entry: dict, reads: Set[str], commands: List[str]) -> Tuple[Li
 
 
 def _block_reason(problems: Dict[str, List[Tuple[str, str]]]) -> str:
-    lines = ["スキルを呼んだのに、そのスキルが読むよう求める資料をまだ読んでいない。"
+    lines = ["始めた作業（スキルの呼び出しや worktree の作成）の前に読むよう決めた資料を、まだ読んでいない。"
              "作業を終える前に、次の資料をReadで全文読み、その基準で作業を見直して。"]
     for name, missing in problems.items():
         lines.extend(f"- {name}: {description}" for _display, description in missing)
@@ -163,11 +220,12 @@ def check(event: str, payload: dict) -> None:
         emit({"systemMessage": f"スキルの読み込み確認: 会話記録を読めなかったので確認していない（{error}）"})
         return
     window = entries if event == "subagent-stop" else since_last_prompt(entries)
-    reads = read_paths(entries, whole_only=True)  # 必読資料は全文を読んだものだけ数える。呼び出しの判定は一部でもよい
-    commands = bash_commands(entries)
+    succeeded = without_denied_calls(entries)
+    reads = read_paths(succeeded, whole_only=True)  # 必読資料は全文を読んだものだけ数える。呼び出しの判定は一部でもよい
+    commands = bash_commands(succeeded)
     problems: Dict[str, List[Tuple[str, str]]] = {}
     messages: List[str] = []
-    for name in invoked_skills(manifest, window):
+    for name in invoked_skills(manifest, without_denied_calls(window)):
         missing, stale = missing_reads(manifest[name], reads, commands)
         if stale:
             messages.append(f"スキルの読み込み確認: {name} の対応表が古い。ディスクに無い資料: {', '.join(stale)}")
