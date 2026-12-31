@@ -201,6 +201,11 @@ class SkillReadCheckTests(HookTestCase):
                 self.transcript(prompt("/demo"), skill_body(base_dir, as_list))
                 self.assertEqual(self.run_hook()["decision"], "block")
 
+    def test_slash_command_counts_when_root_is_not_the_skill_directory(self):
+        # brainstorming の root は規約の置き場で、スラッシュコマンドで残る行はプラグインの中の置き場を指す
+        self.transcript(prompt("/plugin:demo"), skill_body(self.base / "plugin" / "7.0.2" / "skills" / "demo"))
+        self.assertEqual(self.run_hook().get("decision"), "block")
+
     def test_base_directory_of_other_skill_is_ignored(self):
         self.transcript(prompt("/other"), skill_body(self.base / "skills" / "other"))
         self.assertEqual(self.run_hook(), {})
@@ -280,7 +285,8 @@ class WorktreeStartTests(HookTestCase):
         named["message"]["content"][0]["input"]["name"] = "x"
         for start in (named, call("EnterWorktree"),
                       call("Bash", command="git worktree add .claude/worktrees/x -b x"),
-                      call("Bash", command="cd /repo && rtk git -C /repo worktree add x")):
+                      call("Bash", command="cd /repo && rtk git -C /repo worktree add x"),
+                      call("Bash", command='git -C "/tmp/my repo" worktree add x')):
             with self.subTest(start=start["message"]["content"][0]["input"]):
                 self.transcript_path.write_text("", encoding="utf-8")
                 self.transcript(prompt(), start)
@@ -288,10 +294,23 @@ class WorktreeStartTests(HookTestCase):
 
     def test_entering_existing_or_mentioning_worktree_does_not_start_check(self):
         for other in (call("EnterWorktree", path="/repo/.claude/worktrees/x"), call("Bash", command="git worktree list"),
-                      call("Bash", command="grep -rn 'git worktree add' rules")):
+                      call("Bash", command="grep -rn 'git worktree add' rules"),
+                      call("Bash", command="printf '%s' 'example; git worktree add x'"),
+                      call("Bash", command='git commit -m "docs: 手順\n\ngit worktree add を使う"')):
             with self.subTest(other=other["message"]["content"][0]["input"]):
                 self.transcript_path.write_text("", encoding="utf-8")
                 self.transcript(prompt(), other)
+                self.assertEqual(self.run_hook(), {})
+
+    def test_denied_creation_does_not_start_check(self):
+        for start in (call("EnterWorktree"), call("Bash", command="git worktree add x")):
+            with self.subTest(start=start["message"]["content"][0]["name"]):
+                start["message"]["content"][0]["id"] = "toolu_1"
+                denied = {"type": "user", "message": {"content": [
+                    {"type": "tool_result", "tool_use_id": "toolu_1", "is_error": True,
+                     "content": "The user doesn't want to proceed with this tool use."}]}}
+                self.transcript_path.write_text("", encoding="utf-8")
+                self.transcript(prompt(), start, denied)
                 self.assertEqual(self.run_hook(), {})
 
     def test_unknown_start_is_reported(self):

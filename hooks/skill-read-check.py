@@ -30,6 +30,9 @@ BASE_DIRECTORY_PREFIX = "Base directory for this skill: "  # スラッシュコ�
 # コマンドの先頭にある git worktree add。検索やコミットメッセージの中の同じ語を拾わないよう、行頭か区切りの後だけを見る
 WORKTREE_ADD = re.compile(r"(?:^|[;&|])\s*(?:rtk\s+)?git\s+(?:-C\s+\S+\s+)?worktree\s+add\b", re.MULTILINE)
 
+# 引用符で囲んだ部分。中の空白や ; を、引数やコマンドの区切りと取り違えないよう、1語に置き換えてから照合する
+QUOTED = re.compile(r"""'[^']*'|"(?:\\.|[^"\\])*\"""", re.DOTALL)
+
 
 def manifest_path() -> Path:
     override = os.environ.get("SKILL_READ_CHECK_MANIFEST")
@@ -71,7 +74,7 @@ def creates_worktree(entries: List[dict]) -> bool:
     """worktree を新しく作ったか。path を渡した EnterWorktree は、既にある worktree へ入るだけなので数えない。"""
     if any(name == "EnterWorktree" and not tool_input.get("path") for name, tool_input in tool_uses(entries)):
         return True
-    return any(WORKTREE_ADD.search(command) for command in bash_commands(entries))
+    return any(WORKTREE_ADD.search(QUOTED.sub("QUOTED", command)) for command in bash_commands(entries))
 
 
 # 対応表の alsoStartedBy に書ける出来事
@@ -137,7 +140,8 @@ def invoked_skills(manifest: Dict[str, dict], window: List[dict]) -> List[str]:
     """windowの中で呼ばれた登録済みのスキル。
 
     Skillの呼び出し、いずれかの置き場のSKILL.mdのRead、スラッシュコマンドで残る置き場の行、
-    対応表の alsoStartedBy の出来事のどれかで判定する。
+    対応表の alsoStartedBy の出来事のどれかで判定する。root が規約の置き場を指すスキルもあるので、
+    スラッシュコマンドの行は、置き場のフォルダ名がスキルの名前と同じときも数える。
     """
     called = {str(tool_input.get("skill", "")).split(":")[-1] for name, tool_input in tool_uses(window) if name == "Skill"}
     window_reads = read_paths(window)
@@ -146,6 +150,7 @@ def invoked_skills(manifest: Dict[str, dict], window: List[dict]) -> List[str]:
     for name, entry in manifest.items():
         skill_roots = roots(entry)
         if (name in called or bases.intersection(skill_roots)
+                or any(os.path.basename(base) == name for base in bases)
                 or any(os.path.join(root, "SKILL.md") in window_reads for root in skill_roots)
                 or any(STARTS[start](window) for start in entry.get("alsoStartedBy", []))):
             invoked.append(name)
@@ -220,7 +225,7 @@ def check(event: str, payload: dict) -> None:
     commands = bash_commands(succeeded)
     problems: Dict[str, List[Tuple[str, str]]] = {}
     messages: List[str] = []
-    for name in invoked_skills(manifest, window):
+    for name in invoked_skills(manifest, without_denied_calls(window)):
         missing, stale = missing_reads(manifest[name], reads, commands)
         if stale:
             messages.append(f"スキルの読み込み確認: {name} の対応表が古い。ディスクに無い資料: {', '.join(stale)}")

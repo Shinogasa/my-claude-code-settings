@@ -766,7 +766,7 @@ git -C agent-toolkit-for-aws checkout origin/main
 
 ```bash
 ln -s ../mattpocock-skills/skills/<分類>/<名前> skills/<名前>
-# manifests/skills.json の shared に <名前>、settings.json.template の skillOverrides に "<名前>": "name-only" を足して、bash setup.sh --all を実行する
+# manifests/skills.json の shared に <名前> を足して、bash setup.sh --all を実行する
 ```
 
 上流の更新は、agent-toolkit-for-aws と同じ手順で差分を読んでから取り込む（パスを `mattpocock-skills` に読み替える）。

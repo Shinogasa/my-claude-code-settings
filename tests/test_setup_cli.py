@@ -588,6 +588,15 @@ class SetupCliTests(unittest.TestCase):
             allow = json.loads(path.read_text(encoding="utf-8"))["permissions"]["allow"]
             self.assertEqual(allow, ["Bash(ls)", *wanted])
 
+    def test_settings_allow_real_rules_path_when_run_through_link(self):
+        (self.home / ".claude").mkdir()
+        link = self.home.parent / "repository-link"
+        link.symlink_to(self.repository)
+        result = run_setup(link, self.home, "--claude")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        settings = json.loads((self.home / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        self.assertIn(f"Read(/{self.repository}/rules/**/*.md)", settings["permissions"]["allow"])
+
     def test_profiles_pin_codex_home_for_child_codex(self):
         # 個人プロファイルのセッションから素の codex を起動しても、個人用の CODEX_HOME で動くようにする（ADR 0036）
         (self.home / ".claude").mkdir()

@@ -116,7 +116,7 @@ def rule_read_permissions(repository):
     先頭の // は絶対パスを表す。
     .md に限るのは、Codex が承認したコマンドを書き込む rules/default.rules を許可に含めないため。
     """
-    return ["Read(~/.claude/rules/**/*.md)", f"Read(/{repository}/rules/**/*.md)"]
+    return ["Read(~/.claude/rules/**/*.md)", f"Read(/{os.path.realpath(repository)}/rules/**/*.md)"]
 
 
 def sha256_file(path):
