@@ -161,8 +161,8 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0067](0067-jp-doc-reviewer-launch-guard.md) | jp-doc-reviewer の起動時に、直せるファイルと差分を確かめて渡す | 2026-12-07 | accepted |
 | [0068](0068-learning-mode-subtraction.md) | 学習モードから測定アーティファクトと過剰な統制を取り除く | 2026-12-09 | accepted（決定1〜3・5は0073で置換。operationとStopフックの廃止、決定6は継続） |
 | [0069](0069-grilling-three-tier-triage.md) | grilling の問いを、不可逆性と重要度で3段階に仕分ける | 2026-12-09 | accepted |
-| [0070](0070-skill-routing-suggest-hook.md) | 依頼の種類に応じた手順の提案を、rule と UserPromptSubmit フックで促す | 2026-12-09 | accepted（基準表の行と「原因が特定済み」の範囲は0074で追加） |
-| [0071](0071-spec-outside-reader.md) | 設計書を、会話を見ていない読み手役で確かめてから計画と PR に進む | 2026-12-10 | accepted |
+| [0070](0070-skill-routing-suggest-hook.md) | 依頼の種類に応じた手順の提案を、rule と UserPromptSubmit フックで促す | 2026-12-09 | accepted（基準表の行と「原因が特定済み」の範囲は0074で追加。pstack の優先順位を rule に書く点は0085で部分置換） |
+| [0071](0071-spec-outside-reader.md) | 設計書を、会話を見ていない読み手役で確かめてから計画と PR に進む | 2026-12-10 | accepted（`rules/design-docs.md` を常に読み込む点は0085で部分置換） |
 | [0072](0072-plan-mode-as-edit-gate.md) | plan mode を、編集を止めたい段階で使う任意の道具にする | 2026-12-16 | accepted |
 | [0073](0073-learning-by-prediction-gaps.md) | 学習の仕組みを、採点つきの出題から「予想とのずれ」の記録に置き換える | 2026-12-19 | accepted |
 | [0074](0074-pstack-blast-radius-and-verification-routing.md) | pstack の blast-radius と create-verification-skill を、進め方の提案の基準表に足す | 2026-12-20 | accepted |
@@ -176,3 +176,4 @@ status: accepted        # proposed | accepted | superseded by NNNN | deprecated
 | [0082](0082-setup-tolerates-claude-code-writes-and-registers-mod-marketplace.md) | setup の後に Claude Code が書いた settings.json を衝突にせず、mod のマーケットプレイスを setup が登録する | 2026-12-28 | accepted |
 | [0083](0083-confluence-post-compared-with-reviewed-draft.md) | Confluenceへの2回目の投稿で、本文をレビュー後の下書きと比べ、文章が違えばユーザーに確かめる | 2026-12-28 | accepted |
 | [0084](0084-keep-auth-token-in-settings.md) | 会社用の接続トークンを、settings.json に平文のまま残す | 2026-12-30 | accepted |
+| [0085](0085-load-scene-specific-rules-on-demand.md) | 使う場面が限られる規約と AWS の skill を、起動時の読み込みから外す | 2026-12-31 | accepted |
