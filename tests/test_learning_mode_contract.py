@@ -136,7 +136,7 @@ class TestGapSkillContract(unittest.TestCase):
                 self.assertIn(marker, write)
 
     def test_write_scene_returns_the_vital_points_after_review(self):
-        """本人が書いたコードをAIがレビューし、外すと壊れる所を返す。"""
+        """本人が書いたコードをAIがレビューし、間違えると壊れる所を返す。"""
         write = section(self.skill_text(), "### 書く")
         self.assertIn("> 勘所: ", write)
         self.assertIn("`rules/security-review-policy.md`", write)
