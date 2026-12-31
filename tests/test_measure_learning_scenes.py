@@ -54,6 +54,12 @@ class SceneEventsTests(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(self.scene_events(line), [("設計", "asked")])
 
+    def test_accepts_a_full_stop_after_the_scene(self):
+        """句点を付けただけの行を、何も知らせずに落とさない。"""
+        for line, event in (("予想どおり（読む）。", ("読む", "matched")), ("★ スキップ（書く）。", ("書く", "skipped"))):
+            with self.subTest(line=line):
+                self.assertEqual(self.scene_events(line), [event])
+
     def test_ignores_markers_in_code_quote_and_mid_sentence(self):
         for text in (
             "```\n★ ここ書いて\n```",
@@ -144,6 +150,17 @@ class MeasureTests(unittest.TestCase):
         result = self.run_script("--since", "先月")
         self.assertEqual(result.returncode, 2)
         self.assertIn("--since", result.stderr)
+
+    def test_memos_option_prints_the_summaries(self):
+        """見直しで本人の感触を読めるように、頼まれたときだけ出題メモの要約を出す。"""
+        self.write("a.jsonl", say("★ 出題メモ（書く）: 期間より前", at="2027-01-01T00:00:00.000Z"),
+                   say("前の文。\n★ 出題メモ（書く）: 条件が多すぎた\n後の文。"),
+                   say("★ ここ書いて"), say("★ 出題メモ（原因）： ちょうどよかった", at="2027-01-12T00:00:00.000Z"))
+        output = self.output("--since", "2027-01-05", "--memos")
+        self.assertEqual([line for line in output if line.startswith("メモ ")], [
+            "メモ 2027-01-10 書く 条件が多すぎた",
+            "メモ 2027-01-12 原因 ちょうどよかった",
+        ])
 
     def test_output_has_counts_only(self):
         self.write("a.jsonl", say("★ 出題メモ（書く）: 秘密の業務名"))

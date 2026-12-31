@@ -76,6 +76,13 @@ class TestGapRuleContract(unittest.TestCase):
 
     def test_rule_keeps_the_part_the_user_writes_out_of_plans(self):
         self.assertIn("「本人が書く」", RULE)
+        # サブエージェントは出題しないので、渡すとそのまま実装される
+        self.assertIn("サブエージェントに渡さず", RULE)
+
+    def test_rule_holds_the_only_review_date(self):
+        """skill は出題するときしか読まれないので、出題が0回でも気づけるように、日付は常時読むruleに置く。"""
+        self.assertRegex(RULE, r"(?m)^次の見直し: \d{4}-\d{2}-\d{2}$")
+        self.assertNotRegex(SKILL.read_text(encoding="utf-8"), r"次の見直し: \d{4}")
 
 
 class TestGapSkillContract(unittest.TestCase):
@@ -128,11 +135,15 @@ class TestGapSkillContract(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, write)
 
-    def test_review_section_has_a_date_a_counter_and_a_log(self):
-        skill = self.skill_text()
-        self.assertRegex(skill, r"(?m)^次の見直し: \d{4}-\d{2}-\d{2}$")
-        review = section(skill, "## 見直し")
-        for marker in ("学習モードを見直して", "measure-learning-scenes.py", "learning-store.py gaps",
+    def test_write_scene_returns_the_vital_points_after_review(self):
+        """本人が書いたコードをAIがレビューし、外すと壊れる所を返す。"""
+        write = section(self.skill_text(), "### 書く")
+        self.assertIn("> 勘所: ", write)
+        self.assertIn("`rules/security-review-policy.md`", write)
+
+    def test_review_section_has_a_counter_and_a_log(self):
+        review = section(self.skill_text(), "## 見直し")
+        for marker in ("学習モードを見直して", "~/.claude/bin/measure-learning-scenes.py", "--memos", "learning-store.py gaps",
                        "references/tuning-log.md", "最大2つ", "本人が決める"):
             with self.subTest(marker=marker):
                 self.assertIn(marker, review)

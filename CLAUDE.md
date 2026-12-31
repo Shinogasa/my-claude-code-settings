@@ -98,7 +98,7 @@ finishing-a-development-branch がローカルマージを選択肢に出して�
 - 判定は `rules/learning-mode.md`、手順と書式は `skills/learning-mode/SKILL.md`、設計の経緯は `docs/adr/0073-learning-by-prediction-gaps.md` と `docs/adr/0086-learning-scenes-with-periodic-tuning.md` を参照
 - 学習の記録を保存する前に、業務固有の情報を抽象化する（`skills/learning-mode/SKILL.md` の抽象化ルール参照）
 
-設計を自分で考える練習は `grilling` の `[Core]` の問いが担う。学習イベントの外で出た本人の判断は、
+設計を自分で考える練習は、学習モードの「設計」と、`grilling` の `[Core]` の問いが担う。学習イベントの外で出た本人の判断は、
 `rules/off-learning-observations.md` に従って記録する。
 
 ## 不在の主張
