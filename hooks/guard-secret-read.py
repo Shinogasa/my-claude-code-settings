@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""secret を含みうるファイルや環境変数の値が、AIのツール呼び出しで出力されるのを止める PreToolUse フック。
+"""secret を含みうるファイル、環境変数の値、gh のトークンが、AIのツール呼び出しで出力されるのを止める PreToolUse フック。
 
 使い方: guard-secret-read.py（入力は stdin の JSON。exit 0 で許可、exit 2 でブロック）
 設計: docs/superpowers/specs/2026-10-29-secret-read-guard-design.md、判断の経緯: docs/adr/0043-secret-read-guard.md
@@ -118,6 +118,8 @@ SAFE_CONSUMERS = frozenset({
 AWK_COMMANDS = frozenset({"awk", "gawk", "mawk", "nawk"})
 # awk の ENVIRON[...]。添字が文字列だけなら、その名前を group(1) に取る
 AWK_ENVIRONMENT_VALUE = re.compile(r'\bENVIRON\s*\[(?:\s*"([^"]*)"\s*\])?')
+# gh auth status の、トークンを出すオプション。-at のように、値を取らない -a とまとめた形も含む
+GH_SHOW_TOKEN_OPTION = re.compile(r"^(?:-a*t|--show-token)")
 # 単独の / を区切り文字や置き換える文字として受け取るコマンド。ディレクトリを渡しても中を走査しない
 DELIMITER_COMMANDS = frozenset({"cut", "awk", "gawk", "tr", "sed"})
 # 最初の引数（か -e の値）が、パスではなく検索語になるコマンド
@@ -761,6 +763,15 @@ def awk_reads_environment_values(name: str, args: list) -> bool:
                for arg in args for match in AWK_ENVIRONMENT_VALUE.finditer(arg))
 
 
+def prints_gh_token(name: str, args: list) -> bool:
+    """gh が保存しているトークンを出力するか（gh auth token と、gh auth status の -t・--show-token）。"""
+    if name != "gh" or args[:1] != ["auth"] or "--help" in args:
+        return False
+    if args[1:2] == ["token"]:
+        return True
+    return args[1:2] == ["status"] and any(GH_SHOW_TOKEN_OPTION.match(a) for a in args[2:])
+
+
 def is_new_temp_dir(value: str, substitutions: list, home: str, variables=None) -> bool:
     """HOME の差し替え先が、$(mktemp ...) か、/tmp・$TMPDIR の配下（そのものは除く）か。同じホームのままでもよい。"""
     value = expand_variables(value, home, variables)
@@ -993,6 +1004,8 @@ class BashChecker:
                 return f"{source} を入力リダイレクトで読もうとしています"
         if awk_reads_environment_values(name, args):
             return "awk で環境変数の値を取り出しうるコマンドです"
+        if prints_gh_token(name, args):
+            return "gh が保存しているトークンを出力するコマンドです。認証の状態だけ見るなら gh auth status を使って"
         if name == "cd":
             self.change_directory(args)
             return None

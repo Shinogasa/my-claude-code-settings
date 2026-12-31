@@ -392,7 +392,7 @@ ADR 0073 の月1回の手書きは、本人が始めたときだけ行う。AI�
 ふだんの作業で起きうるものだけを残した。書き方を変えて素通りする形は、ADR 0043 の既知の限界で扱う。
 
 - `grep -rn password .` のようにファイルを名指ししない検索は止まらず、配下の `.env` の中身が出うる（`grep KEY .env` のように名指しする形は止まる）
-- `git remote -v`・`gh auth token`・`terraform output` のように、ファイルを読まずに secret を出すコマンドは見ていない
+- `git remote -v`・`terraform output` のように、ファイルを読まずに secret を出すコマンドは見ていない（`gh auth token` と `gh auth status --show-token` は止まる）
 - `.claude/projects`（会話記録）は例外なので、過去に出た値を読み直しうる
 
 ### terraform の state 書き換えが `state` サブコマンドの外にもある
