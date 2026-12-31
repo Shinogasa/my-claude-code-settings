@@ -1418,6 +1418,7 @@ class TestSlowGitFailsClosed(unittest.TestCase):
 
     全件テストを並列に流したときに、main へのコミットが通る失敗が1回だけ出て気づいた。
     git を遅くする shim を PATH の先頭に置き、引数が SLOW_GIT_MATCH を含む呼び出しだけを遅らせる。
+    遅らせた呼び出しがあったことは、shim の隣の git.matched で分かる。
     """
 
     SLOW_SEC = "5"  # guard の GIT_TIMEOUT_SEC（3秒）を確実に超える
@@ -1431,9 +1432,10 @@ class TestSlowGitFailsClosed(unittest.TestCase):
         shim = shim_dir / "git"
         write_stub(
             shim,
-            'case " $* " in *"$SLOW_GIT_MATCH"*) sleep "$SLOW_GIT_SEC" ;; esac\n'
+            'case " $* " in *"$SLOW_GIT_MATCH"*) : > "$0.matched"; sleep "$SLOW_GIT_SEC" ;; esac\n'
             f'exec "{shutil.which("git")}" "$@"\n')
         self.shim_dir = shim_dir
+        self.matched = shim_dir / "git.matched"
         for name in ("main", "hooks", "custom", "feature"):
             (base / name).mkdir()
         self.on_main = make_repo(base / "main", with_hooks=False, branch="main")
@@ -1446,11 +1448,11 @@ class TestSlowGitFailsClosed(unittest.TestCase):
         (hooks / "pre-commit").chmod(0o755)
         git(self.custom_hooks, "config", "core.hooksPath", "githooks")
 
-    def run_slow(self, command, cwd, match, path=None):
+    def run_slow(self, command, cwd, match, path=None, guard=(sys.executable, str(GUARD))):
         payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
         env = dict(os.environ, PATH=path or f"{self.shim_dir}:{os.environ['PATH']}",
                    SLOW_GIT_MATCH=match, SLOW_GIT_SEC=self.SLOW_SEC)
-        return subprocess.run([sys.executable, str(GUARD)], input=json.dumps(payload),
+        return subprocess.run(guard, input=json.dumps(payload),
                               capture_output=True, text=True, cwd=str(cwd), env=env)
 
     def assert_blocked_as_unchecked(self, command, cwd, match, path=None):
@@ -1475,6 +1477,8 @@ class TestSlowGitFailsClosed(unittest.TestCase):
     def test_slow_git_dir_lookup_blocks_no_verify(self):
         self.assert_blocked_as_unchecked(
             'git commit --no-verify -m "x"', self.with_hooks, "--absolute-git-dir")
+        # 下の「照会しない」テストが頼る記録が、照会したときには残ることを確かめる
+        self.assertTrue(self.matched.exists())
 
     def test_slow_hooks_path_lookup_blocks_no_verify(self):
         self.assert_blocked_as_unchecked(
@@ -1486,9 +1490,11 @@ class TestSlowGitFailsClosed(unittest.TestCase):
         self.assert_blocked_as_unchecked('git commit -m "x"', self.on_main, "", path=str(empty))
 
     def test_slow_lookup_the_commit_does_not_need_is_not_blocked(self):
-        # 作業ブランチへの --no-verify の無いコミットは git-dir を照会しない。遅くても通る
-        result = self.run_slow('git commit -m "x"', self.feature, "--absolute-git-dir")
+        # 作業ブランチへの --no-verify の無いコミットは git-dir を照会しない。遅くても通る。
+        # 負荷が高いと、必要なほうの照会が3秒を超えて止まるので、制限を延ばし、照会しなかったことは記録で確かめる
+        result = self.run_slow('git commit -m "x"', self.feature, "--absolute-git-dir", guard=PATIENT_GUARD)
         self.assertEqual(result.returncode, ALLOW, result.stderr)
+        self.assertFalse(self.matched.exists(), "必要の無い git-dir を照会している")
 
     def test_commands_without_git_lookup_are_not_slowed_or_blocked(self):
         result = self.run_slow("ls", self.on_main, " ")

@@ -974,6 +974,44 @@ class CommandFormTests(GuardSecretReadBase):
                        "H=/tmp; HOME=$H/.. bash setup.sh", "HOME=$UNKNOWN bash setup.sh")
 
 
+class GhTokenTests(GuardSecretReadBase):
+    """gh が保存しているトークンを出力するコマンドを止めること。ファイルを読まないので、パスでは判定できない。"""
+
+    def assert_each(self, commands, expected):
+        for command in commands:
+            with self.subTest(command=command):
+                self.assert_exit(self.run_hook("Bash", {"command": command}), expected)
+
+    def test_token_output_blocked(self):
+        self.assert_each((
+            "gh auth token",
+            "rtk gh auth token",
+            "gh auth token --hostname github.com --user someone",
+            "cd /tmp && gh auth token | head -c 8",
+            "gh auth status --show-token",
+            "gh auth status --show-token=true",
+            "gh auth status -t",
+            "gh auth status -at",
+        ), BLOCK)
+
+    def test_token_in_substitution_blocked(self):
+        # 変数に入れたトークンが後で出力されるかは追いきれないので、代入だけの形も止める
+        self.assert_each(("GH_TOKEN=$(gh auth token) gh api user", "T=$(gh auth token); echo $T"), BLOCK)
+
+    def test_commands_without_token_output_allowed(self):
+        self.assert_each((
+            "gh auth status",
+            "gh auth status --active --hostname github.com",
+            "gh auth token --help",
+            "gh pr list --search 'gh auth token'",
+            "gh api user",
+            "gh",
+        ), ALLOW)
+
+    def test_message_offers_status(self):
+        self.assertIn("gh auth status", self.run_hook("Bash", {"command": "gh auth token"}).stderr)
+
+
 class UndeterminedMessageTests(GuardSecretReadBase):
     """判定できずに止めるとき、原因の対象をメッセージに出す。"""
 
