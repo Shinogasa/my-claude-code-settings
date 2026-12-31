@@ -386,6 +386,8 @@ _REMOVABLE_TOP_LEVEL_KEYS = (
     "language",
     # 消すとサードパーティのマーケットプレイスの登録が外れるだけ。プラグインの有効・無効は enabledPlugins 側で守る
     "extraKnownMarketplaces",
+    # 消すと skill の説明文が一覧に戻るだけ（ADR 0085）
+    "skillOverrides",
 )
 _REMOVABLE_PERMISSION_KEYS = ("allow",)
 
