@@ -470,7 +470,7 @@ class SetupCliTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
         permissions = json.loads((self.home / ".claude" / "settings.json").read_text(encoding="utf-8"))["permissions"]
         self.assertEqual(permissions["defaultMode"], "auto")
-        self.assertEqual(permissions["allow"], ["Bash(ls)"])
+        self.assertIn("Bash(ls)", permissions["allow"])
         for rule in ("Bash(curl *)", "Read(~/.ssh/**)", "Read(~/.aws/credentials)", "Read(//**/.env)",
                      "Read(//**/*.tfstate)", "Read(//**/.env.local)", "Read(//**/.envrc)",
                      "Read(~/.git-credentials)", "Read(~/.zsh_history)", "Read(~/.claude.json)"):
@@ -575,6 +575,18 @@ class SetupCliTests(unittest.TestCase):
             settings["extraKnownMarketplaces"]["my-claude-code-settings"],
             {"source": {"source": "directory", "path": str(self.repository)}},
         )
+
+    def test_settings_allow_reading_rules_through_link_and_real_path(self):
+        # acceptEdits では作業フォルダの外を読むのに許可が要る。symlink は、リンクと実体の両方が許可に当たらないと通らない
+        (self.home / ".claude").mkdir()
+        wanted = ["Read(~/.claude/rules/**)", f"Read(/{self.repository}/rules/**)"]
+        path = self.home / ".claude" / "settings.json"
+        path.write_text(json.dumps({"permissions": {"allow": ["Bash(ls)"]}}), encoding="utf-8")
+        for _ in range(2):  # 2回流しても増えない
+            result = run_setup(self.repository, self.home, "--claude", "--replace-conflicts")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            allow = json.loads(path.read_text(encoding="utf-8"))["permissions"]["allow"]
+            self.assertEqual(allow, ["Bash(ls)", *wanted])
 
     def test_profiles_pin_codex_home_for_child_codex(self):
         # 個人プロファイルのセッションから素の codex を起動しても、個人用の CODEX_HOME で動くようにする（ADR 0036）

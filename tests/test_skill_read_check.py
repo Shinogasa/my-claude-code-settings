@@ -230,6 +230,32 @@ class SkillReadCheckTests(HookTestCase):
         self.transcript(prompt())
         self.assertIn("対応表を読めなかった", self.run_hook()["systemMessage"])
 
+    def required_reads_with_result(self, tool, text, is_error=True):
+        """必読資料をすべて読むツール呼び出しと、最初の1件（a.md）の結果。"""
+        first, *rest = self.reads("references/a.md", "references/b.md", "references/domains/x.md")
+        if tool == "Bash":
+            first = call("Bash", command=f"cat {self.root}/references/a.md; ls missing")
+        first["message"]["content"][0]["id"] = "toolu_1"
+        result = {"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "toolu_1", "is_error": is_error, "content": text}]}}
+        return [first, result, *rest]
+
+    def test_denied_read_does_not_count(self):
+        # 許可が無くて読めなかった Read を、読んだことにしない（2026-12-31 の確認で見つけた）
+        cases = (("Read", "Claude requested permissions to read from a.md, but you haven't granted it yet."),
+                 ("Bash", "This Bash command contains multiple operations. The following parts require approval: cat a.md"))
+        for tool, text in cases:
+            with self.subTest(tool=tool):
+                self.transcript_path.write_text("", encoding="utf-8")
+                self.transcript(prompt(), call("Skill", skill="demo"), *self.required_reads_with_result(tool, text))
+                self.assertIn("a.md", self.run_hook().get("reason", ""))
+
+    def test_command_that_ran_but_failed_later_counts(self):
+        # 後ろのコマンドが失敗しただけなら、資料の中身は出ている
+        self.transcript(prompt(), call("Skill", skill="demo"),
+                        *self.required_reads_with_result("Bash", "Exit code 1\n# a\nls: missing: No such file"))
+        self.assertEqual(self.run_hook(), {})
+
     def test_second_stop_names_every_any_of_candidate(self):
         self.transcript(prompt(), call("Skill", skill="demo"),
                         *self.reads("references/a.md", "references/b.md"))

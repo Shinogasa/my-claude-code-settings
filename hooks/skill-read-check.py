@@ -90,6 +90,34 @@ def base_directories(entries: List[dict]) -> Set[str]:
     return found
 
 
+def without_denied_calls(entries: List[dict]) -> List[dict]:
+    """実行されなかったツール呼び出し（許可が無い、フックが止めたなど）を除いた会話記録を返す。
+
+    失敗の結果のうち「Exit code」で始まるものは、Bash が動いた後の失敗なので除かない。前半で資料を読めていることがある。
+    """
+    def parts(entry: dict) -> List[dict]:
+        message = entry.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        return [part for part in content if isinstance(part, dict)] if isinstance(content, list) else []
+
+    def text(part: dict) -> str:
+        content = part.get("content")
+        if isinstance(content, list):
+            return "".join(str(item.get("text", "")) for item in content if isinstance(item, dict))
+        return str(content or "")
+
+    denied = {part.get("tool_use_id") for entry in entries for part in parts(entry)
+              if part.get("type") == "tool_result" and part.get("is_error") and not text(part).startswith("Exit code")}
+    if not denied:
+        return entries
+    return [
+        {**entry, "message": {**entry["message"], "content": [
+            part for part in parts(entry) if not (part.get("type") == "tool_use" and part.get("id") in denied)]}}
+        if any(part.get("type") == "tool_use" and part.get("id") in denied for part in parts(entry)) else entry
+        for entry in entries
+    ]
+
+
 def read_paths(entries: List[dict], whole_only: bool = False) -> Set[str]:
     """Readしたファイル。whole_only なら、offset / limit で一部だけ読んだものを除く。"""
     return {
@@ -187,8 +215,9 @@ def check(event: str, payload: dict) -> None:
         emit({"systemMessage": f"スキルの読み込み確認: 会話記録を読めなかったので確認していない（{error}）"})
         return
     window = entries if event == "subagent-stop" else since_last_prompt(entries)
-    reads = read_paths(entries, whole_only=True)  # 必読資料は全文を読んだものだけ数える。呼び出しの判定は一部でもよい
-    commands = bash_commands(entries)
+    succeeded = without_denied_calls(entries)
+    reads = read_paths(succeeded, whole_only=True)  # 必読資料は全文を読んだものだけ数える。呼び出しの判定は一部でもよい
+    commands = bash_commands(succeeded)
     problems: Dict[str, List[Tuple[str, str]]] = {}
     messages: List[str] = []
     for name in invoked_skills(manifest, window):

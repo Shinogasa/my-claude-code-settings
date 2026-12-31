@@ -851,6 +851,11 @@ if isinstance(existing_permissions, dict) and "permissions" in template:
         else:
             permissions[key] = value
     settings["permissions"] = permissions
+# 起動時に読み込まない rule を Claude が読めるように、rules の読み取りだけを許可する（ADR 0085）。
+# 実体のパスはマシンごとに違うのでテンプレートには書けず、ここで足す
+permissions = settings.setdefault("permissions", {})
+allow = permissions.setdefault("allow", [])
+allow.extend(rule for rule in state_module.rule_read_permissions(repository) if rule not in allow)
 # mod のマーケットプレイスは、このリポジトリのフォルダそのもの（ADR 0059）。
 # パスはマシンごとに違うのでテンプレートには書けず、ここで足す（ADR 0082）
 local_name, local_entry = state_module.local_marketplace_entry(repository)
