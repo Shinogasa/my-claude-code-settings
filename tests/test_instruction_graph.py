@@ -60,6 +60,17 @@ class TestSharedInstructionIndex(unittest.TestCase):
                 self.assertIn(name, manifest["codex"])
                 self.assertNotIn(name, manifest["shared"] + manifest["claude"])
 
+    def test_aws_skills_are_listed_by_name_only(self):
+        # 説明文は12個で約1万字ある。上流の更新で skill が増えたときの付け忘れも、ここで見つける
+        manifest = json.loads((REPO_ROOT / "manifests/skills.json").read_text(encoding="utf-8"))
+        settings = json.loads((REPO_ROOT / "settings.json.template").read_text(encoding="utf-8"))
+        aws_skills = [name for name in manifest["shared"] if name.startswith("aws-") or name == "signing-in-to-aws"]
+        self.assertEqual({name: "name-only" for name in aws_skills}, settings.get("skillOverrides"))
+
+    def test_routes_aws_work_to_name_only_skills(self):
+        # 説明文が一覧に載らないので、使う場面を本文で示す
+        self.assertRegex(self.text, r"AWS.*アラート調査.*`aws-\*` skill")
+
     def test_session_rules_exist_as_files(self):
         for rule in SESSION_RULES:
             # rules/persona.md は追跡しない生成物で、cloneした直後には無い。元になる既定の版を見る
