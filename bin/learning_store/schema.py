@@ -61,7 +61,8 @@ GAP_KEYS = (
     "schema_version", "id", "event_id", "observed_at", "kind", "mode",
     "language", "supersedes",
 )
-GAP_MODES = ("generate", "read", "review", "handwrite")
+# design・debug・write・read は実作業の出題の場面（ADR 0086）。generate は保存済みの記録を読むために残す
+GAP_MODES = ("design", "debug", "write", "read", "review", "handwrite", "generate")
 GAP_HEADINGS = ("## 予想", "## 実際", "## ずれ", "## 本人の一言")
 MODES["gap"] = set(GAP_MODES)
 OPERATION_KEYS = {

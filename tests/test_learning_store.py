@@ -1619,6 +1619,15 @@ class GapSchemaTests(StoreFixture):
                     saved = self.cli_with_json(self.gap_payload(mode=mode, language=language))
                     self.assertEqual(saved.returncode, 0, saved.stderr)
 
+    def test_gap_accepts_scene_modes(self):
+        """実作業の出題の場面（設計・原因・書く）を、区分として保存できる（ADR 0086）。"""
+        self.make_active_store()
+        for mode in ("design", "debug", "write"):
+            for language in (None, "go"):
+                with self.subTest(mode=mode, language=language):
+                    saved = self.cli_with_json(self.gap_payload(mode=mode, language=language))
+                    self.assertEqual(saved.returncode, 0, saved.stderr)
+
     def test_gap_accepts_pass_in_reason(self):
         """本人の一言はパスしてよいので、見出しの中身が「（パス）」でも保存できる。"""
         self.make_active_store()
@@ -1699,6 +1708,13 @@ class GapsListTests(StoreFixture):
         period = self.gaps_output("--since", "2026-12-01", "--until", "2026-12-05")
         self.assertEqual(period["count"], 2)
         self.assertEqual(self.gaps_output("--since", "2026-11-30", "--until", "2026-11-30")["count"], 1)
+
+    def test_gaps_filters_by_scene_mode(self):
+        self.seed()
+        self.save_gap(mode="write", language="go", observed_at="2026-12-20T00:00:00+00:00")
+        output = self.gaps_output("--mode", "write")
+        self.assertEqual(output["count"], 1)
+        self.assertEqual(output["by_month"]["2026-12"]["write"], 1)
 
     def test_gaps_counts_correction_once(self):
         self.make_active_store()
