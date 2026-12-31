@@ -562,15 +562,15 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 ├── .claude/rules/               # このリポジトリでだけ読むルール（リンクしない）
 │   ├── config-repo-worktree.md  #   本体とworktreeの使い分け
 │   └── design-doc-lifetime.md   #   設計書と計画の置き場所と寿命（試行中）
-├── rules/                       # 常時適用ルール
+├── rules/                       # 常時適用ルール（読む場面を書いたものは、起動時に読み込まない）
 │   ├── learning-mode.md         #   学習モード（予想とのずれ）の場面と記録
 │   ├── proving-absence.md       #   「無い」と主張するときの形式
-│   ├── parallel-worktree.md     #   並列セッションとworktreeの分離
+│   ├── parallel-worktree.md     #   並列セッションとworktreeの分離（worktreeを作る前に読む）
 │   ├── security-review-policy.md #  セキュリティレビューを必須にする境界
 │   ├── persona.md               #   応答の口調（bin/persona が personas/ から書き写す。追跡しない）
 │   ├── output-formatting.md     #   URL表示フォーマット
 │   ├── task-management.md       #   タスク管理手順
-│   ├── design-docs.md           #   設計書の書き方と読み手確認の手順
+│   ├── design-docs.md           #   設計書の書き方と読み手確認の手順（設計を始める前に読む）
 │   ├── design-doc-template.md   #   設計書の節の構成と書き方（設計書を読んだときだけ）
 │   ├── go-conventions.md        #   Go の書き方（*.go を読んだときだけ。根拠は skills/learning-mode/references/）
 │   └── kotlin-conventions.md    #   Kotlin・Ktor・Kotest の書き方（*.kt・*.kts を読んだときだけ）

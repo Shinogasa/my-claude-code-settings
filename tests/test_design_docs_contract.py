@@ -59,11 +59,7 @@ class DesignDocsRuleTests(unittest.TestCase):
     def setUpClass(cls):
         cls.text = RULE_PATH.read_text(encoding="utf-8")
 
-    def test_always_loaded_and_under_official_size(self):
-        # paths: を付けると、まだ無い設計書を書くときやコードを書くときに読み込まれない
-        frontmatter = re.match(r"---\n(.*?)\n---\n", self.text, re.DOTALL)
-        if frontmatter:
-            self.assertNotIn("paths:", frontmatter.group(1))
+    def test_under_official_size(self):
         self.assertLess(len(self.text.splitlines()), 200)
 
     def test_self_review_items_match_hook(self):

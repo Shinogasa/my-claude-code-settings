@@ -15,53 +15,23 @@ Context7では `/websites/code_claude` を引く。Context7の内容は公式の
   個人用の `~/.codex-personal` があれば、同じものを張る（ADR 0026）
 
 共有する skills / commands / rules は、同じファイルを両ホストへリンクしている。内容を書くときは特定ホスト固有のツール名・パスに依存させない（依存する場合はホスト別に併記する）。
-グローバル指示は Claude Code が `CLAUDE.md`、Codex CLI が `codex/AGENTS.md` を使う。移行前に Codex の `AGENTS.md` がこのファイルを指す環境では、以下の Codex 向け指示が効く。
+グローバル指示は Claude Code が `CLAUDE.md`、Codex CLI が `codex/AGENTS.md` を使う。Codex だけに当たる指示はこのファイルに書かない。
 
 ### このファイル内の `rules/...` の解決先
 
-以下で参照する `rules/*.md` は作業中のリポジトリではなく、エージェントの設定ディレクトリ配下にある。
+以下で参照する `rules/*.md` は、作業中のリポジトリではなく `~/.claude/rules/` にある。
+`paths:` frontmatter が無いものは起動時に読み込まれているので、読み直さない。
+`paths:` があるものは、マッチするファイルを読んだときに読み込まれ、`/compact` の後は次にマッチするファイルを読むまで戻らない。
+常に適用されている必要がある規約には付けない。
 
-| ホスト | 実体 | 自動読み込み |
-|---|---|---|
-| Claude Code | `~/.claude/rules/` | `paths:` frontmatter が無いものだけ毎セッション展開される。`paths:` があるものはマッチするファイルを読んだときに読み込まれる |
-| Codex CLI | `~/.codex/rules/` | されない。参照が必要になった時点で自分で読むこと |
+### 作業の前に読む規約
 
-`paths:` を付けるとコンテキストは減るが、`/compact` の後に再注入されない（次にマッチする
-ファイルを読むまで読み込まれない）。常に適用されている必要がある規約には付けてはいけない。
+次の規約は起動時に読み込まれない。該当する作業を始める前に、Read ツールで全文を読む。`/compact` の後も、続きの作業に要るなら読み直す。
 
-### セッション開始時の必須読み込み
-
-Claude Codeでは、以下は起動時に読み込まれているので、読み直さない（`paths:` の無いruleは起動時に展開される）。
-
-Codex CLIでは、セッション開始時に以下をすべて全文読む。各 `rules/...` は `~/.codex/` を起点に解決する。
-
-- `rules/learning-mode.md`
-- `rules/proving-absence.md`
-- `rules/task-management.md`
-- `rules/parallel-worktree.md`
-- `rules/output-formatting.md`
-- `rules/persona.md`
-- `rules/security-review-policy.md`
-- `rules/fix-completion-criteria.md`
-- `rules/off-learning-observations.md`
-- `rules/skill-routing.md`
-- `rules/design-docs.md`
-
-Markdownリンクは参照先への経路にすぎず、内容がコンテキストへ展開（transclusion）された
-証明にはならない。リンクの存在ではなく、ファイルを全文読んだことを確認する。
-
-Codex CLIでは、上記に加えて `~/.codex/RTK.md` と `~/.codex/MODEL_ROUTING.md` も
-セッション開始時に全文読む。
-Claude Codeでは `rtk hook claude` がシェルコマンドを自動変換するため、この追加読み込みは不要。
-
-## superpowers
-
-skillsを発火させる仕組みは、ホストごとに異なる。
-
-| ホスト | 発火方式 |
+| この作業の前に | 全文を読む |
 |---|---|
-| Claude Code | プラグインの SessionStart hook が `using-superpowers` を自動注入する。追加操作は不要 |
-| Codex CLI | 配布物が hook を同梱しないので、`codex/hooks.json` の SessionStart（`inject-superpowers.sh`）が読むよう促す一文を差し込む。`/hooks` が未承認だと通知なくスキップされるため、促されなくても応答を始める前に `superpowers:using-superpowers` を自分で読むこと |
+| brainstorming を始める、設計書を書く・直す、設計書を含む PR を作る | `~/.claude/rules/design-docs.md` |
+| worktree を作る、並列セッションの通知を受けた | `~/.claude/rules/parallel-worktree.md` |
 
 ## 言語
 
@@ -98,12 +68,7 @@ GREENのコミットメッセージには、REDの証拠（どのテストが落
 `git switch -c <branch-name>` してからコミットし直す。未コミットの変更はブランチ作成後も
 そのまま引き継がれるため、作業をやり直す必要はない。
 
-| ホスト | 強制の有無 |
-|---|---|
-| Claude Code | `hooks/guard-dangerous-bash.py` が PreToolUse でブロックする |
-| Codex CLI | `codex/hooks.json` が PreToolUse で同じスクリプトを呼ぶ。ただしCodex側で `/hooks` の承認が要る。未承認のフックは通知なくスキップされる |
-
-初回コミット（コミットが1つも無いリポジトリ）と detached HEAD は対象外。
+`hooks/guard-dangerous-bash.py` が PreToolUse で止める。初回コミット（コミットが1つも無いリポジトリ）と detached HEAD は対象外。
 意図的に直接コミットする場合はユーザー自身が端末で実行する。
 
 ブランチを仕上げるときは、ローカルでmainへマージせず、pushしてPRを作る。superpowersの
@@ -163,7 +128,8 @@ finishing-a-development-branch がローカルマージを選択肢に出して�
 - **バグ修正**: ログ・テスト・再現から原因を特定する。編集に入る前の進め方は `rules/skill-routing.md` に従う
 - **並列作業**: 複数のエージェントが同じリポジトリで動くときは、worktreeで分離する。
   サブエージェント起動時は `isolation: "worktree"` を既定とする。ただし本リポジトリでは、
-  動作中の設定に効くパスを触る作業だけ本体で行う（`.claude/rules/config-repo-worktree.md`）。詳細は `rules/parallel-worktree.md` を参照
+  動作中の設定に効くパスを触る作業だけ本体で行う（`.claude/rules/config-repo-worktree.md`）。詳細は `rules/parallel-worktree.md` を参照。
+  worktree を分けても、ローカルDBやコンテナは共有のままである。初期化・再作成・削除の前に、別の worktree やセッションが使っていないかを本人に確かめる
 
 ## タスク管理
 
@@ -173,3 +139,4 @@ finishing-a-development-branch がローカルマージを選択肢に出して�
 
 - **影響を最小化する**: 変更は必要な箇所だけにとどめ、できる限りシンプルにする
 - **根本原因を直す**: 一時的な修正は避ける
+- **対象でまとめる**: 設計書・テスト・コードに書き足すものは、経緯ではなく対象（何についてか）で置き場所を決める。対象が同じ既存の節・クラス・関数へ入れる
