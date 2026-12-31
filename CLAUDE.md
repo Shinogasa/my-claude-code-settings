@@ -22,7 +22,7 @@ Context7では `/websites/code_claude` を引く。Context7の内容は公式の
 以下で参照する `rules/*.md` は、作業中のリポジトリではなく `~/.claude/rules/` にある。
 `paths:` frontmatter が無いものは起動時に読み込まれているので、読み直さない。
 `paths:` があるものは、マッチするファイルを読んだときに読み込まれ、`/compact` の後は次にマッチするファイルを読むまで戻らない。
-常に適用されている必要がある規約には付けない。
+常に適用されている必要がある規約には `paths:` を付けない。
 
 ### 作業の前に読む規約
 
@@ -68,7 +68,7 @@ GREENのコミットメッセージには、REDの証拠（どのテストが落
 `git switch -c <branch-name>` してからコミットし直す。未コミットの変更はブランチ作成後も
 そのまま引き継がれるため、作業をやり直す必要はない。
 
-`hooks/guard-dangerous-bash.py` が PreToolUse で止める。初回コミット（コミットが1つも無いリポジトリ）と detached HEAD は対象外。
+`hooks/guard-dangerous-bash.py` が PreToolUse で直接コミットを止める。初回コミット（コミットが1つも無いリポジトリ）と detached HEAD は対象外。
 意図的に直接コミットする場合はユーザー自身が端末で実行する。
 
 ブランチを仕上げるときは、ローカルでmainへマージせず、pushしてPRを作る。superpowersの

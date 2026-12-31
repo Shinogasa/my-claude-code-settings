@@ -15,13 +15,13 @@ status: accepted
 - `rules/design-docs.md`（2,929字）は設計をするとき、`rules/parallel-worktree.md`（2,804字）は worktree を作るときにしか使わない。
   ADR 0071 は、`rules/design-docs.md` を常に読み込むと決めていた。`paths:` を付けると、まだ無い設計書を書くときや、コードを書くときに読み込まれないためである
 - pstack で進めている間の優先順位は、`rules/skill-routing.md` で毎セッション読み込まれるうえに、`/pstack:*` を実行したときにもフックがほぼ同じ内容を差し込んでいた。
-  エージェントは `setup-pstack` 以外の pstack の skill を起動できず（ADR 0070）、使うときは利用者が必ず `/pstack:*` を実行するので、フックの差し込みだけで届く
+  エージェントは `setup-pstack` 以外の pstack の skill を起動できず（ADR 0070）、使うときは利用者が必ず `/pstack:*` を実行するので、優先順位はフックの差し込みだけでエージェントに届く
 - `CLAUDE.md` には Codex 向けの指示が残っていた。Codex のグローバル指示を `codex/AGENTS.md` へ移した端末では、`CLAUDE.md` の指示は Codex には届かない
 - AWS の skill 12個（ADR 0035）の説明文は、合わせて約1万字ある。使うのは、主にインフラ作業とアラート調査のときである
 
 ## 決定
 
-次の案は AI が出し、Shinogasa が選んだ（2026-12-31）。1〜4の細部は AI が書き、Shinogasa が設計として承認した。5は、原則レビューの問いに答えて Shinogasa が足すと決め、仕組みは AI が選んだ。
+決定1〜4の案は AI が出し、Shinogasa が選んだ（2026-12-31）。1〜4の細部は AI が書き、Shinogasa が設計として承認した。5は、ADR を仕事の原則と照らすレビュー（`principle-reviewer`）の問いに答えて Shinogasa が足すと決め、仕組みは AI が選んだ。
 
 1. `rules/design-docs.md` と `rules/parallel-worktree.md` に `paths:` を付けて、起動時の読み込みから外す。
    `CLAUDE.md` に、作業の場面と読むファイルの表を置く。どの作業にも当たる要点は `CLAUDE.md` に残す
@@ -30,7 +30,7 @@ status: accepted
    差し込んだ文は `/compact` で要約されるので、`rules/skill-routing.md` には、止まる場面の名前だけを1行で残す
 4. `settings.json.template` の `skillOverrides` で、AWS の skill 12個を `name-only` にする。一覧には名前だけが載り、Claude は今までどおり呼び出せる。使う場面は `CLAUDE.md` に1行で書く
 5. 規約を読まずに作業を始めたことを、`hooks/skill-read-check.py` で知らせる。
-   brainstorming を呼ぶか worktree を作ったのに、対応する規約を読んでいなければ、作業の終わりに止めて読ませる。それでも読まれなければ、画面で知らせる
+   brainstorming を呼ぶか worktree を作ったのに、対応する規約を読んでいなければ、作業の終わりに Claude を止めて規約を読ませる。それでも読まれなければ、画面で利用者に知らせる
 
 ## 検討した代替案
 
@@ -44,10 +44,10 @@ status: accepted
 
 ## 結果
 
-- Memory files は 30.3k から 25.1k トークンに減った。`CLAUDE.md` と `rules/` の字数は、32,452字から25,648字になった
+- Memory files は 30.3k から 25.1k トークンに減った。`CLAUDE.md` と `rules/` の字数は、32,452字から25,682字になった
 - skill の一覧は、AWS の skill を `name-only` にしないときの 10k に対して、`name-only` にすると 8.2k トークンだった（使い捨てのリポジトリで比べた）。
   一覧には上限があり、空いた分に、省かれていたほかの skill の説明文が戻ることがある。そのため、AWS の説明文の分がすべて減るとは限らない
-- 規約と skill が必要な作業の前に読まれるかを、次の16回で確かめた。16回とも、設計の最初の問いを出す前、設計書を書く前、worktree を作る前、調査の手順を答える前に読まれた
+- 規約と skill が、それらを必要とする作業の前に読まれるかを、次の16回で確かめた。16回とも、設計の最初の問いを出す前、設計書を書く前、worktree を作る前、調査の手順を答える前に読まれた
 
   | 条件 | 頼んだこと | 回数 |
   |---|---|---|
