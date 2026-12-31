@@ -396,7 +396,7 @@ class TestGrillingFork(unittest.TestCase):
         self.assertIn("after the user answers", text)
         self.assertIn("do not add redundant commentary", text)
         # 学習モードは ADR 0073 で「予想とのずれ」に変わった。grilling 中に予想を重ねて頼まない
-        self.assertIn("do not ask for separate learning-mode predictions", text)
+        self.assertIn("do not give separate learning-mode exercises", text)
 
     def test_does_not_ask_ahead_while_exploring(self):
         # 調査の途中で先に質問を出すと、ユーザーが答えを書いている間に質問が変わる（上流 #1553、#1574）

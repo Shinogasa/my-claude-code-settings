@@ -70,11 +70,11 @@ storeを `active` にする。中断後は同じ `import --source` を再実行�
 
 保存前に `status` でbinding、marker、Git root、`store_id`、state、書込可否を確認する。
 
-gap を初めて記録する前に、store を使うすべてのマシンでこのリポジトリを pull して、CLI を新しくする。`~/.claude/bin` などはこのリポジトリの `bin/` へのリンクなので、`setup.sh` を実行し直す必要は無い。旧CLI（gap に対応する前の CLI）は読み込むたびに全記録の形式を検査し、知らない kind の gap が1件でもあると `INVALID_RECORD` で止まる（`list`・`axes`・`forms`・`observations` も止まる）。記録そのものは変わらないので、pull すれば直る。
+gap を初めて記録する前と、増えた区分（`mode`）の gap を初めて記録する前に、store を使うすべてのマシンでこのリポジトリを pull して、CLI を新しくする。`~/.claude/bin` などはこのリポジトリの `bin/` へのリンクなので、`setup.sh` を実行し直す必要は無い。旧CLI（gap や、増えた区分に対応する前の CLI）は読み込むたびに全記録の形式を検査し、知らない kind や区分の記録が1件でもあると `INVALID_RECORD` で止まる（`list`・`axes`・`forms`・`observations` も止まる）。記録そのものは変わらないので、pull すれば直る。
 
 予想とのずれは `kind: "gap"`（`schema_version: 2`）で保存する。キーは `schema_version`・`id`・`event_id`・
 `observed_at`・`kind`・`mode`・`language`・`supersedes` と本文で、採点の値も能力IDも持たない。
-`mode` は `generate`・`read`・`review`・`handwrite`、本文の見出しは `## 予想`・`## 実際`・`## ずれ`・`## 本人の一言` に固定する。
+`mode` は、実作業の出題の `design`（設計）・`debug`（原因）・`write`（書く）・`read`（読む）と、`review`（レビューの問い）・`handwrite`（月1回の手書き）・`generate`（ADR 0086 より前の、生成前の予想）の7つである。本文の見出しは `## 予想`・`## 実際`・`## ずれ`・`## 本人の一言` に固定する。
 `gaps` は、ずれを末尾のrecordで一覧し、月×mode と言語ごとの件数を返す。`list`・`axes`・`forms` には出ない。
 
 ```bash
@@ -83,7 +83,7 @@ python3 "$LEARNING_STORE" gaps --mode handwrite --since 2027-01-01
 python3 "$LEARNING_STORE" gaps --language kotlin --since 2027-01-01 --until 2027-01-31
 ```
 
-`--mode` は上の4つ、`--language` は `go`・`kotlin`・`ruby`・`typescript`・`swift`・`other` のどれか。`--since`・`--until` は `YYYY-MM-DD` で、両端を含む。
+`--mode` は上の7つ、`--language` は `go`・`kotlin`・`ruby`・`typescript`・`swift`・`other` のどれか。`--since`・`--until` は `YYYY-MM-DD` で、両端を含む。
 
 以下の `list`・`axes`・`forms` は、ADR 0073 より前の `decision`・`code` を読むためのものである。
 能力IDを知らない場合は引数なしの `list`、既知の能力を調べる場合は `list --capability` を使う。
