@@ -302,7 +302,8 @@ Claude Code だけにある仕組みを広げるか:
 `bin/find-alias-secrets.py` は、変数名やオプション名が秘密らしいかどうかを `guard-secret-read.py` の `is_secret_name` で判定する。
 2027-01-01 のレビューで挙がった次の例は、実行して確かめた。1台の Mac のエイリアス8件では、どちらも起きていない。
 
-- **見落とす形**: `PGPASSWORD=値`・`MYSQL_PWD=値`・`SSHPASS=値`、`postgresql://<user>:<password>@host` と `curl -u user:値`、`github_pat_`・`glpat-` で始まる値、`--clientSecret=値`
+- **見落とす形**: `PGPASSWORD=値`・`MYSQL_PWD=値`・`SSHPASS=値`、`postgresql://<user>:<password>@host` と `curl -u user:値`、`github_pat_`・`glpat-` で始まる値、`--clientSecret=値`、
+  `--password "correct horse battery staple"` のように空白を含み、先頭の語が8文字未満の値
 - **秘密でないのに知らせる形**: `docker login --password-stdin <接続先>`、`--secret-id`・`--key-name`・`--sse-kms-key-id` に渡す名前、`docker build --secret id=…`
 
 **決めること**: 見落とす形を足すか。足すなら、`is_secret_name` を広げてガードの判定も変えるか、このスクリプトだけに足すか。
