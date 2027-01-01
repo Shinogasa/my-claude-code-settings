@@ -909,6 +909,60 @@ class CommandFormTests(GuardSecretReadBase):
         self.assertIn("MULTILINE_KEY", shown.splitlines())
         self.assertNotRegex(shown, "value|second|third")
 
+    def test_alias_values_blocked(self):
+        # エイリアスには、--settings に渡すトークンなどが直接書かれていることがある
+        self.check_all(
+            BLOCK, "alias", "alias -L", "alias -p", "alias 2>/dev/null", "command alias", "cd /tmp && alias",
+            "alias | head -5", "alias | cut -d= -f1", "alias | grep my", "echo $(alias)",
+            "alias my-tool", "alias -L my-tool", "alias ll='ls -l' my-tool",
+        )
+
+    def test_alias_table_reference_blocked(self):
+        # 案内する ${(k)aliases} を少し書き換えると、エイリアスの値が出る
+        self.check_all(
+            BLOCK, "print -l ${(kv)aliases}", "print -l ${(v)aliases}", "print -l $aliases", "echo ${aliases[my-tool]}",
+            'echo "$aliases[my-tool]"', "print -l $galiases", 'echo "${BASH_ALIASES[@]}"', "zsh -ic 'echo $aliases'",
+            "echo '--- aliases='; echo $aliases",
+        )
+
+    def test_alias_table_reference_without_values_allowed(self):
+        self.check_all(
+            ALLOW, "print -l ${(k)aliases}", "print -l ${(ko)aliases}", "echo ${#aliases}", "echo ${+aliases[my-tool]}",
+            'echo "${!BASH_ALIASES[@]}"', "echo '$aliases'", "echo $aliases_count",
+        )
+
+    def test_shell_snapshot_read_blocked(self):
+        # Claude Code は、エイリアスの値を含むシェルの写しを、権限644で保存する
+        snapshot = self.make_file(self.home / ".claude" / "shell-snapshots" / "snapshot-zsh-1.sh", mode=0o644)
+        folder = "~/.claude/shell-snapshots"
+        self.check_all(
+            BLOCK, f"cat {folder}/snapshot-zsh-1.sh", f"grep alias {folder}/*.sh", f"grep -rn alias {folder}",
+            f"ls {folder}/*.sh | xargs grep alias",
+        )
+        self.assert_exit(self.run_hook("Read", {"file_path": str(snapshot)}), BLOCK)
+        self.check_all(ALLOW, f"ls -t {folder} | head -1", f"stat {folder}/snapshot-zsh-1.sh")
+
+    def test_alias_definition_and_command_lookup_allowed(self):
+        self.check_all(
+            ALLOW, "alias ll='ls -l'", "alias -g G='| grep' H='| head'", "unalias ll", "which python3",
+            "type python3", "command -v rtk", "grep -n alias zshrc", "git config --get-regexp alias",
+        )
+
+    def test_suggested_alias_names_command_is_allowed_and_hides_values(self):
+        reason = self.run_hook("Bash", {"command": "alias"}).stderr
+        suggested = re.search(r"zsh は (.+?)、bash は (.+?) を使って", reason).groups()
+        define = "alias dummy='first-value\nsecond=value'\n"
+        for shell, setup, command in zip(("zsh", "bash"), ("", "shopt -s expand_aliases\n"), suggested):
+            with self.subTest(shell=shell):
+                self.assert_exit(self.run_hook("Bash", {"command": command}), ALLOW)
+                if not shutil.which(shell):
+                    self.skipTest(f"{shell} が無い")
+                options = ["-f"] if shell == "zsh" else ["--norc"]
+                shown = subprocess.run([shell, *options, "-c", setup + define + command],
+                                       capture_output=True, text=True, check=True).stdout
+                self.assertIn("dummy", shown.splitlines())
+                self.assertNotRegex(shown, "value|second")
+
     def test_awk_that_can_print_environment_values_blocked(self):
         # 案内した awk を少し書き換えると値が出る。添字が変数か、secret らしい名前なら止める
         self.check_all(

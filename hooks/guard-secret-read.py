@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""secret を含みうるファイル、環境変数の値、gh のトークンが、AIのツール呼び出しで出力されるのを止める PreToolUse フック。
+"""secret を含みうるファイル、環境変数とエイリアスの値、gh のトークンが、AIのツール呼び出しで出力されるのを止める PreToolUse フック。
 
 使い方: guard-secret-read.py（入力は stdin の JSON。exit 0 で許可、exit 2 でブロック）
 設計: docs/superpowers/specs/2026-10-29-secret-read-guard-design.md、判断の経緯: docs/adr/0043-secret-read-guard.md
@@ -85,6 +85,10 @@ DURATION = re.compile(r"^\d+(\.\d+)?[smhd]?$")
 CODE_LIKE = re.compile(r"[\s()'\";]")
 HOME_VARIABLE = re.compile(r"\$\{HOME\}|\$HOME(?![A-Za-z0-9_])")
 VARIABLE_REFERENCE = re.compile(r"\$\{?([A-Za-z_]\w*)")
+# エイリアスの値が入った変数（zsh の aliases など、bash の BASH_ALIASES）の参照。名前だけを出す ${(k)aliases} は除く
+ALIAS_TABLE_REFERENCE = re.compile(r"\$\{?(?!\(o?ko?\))(?:\([^()]*\))?(?:(?:dis_)?[gs]?aliases|BASH_ALIASES)\b")
+ALIAS_VALUES_REASON = ("エイリアスの値を出すコマンドです。名前だけ見るなら、zsh は print -l ${(k)aliases}、"
+                       "bash は compgen -a を使って")
 # 名前にこれらの部分を含む環境変数は、値が secret でありうる
 SECRET_NAME_PARTS = frozenset({
     "TOKEN", "KEY", "SECRET", "PASSWORD", "PASSWD", "PASS", "CREDENTIAL", "CREDENTIALS", "AUTH", "PAT", "APIKEY",
@@ -905,6 +909,15 @@ def dumps_environment(tokens: list) -> bool:
     return False
 
 
+def shows_alias_values(tokens: list) -> bool:
+    """エイリアスの値を出すか。alias は、名前=値 の引数だけなら定義で、名前だけの引数があればその値を、引数が無ければ全部の値を出す。"""
+    if not tokens or tokens[0] != "alias":
+        return False
+    args, _ = split_redirects(tokens[1:])
+    names = [arg for arg in args if not arg.startswith("-")]
+    return not names or any("=" not in name for name in names)
+
+
 def awk_reads_environment_values(name: str, args: list) -> bool:
     """awk が環境変数の値を取り出しうるか。添字が文字列で、secret らしくない名前だと分かる参照だけを除く。"""
     if name not in AWK_COMMANDS:
@@ -1021,9 +1034,12 @@ class BashChecker:
                 looks_guarded(expand_variables(command, self.home), self.home) or HOME_REFERENCES.search(command)):
             return "解析できないコマンド置換と、ホームを指す書き方が一緒に使われています"
         # インタプリタや envsubst・ssh などは単一引用符の中も後で展開しうるので、そのときは引用符の中も見る
-        variable = secret_variable(hide_existence_checks(command if runs_code else expandable_text(command)), self.assigned)
+        expanded = command if runs_code else expandable_text(command)
+        variable = secret_variable(hide_existence_checks(expanded), self.assigned)
         if variable:
             return f"環境変数 {variable} の値を出力しうるコマンドです"
+        if ALIAS_TABLE_REFERENCE.search(expanded):
+            return ALIAS_VALUES_REASON
         return self.check_commands(split_simple_commands(command))
 
     def heredoc_reads_guarded(self, body: str, quoted: bool, to_python: bool) -> bool:
@@ -1141,6 +1157,8 @@ class BashChecker:
         if dumps_environment(tokens) or dumps_environment(strip_prefixes(tokens)):
             # パイプの後段で名前だけに絞る形も止める。値が複数行だと、行ごとに切っても値の一部が出る
             return "環境変数を値ごと一覧で出すコマンドです。名前だけ見るなら awk 'BEGIN{for(k in ENVIRON) print k}' を使って"
+        if shows_alias_values(strip_prefixes(tokens)):
+            return ALIAS_VALUES_REASON
         reason = self.check_substitutions(tokens)
         if reason:
             return reason

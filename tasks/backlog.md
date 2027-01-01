@@ -554,8 +554,13 @@ sandbox は、コマンドが読み書きできるファイルと通信先を、
 - `rtk` のフックがコマンドを書き換えるので、`git push *` と `rtk git push *` のように両方の形を書く必要があった
 - sandbox は、`permissions.deny` に書いた `.env` の読み書きと削除を、一時フォルダの中でも拒否した
 - `docker`・`aws`・`terraform` など、ほかのリポジトリで使うコマンドは試していない
+- 2027-01-01 に、`permissions.deny` へ `~/.claude/shell-snapshots/` を足した。sandbox を有効にすると、Claude Code が起動時に作ったシェルの写しを、Bash が読み込めなくなる可能性がある（試していない）
 
 **着手条件**: 普段の作業で、secret を読むコマンドを `guard-secret-read.py` が見抜けず、secret が読まれたとき。または、Docker の中では行えない危険な作業が出たとき。
+
+2027-01-01 に、`guard-secret-read.py` が `alias` を止めず、エイリアスに書かれていたトークンが会話記録に残った。この件は着手条件に当たるが、この件だけでは sandbox の有効化に着手しない。
+エイリアスは Claude Code がシェルに読み込ませるので、ファイルの読み取りを制限する sandbox では、エイリアスの値の表示を防げないと考えられるためである（試していない推測）。
+この判断はAIがした。利用者はこの判断を覆せる。エイリアスの値を出す `alias` は、`guard-secret-read.py` で止めるようにした（ADR 0043 の 2027-01-01 の追記「エイリアスの値の表示に残る、既知の限界」）。
 
 ### P3: `env.json.template` から消した環境変数キーも、settings.json から消す
 
