@@ -6,6 +6,7 @@ HOME を一時ディレクトリへ差し替え、本物のホームにあるフ
 
 実行: python3 -m unittest tests.test_guard_secret_read
 """
+import importlib.util
 import json
 import os
 import re
@@ -1066,6 +1067,18 @@ class RecursiveSearchTests(GuardSecretReadBase):
             f"cd $(mktemp -d) && grep -rn password {self.repo}/src",
             "grep -rn --exclude='.env*' --exclude='*.tfstate*' password $(dirname src/app.py)",
         )
+
+    def test_range_too_wide_to_scan_blocked_unless_filters_skip_denied_names(self):
+        spec = importlib.util.spec_from_file_location("guard_secret_read", self.guard)
+        guard = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(guard)
+        guard.SCAN_SECONDS = -1
+
+        def reason(command):
+            return guard.check_bash(command, str(self.home), str(self.repo))
+
+        self.assertIn("調べきれません", reason("grep -rn password src") or "")
+        self.assertIsNone(reason("grep -rn --include='*.py' password src"))
 
     def test_reason_names_the_file_and_a_command_that_passes(self):
         result = self.run_hook("Bash", {"command": "grep -rn password api"})

@@ -158,7 +158,7 @@ PYTHON_HEAD = re.compile(r"^\s*(?:\S*/)?python[0-9.]*(?:\s+-[IuBE]+)*(?:\s+-(?:\
 ALWAYS_RECURSIVE = frozenset({"rg", "ag", "ack"})
 # 再帰検索の範囲を調べるときに入らないディレクトリ。数が多く、ここに置かれた .env は配布物の見本である
 UNSCANNED_DIRS = frozenset({".git", "node_modules"})
-# 再帰検索の場所が分からないときに、絞り込みで検索から外れるかを確かめる、deny の一覧に当たるファイル名の例
+# 再帰検索の範囲を調べられないときに、絞り込みで検索から外れるかを確かめる、deny の一覧に当たるファイル名の例
 DENIED_EXAMPLES = (".env", "terraform.tfstate")
 # 絞り込みのうち、どのファイルに当たるかを読み切らない書き方。rg の / を含む形は、探す場所ではなく作業ディレクトリが基準になる
 UNINTERPRETED_FILTER = re.compile(r"[/\[]")
@@ -1169,10 +1169,12 @@ class BashChecker:
             return None
         targets, options = search
         deadline = time.monotonic() + SCAN_SECONDS
+        # 範囲を調べられないときに止めるか。一覧のファイルが絞り込みで外れるなら、調べられなくても通す
+        may_reach = any(is_searched(example, options) for example in DENIED_EXAMPLES)
         for target in targets:
             target = expand_variables(target, self.home, self.variables)
             if "$" in target or "__SUBST" in target or (self.cwd is None and not target.startswith(("/", "~"))):
-                if any(is_searched(example, options) for example in DENIED_EXAMPLES):
+                if may_reach:
                     return (f"{name} で探す場所がコマンドの文字列から分からず、.env などが入るかを確かめられません。"
                             "場所を文字のまま書くか、--include などで探すファイルの種類を絞って")
                 continue
@@ -1180,7 +1182,8 @@ class BashChecker:
             for root in glob.glob(path) if GLOB_CHARS.search(target) else [path]:
                 for directory, subdirectories, files in os.walk(root):
                     if time.monotonic() > deadline:
-                        return f"{name} で探す範囲が広く、{target} の中に secret を含みうるファイルがあるかを調べきれませんでした。範囲を狭めて"
+                        return (f"{name} で探す範囲が広く、{target} の中に .env などがあるかを調べきれませんでした。"
+                                "範囲を狭めるか、--include などで探すファイルの種類を絞って") if may_reach else None
                     subdirectories[:] = [d for d in subdirectories if d not in UNSCANNED_DIRS]
                     for file in files:
                         found = os.path.join(directory, file)
