@@ -133,12 +133,11 @@ class RtkRewriteTests(unittest.TestCase):
         result = self.run_hook("ls docs", "", PATH=str(self.bin / "none"))
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
 
-    def test_registered_with_a_fallback_to_rtk(self):
-        commands = [hook["command"] for group in SETTINGS["hooks"]["PreToolUse"] if group.get("matcher") == "Bash"
-                    for hook in group["hooks"]]
-        self.assertEqual([command for command in commands if "rtk" in command], [
-            "if [ -f ~/.claude/hooks/rtk-rewrite.py ]; then python3 ~/.claude/hooks/rtk-rewrite.py;"
-            " else rtk hook claude; fi"])
+    def test_registered_in_place_of_rtk(self):
+        # rtk hook claude も一緒に登録すると、戻した書き換えがもう一度入る
+        commands = [hook["command"] for group in SETTINGS["hooks"]["PreToolUse"] for hook in group["hooks"]]
+        self.assertEqual(sum("python3 ~/.claude/hooks/rtk-rewrite.py" in command for command in commands), 1)
+        self.assertFalse([command for command in commands if "rtk hook claude" in command])
 
 
 if __name__ == "__main__":

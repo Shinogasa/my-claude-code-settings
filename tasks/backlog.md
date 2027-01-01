@@ -121,10 +121,11 @@ ADR 0073 の 2026-12-20 の見直しで、Ruby（Rails）と TypeScript は読�
 負荷で使い切ると、差分の代わりに「差分を書き出せなかった」が入る。テストの setUp で予算を固定して直した（fix/backlog-small-items）。
 同じファイルにある PR 作成のテスト群も予算に頼っているが、こちらの既定は20秒で、落ちた記録は無い。
 
-ほかに、次の2件も1回ずつ落ちた。どちらも再現していない。
+ほかに、次の3件も1回ずつ落ちた。どれも再現していない。
 
 - `test_principle_review_hook` の `test_only_excluded_paths_pass_with_message`: 素通しを期待した場面で `deny` が返った（2026-10-11）。次に落ちたら、`deny` の理由を残す
 - `test_block_commit_on_merged_pr` の `test_commit_on_branch_with_only_merged_pr_is_blocked`: 2026-10-14 に `--all` で1回落ちた
+- `test_principle_review_hook` の `test_grandchild_holding_stdout_does_not_delay`: 2027-01-01 の `--all` で、5秒の上限に対して5.5秒かかった。単独では0.2秒で通る
 
 2026-12-28、PR #236 の作業中の `--all` で、`tests/test_guard_secret_read.py` の
 `CommandFormTests::test_many_exempt_paths_on_one_line_are_judged_quickly` が、8秒の制限時間を超えて `subprocess.TimeoutExpired` になった。
