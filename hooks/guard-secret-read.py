@@ -158,12 +158,11 @@ PYTHON_HEAD = re.compile(r"^\s*(?:\S*/)?python[0-9.]*(?:\s+-[IuBE]+)*(?:\s+-(?:\
 ALWAYS_RECURSIVE = frozenset({"rg", "ag", "ack"})
 # 再帰検索の範囲を調べるときに入らないディレクトリ。数が多く、ここに置かれた .env は配布物の見本である
 UNSCANNED_DIRS = frozenset({".git", "node_modules"})
-# 再帰検索の範囲を調べられないときに、絞り込みで検索から外れるかを確かめる、deny の一覧に当たるファイル名の例
-DENIED_EXAMPLES = (".env", "terraform.tfstate")
 # 絞り込みのうち、どのファイルに当たるかを読み切らない書き方。rg の / を含む形は、探す場所ではなく作業ディレクトリが基準になる
 UNINTERPRETED_FILTER = re.compile(r"[/\[]")
-# 再帰検索の範囲を調べる時間の上限（秒）。フック全体の制限（10秒）に達すると、止めずに通ってしまう
-SCAN_SECONDS = 4
+# 再帰検索の範囲を調べる時間の期限。フック全体の制限（10秒）に達すると、止めずに通ってしまう。
+# 1つのコマンドに検索がいくつあっても超えないよう、フックの起動から数える（フックは1回の判定ごとに起動し直される）
+SCAN_DEADLINE = time.monotonic() + 4
 
 
 class SearchSyntax(NamedTuple):
@@ -261,15 +260,17 @@ def glob_to_regex(pattern: str) -> str:
 
 
 @functools.lru_cache(maxsize=None)
+def deny_read_rules() -> tuple:
+    """テンプレートの deny のうち、Read(...) の括弧の中。"""
+    rules = json.loads(SETTINGS_TEMPLATE.read_text(encoding="utf-8"))["permissions"]["deny"]
+    return tuple(match.group(1) for match in map(DENY_READ_RULE.match, rules) if match)
+
+
+@functools.lru_cache(maxsize=None)
 def deny_patterns(home: str) -> tuple:
     """テンプレートの Read(...) の deny を、ホームを展開した正規表現にする。~/ と // の形だけを扱う。"""
-    rules = json.loads(SETTINGS_TEMPLATE.read_text(encoding="utf-8"))["permissions"]["deny"]
     patterns = []
-    for rule in rules:
-        match = DENY_READ_RULE.match(rule)
-        if not match:
-            continue
-        pattern = match.group(1)
+    for pattern in deny_read_rules():
         if pattern.startswith("~/"):
             pattern = home + pattern[1:]
         elif pattern.startswith("//"):
@@ -290,6 +291,11 @@ def is_denied(path: str, home: str) -> bool:
 def is_denied_anywhere(name: str, home: str) -> bool:
     """どのディレクトリにあっても deny の一覧に当たるファイル名か（//**/.env など）。"""
     return any(p.match("/" + name) for p in deny_patterns(home))
+
+
+def denied_examples() -> list:
+    """どのディレクトリにあっても deny の一覧に当たるファイル名の例。*.tfstate は x.tfstate にする。"""
+    return [os.path.basename(rule).replace("*", "x") for rule in deny_read_rules() if rule.startswith("//**/")]
 
 
 def is_owner_only_file(path: str) -> bool:
@@ -646,10 +652,12 @@ def strip_prefixes(tokens: list) -> list:
 
 
 def split_redirects(tokens: list):
-    """(引数, 入力リダイレクトの読み取り元) に分ける。出力リダイレクトの書き込み先は捨てる。"""
+    """(引数, 入力リダイレクトの読み取り元) に分ける。出力リダイレクトの書き込み先と、2> の 2 は捨てる。"""
     args, sources = [], []
     iterator = iter(tokens)
     for token in iterator:
+        if (token == "<" or token in OUTPUT_REDIRECTS) and args and args[-1].isdigit():
+            args.pop()
         if token == "<":
             sources.append(next(iterator, ""))
         elif token in OUTPUT_REDIRECTS:
@@ -824,7 +832,7 @@ def content_search(name: str, args: list):
         return None
     if not {"-e", "-f", "--regexp", "--file"} & set(flags):
         positional = positional[1:]
-    return positional or ["."], options
+    return positional or ["."], tuple(options)
 
 
 def expand_braces(pattern: str) -> list:
@@ -836,7 +844,7 @@ def expand_braces(pattern: str) -> list:
             for expanded in expand_braces(pattern[:group.start()] + choice + pattern[group.end():])]
 
 
-def is_searched(relative: str, options: list) -> bool:
+def is_searched(relative: str, options: tuple) -> bool:
     """検索の絞り込み（--include・--exclude・-g・-t など）を通って、このファイルが探されるか。読み切れない絞り込みでは外さない。"""
     *directories, name = relative.split(os.sep)
     targets_by_option = {"--include": [name], "--exclude": [name], "--exclude-dir": directories,
@@ -859,6 +867,20 @@ def is_searched(relative: str, options: list) -> bool:
         else:
             included.append(matched)
     return not excluded and (not included or any(included))
+
+
+@functools.lru_cache(maxsize=None)
+def find_denied_file(root: str, home: str, options: tuple):
+    """root の下で探されるファイルのうち、deny の一覧に当たる最初の1つ。無ければ None。期限を過ぎたら TimeoutError を出す。"""
+    for directory, subdirectories, files in os.walk(root):
+        if time.monotonic() > SCAN_DEADLINE:
+            raise TimeoutError
+        subdirectories[:] = [d for d in subdirectories if d not in UNSCANNED_DIRS]
+        for file in files:
+            found = os.path.join(directory, file)
+            if is_denied_anywhere(file, home) and is_searched(os.path.relpath(found, root), options):
+                return found
+    return None
 
 
 def dumps_environment(tokens: list) -> bool:
@@ -954,6 +976,8 @@ class BashChecker:
         # 直前の find が対象範囲を走査したか。\\; で区切られた続きの動作（-exec・-print など）の判定に使う
         self.find_guarded = False
         self.loop_combinations = 1
+        # 開いているサブシェルの外側の作業ディレクトリ。分岐ごとの写しで共有しないよう、書き換えない組で持つ
+        self.outer_cwds = ()
         self.substitutions = list(substitutions or [])
         self.variables = dict(variables or {})
         # 同じコマンドで代入した名前。置換の中を判定する内側の BashChecker とも共有する
@@ -1009,6 +1033,7 @@ class BashChecker:
     def check_commands(self, commands: list):
         for index, (separator, tokens) in enumerate(commands):
             rest = commands[index + 1:]
+            self.cross_subshells(separator)
             self.enter_groups(tokens)
             stripped = tokens
             while stripped and stripped[0] in SHELL_KEYWORDS:
@@ -1022,6 +1047,15 @@ class BashChecker:
             if tokens[0] in GROUP_ENDS:
                 self.depth = max(0, self.depth - 1)
         return None
+
+    def cross_subshells(self, separator: str):
+        """( で作業ディレクトリを覚え、) で戻す。サブシェルの中の cd は、外のコマンドに効かない。"""
+        for char in separator:
+            if char == "(":
+                self.outer_cwds += ((self.cwd, self.cwd_guarded),)
+            elif char == ")" and self.outer_cwds:
+                *outer, (self.cwd, self.cwd_guarded) = self.outer_cwds
+                self.outer_cwds = tuple(outer)
 
     def enter_groups(self, tokens: list):
         for token in tokens:
@@ -1168,10 +1202,9 @@ class BashChecker:
         if search is None:
             return None
         targets, options = search
-        deadline = time.monotonic() + SCAN_SECONDS
         # 範囲を調べられないときに止めるか。一覧のファイルが絞り込みで外れるなら、調べられなくても通す
-        may_reach = any(is_searched(example, options) for example in DENIED_EXAMPLES)
-        for target in targets:
+        may_reach = any(is_searched(example, options) for example in denied_examples())
+        for target in [expanded for target in targets for expanded in expand_braces(target)]:
             target = expand_variables(target, self.home, self.variables)
             if "$" in target or "__SUBST" in target or (self.cwd is None and not target.startswith(("/", "~"))):
                 if may_reach:
@@ -1180,15 +1213,15 @@ class BashChecker:
                 continue
             path = expand(target, self.home, self.cwd or "/")
             for root in glob.glob(path) if GLOB_CHARS.search(target) else [path]:
-                for directory, subdirectories, files in os.walk(root):
-                    if time.monotonic() > deadline:
+                try:
+                    found = find_denied_file(root, self.home, options)
+                except TimeoutError:
+                    if may_reach:
                         return (f"{name} で探す範囲が広く、{target} の中に .env などがあるかを調べきれませんでした。"
-                                "範囲を狭めるか、--include などで探すファイルの種類を絞って") if may_reach else None
-                    subdirectories[:] = [d for d in subdirectories if d not in UNSCANNED_DIRS]
-                    for file in files:
-                        found = os.path.join(directory, file)
-                        if is_denied_anywhere(file, self.home) and is_searched(os.path.relpath(found, root), options):
-                            return self.describe_denied_search(name, found)
+                                "範囲を狭めるか、--include などで探すファイルの種類を絞って")
+                    continue
+                if found:
+                    return self.describe_denied_search(name, found)
         return None
 
     def describe_denied_search(self, name: str, found: str) -> str:

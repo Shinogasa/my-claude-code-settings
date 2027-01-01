@@ -16,6 +16,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GUARD = REPO_ROOT / "hooks" / "guard-secret-read.py"
@@ -322,6 +323,11 @@ class FinalReviewTests(GuardSecretReadBase):
 
     def test_rg_without_path_in_home_blocked(self):
         self.assert_exit(self.run_hook("Bash", {"command": "rg API_KEY"}, cwd=self.home), BLOCK)
+
+    def test_env_dump_with_stderr_redirect_blocked(self):
+        for command in ("env 2>/dev/null", "printenv 2>&1 | sort", "export 2>/dev/null"):
+            with self.subTest(command=command):
+                self.assert_exit(self.bash(command), BLOCK)
 
     def test_env_dump_blocked(self):
         self.assert_exit(self.bash("env | grep -i token"), BLOCK)
@@ -986,6 +992,7 @@ class RecursiveSearchTests(GuardSecretReadBase):
         self.make_file(self.repo / "infra" / "terraform.tfstate", 0o644, "password: dummy")
         self.make_file(self.repo / "src" / "app.py", 0o644, "password = None")
         self.make_file(self.repo / "src" / ".env.example", 0o644, "PASSWORD=")
+        self.make_file(self.repo / "docs" / "readme.md", 0o644)
 
     def check_all(self, expected, *commands):
         for command in commands:
@@ -1059,7 +1066,8 @@ class RecursiveSearchTests(GuardSecretReadBase):
         self.check_all(
             BLOCK,
             "grep -rn password $(dirname src/app.py)", "cd $(mktemp -d) && grep -rn password .", 'grep -rn password "$NO_SUCH_DIR"',
-            "grep -rn --exclude='*.py' password $(dirname src/app.py)",
+            "grep -rn --exclude='*.py' password $(dirname src/app.py)", "grep -rn --include='*.local' password $(dirname src/app.py)",
+            "grep -rn --exclude=.env --exclude='*.tfstate' password $(dirname src/app.py)",
         )
         self.check_all(
             ALLOW,
@@ -1068,17 +1076,48 @@ class RecursiveSearchTests(GuardSecretReadBase):
             "grep -rn --exclude='.env*' --exclude='*.tfstate*' password $(dirname src/app.py)",
         )
 
-    def test_range_too_wide_to_scan_blocked_unless_filters_skip_denied_names(self):
-        spec = importlib.util.spec_from_file_location("guard_secret_read", self.guard)
-        guard = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(guard)
-        guard.SCAN_SECONDS = -1
+    def test_redirects_are_not_mistaken_for_the_search_place(self):
+        self.check_all(
+            BLOCK,
+            "grep -rn password 2>/dev/null", "grep -rn password 2>&1 | head -20", "rg --hidden password 2>/dev/null",
+            "grep -rn password . 2>/dev/null",
+        )
+        self.check_all(ALLOW, "grep -rn password src 2>/dev/null")
 
-        def reason(command):
+    def test_search_place_follows_braces_and_subshells(self):
+        self.check_all(
+            BLOCK,
+            "grep -rn password {src,infra}", "grep -rn password ./{src,api}",
+            "(cd src && ls); grep -rn password .", "(cd src; (cd ../docs)); grep -rn password .",
+        )
+        self.check_all(ALLOW, "(cd src && grep -rn password .)", "cd src && (cd ../api); grep -rn password .")
+
+    def judge_with_slow_scan(self, command, seconds_per_scan):
+        """1回の走査に決まった時間がかかるとみなして判定し、理由を返す。本物の時間は使わない。"""
+        clock, walk = [0.0], os.walk
+
+        def slow_walk(root):
+            clock[0] += seconds_per_scan
+            return walk(root)
+
+        with mock.patch("time.monotonic", lambda: clock[0]), mock.patch("os.walk", slow_walk):
+            spec = importlib.util.spec_from_file_location("guard_secret_read", self.guard)
+            guard = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(guard)
             return guard.check_bash(command, str(self.home), str(self.repo))
 
-        self.assertIn("調べきれません", reason("grep -rn password src") or "")
-        self.assertIsNone(reason("grep -rn --include='*.py' password src"))
+    def test_range_too_wide_to_scan_blocked_unless_filters_skip_denied_names(self):
+        self.assertIn("調べきれません", self.judge_with_slow_scan("grep -rn password src", 20) or "")
+        self.assertIsNone(self.judge_with_slow_scan("grep -rn --include='*.py' password src", 20))
+
+    def test_scan_time_is_limited_over_the_whole_command(self):
+        # フック全体の制限（10秒）に達すると、止めずに通ってしまう
+        for name in ("a", "b", "c", "d"):
+            (self.repo / "src" / name).mkdir()
+        searches = "; ".join(f"grep -rn password src/{name}" for name in ("a", "b", "c", "d"))
+        self.assertIn("調べきれません", self.judge_with_slow_scan(searches, 3) or "")
+        # 同じ範囲を繰り返し探すだけなら、走査は1回で済む
+        self.assertIsNone(self.judge_with_slow_scan('for k in A B C D; do grep -rn "$k" src; done', 3))
 
     def test_reason_names_the_file_and_a_command_that_passes(self):
         result = self.run_hook("Bash", {"command": "grep -rn password api"})
@@ -1161,7 +1200,7 @@ class UndeterminedMessageTests(GuardSecretReadBase):
         token = self.make_file(self.home / ".config" / "app" / "token")
         result = self.run_hook("Read", {"file_path": str(token)})
         self.assert_exit(result, BLOCK)
-        self.assertIn("deny_patterns", result.stderr)
+        self.assertIn("deny_read_rules", result.stderr)
 
     def test_internal_error_message_omits_exception_text(self):
         # 例外の文言は入力の断片を含みうる。型と発生箇所だけを出し、文言は出さない
