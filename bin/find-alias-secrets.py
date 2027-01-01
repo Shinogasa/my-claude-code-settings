@@ -6,7 +6,6 @@
 """
 import importlib.util
 import re
-import sys
 from pathlib import Path
 
 HOOKS = Path(__file__).resolve().parent.parent / "hooks"
@@ -17,10 +16,13 @@ STARTUP_FILES = (
 # シェルの1語。引用符の中の空白と区切りは、語の一部として扱う
 WORD = r"""(?:[^\s;&|()'"\\]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")+"""
 ALIAS_COMMAND = re.compile(rf"(?:^|[;&|{{]|\b(?:then|do|else)\b)[ \t]*alias((?:[ \t]+{WORD})+)", re.MULTILINE | re.DOTALL)
-COMMENT_LINE = re.compile(r"^[ \t]*#.*$", re.MULTILINE)
+# 語の先頭にある # から行末まで。語を先に読み終えるので、引用符や語の途中の # はコメントとみなさない
+COMMENT_OR_WORD = re.compile(rf"#[^\n]*|({WORD})", re.DOTALL)
+# 引用符が対になっていないと、ほかの行まで名前に見える。この形に合うものだけを名前として出す
+ALIAS_NAME = re.compile(r"[\w.:+@%,!?~-]{1,64}")
 VALUE = r"""["'\\]*([^\s"'\\,;&|{}]+)"""
 # TOKEN=値、"TOKEN":"値"、--token 値。値は読み進めずに見て、値の中にある次の名前も調べる
-NAMED_VALUE = re.compile(rf"""(?:([A-Za-z_][\w-]*)["'\\]*[ \t]*[=:]|--([A-Za-z][\w-]*)[ \t])(?=[ \t]*{VALUE})""")
+NAMED_VALUE = re.compile(rf"""(?:(?<![\w-])-*(\w[\w-]*)["'\\]*[ \t]*[=:]|--([A-Za-z][\w-]*)[ \t])(?=[ \t]*{VALUE})""")
 BEARER_VALUE = re.compile(rf"\bBearer[ \t]+{VALUE}", re.IGNORECASE)
 TOKEN_SHAPE = re.compile(r"\b(?:sk-|gh[pousr]_|xox[baprs]-|AKIA)[A-Za-z0-9_-]{16,}")
 # ローカルのサービスに渡す ollama のような短いダミーを知らせない
@@ -29,7 +31,6 @@ MIN_SECRET_LENGTH = 8
 
 def load_guard():
     """秘密らしい名前の一覧を、secret 読み取りガードと共有する。"""
-    sys.path.insert(0, str(HOOKS))
     spec = importlib.util.spec_from_file_location("guard_secret_read", HOOKS / "guard-secret-read.py")
     guard = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(guard)
@@ -50,11 +51,11 @@ def has_literal_secret(text: str, is_secret_name) -> bool:
 
 def alias_definitions(text: str):
     """(エイリアス名, 書かれたままの値) を順に返す。"""
-    for command in ALIAS_COMMAND.finditer(COMMENT_LINE.sub("", text)):
+    for command in ALIAS_COMMAND.finditer(COMMENT_OR_WORD.sub(lambda m: m.group(1) or "", text)):
         for word in re.findall(WORD, command.group(1), re.DOTALL):
             name, separator, value = word.partition("=")
             if separator:
-                yield name, value
+                yield name.lstrip("'\""), value
 
 
 def main() -> None:
@@ -70,7 +71,8 @@ def main() -> None:
             continue
         for name, value in alias_definitions(text):
             if has_literal_secret(value, guard.is_secret_name):
-                print(f"~/{file_name} のエイリアス {name} に、秘密らしい値が直接書かれています。"
+                shown = name if ALIAS_NAME.fullmatch(name) else "（名前を読み取れませんでした）"
+                print(f"~/{file_name} のエイリアス {shown} に、秘密らしい値が直接書かれています。"
                       "値は、alias の一覧と、Claude Code が ~/.claude/shell-snapshots/ に保存する写しに残ります。"
                       "値を設定ファイルへ移し、エイリアスではファイルのパスを渡してください。")
 

@@ -19,7 +19,7 @@ class FindAliasSecretsTests(unittest.TestCase):
     def find(self, text, name=".zshrc.local"):
         (self.home / name).write_text(text, encoding="utf-8")
         result = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True,
-                                env={**os.environ, "HOME": str(self.home)}, check=True)
+                                env={**os.environ, "HOME": str(self.home)}, check=True, timeout=10)
         self.assertEqual(result.stderr, "")
         return result.stdout
 
@@ -59,6 +59,27 @@ class FindAliasSecretsTests(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(self.find(text + "\n"), "")
+
+    def test_text_outside_the_alias_is_not_shown_as_its_name(self):
+        """対にならない引用符があると、次の引用符までの行が1語に見える。その中身を名前として出さない。"""
+        other_line = f'curl -H "Authorization: Bearer {SECRET}" https://example.invalid\n'
+        for first_line in ("alias k='kubectl' # k8s's shortcut\n", "alias k='kubectl' it's\n"):
+            with self.subTest(first_line=first_line):
+                shown = self.find(first_line + other_line + "alias my-tool='TOKEN=another-dummy-value deploy'\n")
+                self.assertIn("~/.zshrc.local", shown)
+                self.assertNotIn(SECRET, shown)
+                self.assertNotIn("another-dummy-value", shown)
+
+    def test_alias_after_a_trailing_comment_with_an_apostrophe_is_reported(self):
+        shown = self.find(f"alias ll='ls -l' # don't\nalias my-tool='deploy --api-key {SECRET}'\n")
+        self.assertIn("エイリアス my-tool ", shown)
+
+    def test_hash_inside_a_word_is_not_a_comment(self):
+        shown = self.find(f"alias my-tool='echo \"# a\"; TOKEN={SECRET} deploy' other=a#b\n")
+        self.assertIn("エイリアス my-tool ", shown)
+
+    def test_very_long_word_is_searched_in_time(self):
+        self.assertEqual(self.find("alias my-tool='" + "x" * 100_000 + "'\n"), "")
 
     def test_each_startup_file_is_searched(self):
         for name in (".zshenv", ".zprofile", ".zshrc", ".bashrc", ".bash_profile", ".profile"):
