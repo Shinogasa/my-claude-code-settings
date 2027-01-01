@@ -86,7 +86,7 @@ CODE_LIKE = re.compile(r"[\s()'\";]")
 HOME_VARIABLE = re.compile(r"\$\{HOME\}|\$HOME(?![A-Za-z0-9_])")
 VARIABLE_REFERENCE = re.compile(r"\$\{?([A-Za-z_]\w*)")
 # エイリアスの値が入った変数（zsh の aliases など、bash の BASH_ALIASES）の参照。名前だけを出す ${(k)aliases} は除く
-ALIAS_TABLE_REFERENCE = re.compile(r"\$\{?(?!\(o?ko?\))(?:\([^)]*\))?((?:dis_)?[gs]?aliases|BASH_ALIASES)\b")
+ALIAS_TABLE_REFERENCE = re.compile(r"\$\{?(?!\(o?ko?\))(?:\([^()]*\))?(?:(?:dis_)?[gs]?aliases|BASH_ALIASES)\b")
 ALIAS_VALUES_REASON = ("エイリアスの値を出すコマンドです。名前だけ見るなら、zsh は print -l ${(k)aliases}、"
                        "bash は compgen -a を使って")
 # 名前にこれらの部分を含む環境変数は、値が secret でありうる
@@ -1003,7 +1003,6 @@ class BashChecker:
     def check(self, command: str):
         self.assigned.update(ASSIGNED_NAME.findall(command))
         self.assigned -= literal_variables(command)
-        own_names = set(ASSIGNED_NAME.findall(command))
         command, heredocs = strip_heredoc_bodies(command)
         # 区切り語を引用しない heredoc の本文は展開されるので、変数の参照と置換を判定する
         for body, quoted, _ in heredocs:
@@ -1039,8 +1038,7 @@ class BashChecker:
         variable = secret_variable(hide_existence_checks(expanded), self.assigned)
         if variable:
             return f"環境変数 {variable} の値を出力しうるコマンドです"
-        # 同じコマンドで代入した aliases は、シェルの表ではなく、ただの変数である
-        if any(table not in own_names for table in ALIAS_TABLE_REFERENCE.findall(expanded)):
+        if ALIAS_TABLE_REFERENCE.search(expanded):
             return ALIAS_VALUES_REASON
         return self.check_commands(split_simple_commands(command))
 

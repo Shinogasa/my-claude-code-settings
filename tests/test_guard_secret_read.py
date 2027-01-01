@@ -922,13 +922,13 @@ class CommandFormTests(GuardSecretReadBase):
         self.check_all(
             BLOCK, "print -l ${(kv)aliases}", "print -l ${(v)aliases}", "print -l $aliases", "echo ${aliases[my-tool]}",
             'echo "$aliases[my-tool]"', "print -l $galiases", 'echo "${BASH_ALIASES[@]}"', "zsh -ic 'echo $aliases'",
+            "echo '--- aliases='; echo $aliases",
         )
 
     def test_alias_table_reference_without_values_allowed(self):
         self.check_all(
             ALLOW, "print -l ${(k)aliases}", "print -l ${(ko)aliases}", "echo ${#aliases}", "echo ${+aliases[my-tool]}",
             'echo "${!BASH_ALIASES[@]}"', "echo '$aliases'", "echo $aliases_count",
-            'aliases=$(git config --get-regexp alias); echo "$aliases"',
         )
 
     def test_shell_snapshot_read_blocked(self):
