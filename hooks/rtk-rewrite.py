@@ -15,25 +15,28 @@ import sys
 
 # 1つのコマンドの引数。引用符の中の | や ; で切らない。2>&1 は引数に含める
 ARGUMENTS = r"""(?:[^|;&\n()'"\\`]|\\.|'[^']*'|"(?:[^"\\]|\\.)*"|>&\d)*"""
-LISTING_TO_HEAD_OR_TAIL = re.compile(
-    rf"\b(?:ls|find|grep)\b{ARGUMENTS}\|\s*(?P<cut>head|tail)\b(?:\s+(?:-n\s*|-)(?P<lines>\d+))?", re.DOTALL)
+REWRITTEN_LISTING = re.compile(
+    rf"\brtk (?P<plain>(?:ls|find|grep)\b{ARGUMENTS}\|\s*(?P<cut>head|tail)\b(?:\s+(?:-n\s*|-)(?P<lines>\d+))?)", re.DOTALL)
+REWRITTEN_COMMAND = re.compile(rf"\bcommand rtk (?P<plain>[a-z]{ARGUMENTS})", re.DOTALL)
 # head がこの行数を超えるときは、rtk に任せる。過去のコマンド660件で比べると、rtk が減らす文字数は40行までで2〜11%、41行からは38%だった
 MAX_HEAD_LINES_AS_WRITTEN = 40
-COMMAND_PREFIXED = re.compile(rf"\bcommand ([a-z]{ARGUMENTS})", re.DOTALL)
 
 
 def keep_as_written(original: str, rewritten: str) -> str:
-    """rewritten のうち、2つの形だけを original の書き方に戻す。エージェントが自分で書いた rtk は残す。"""
-    for match in LISTING_TO_HEAD_OR_TAIL.finditer(original):
+    """rewritten のうち、2つの形だけを original の書き方に戻す。エージェントが自分で書いた rtk（original にあるもの）は残す。"""
+    def plain_listing(match: "re.Match[str]") -> str:
         long_head = match["cut"] == "head" and int(match["lines"] or 10) > MAX_HEAD_LINES_AS_WRITTEN
-        if not long_head and f"rtk {match[0]}" not in original:
-            rewritten = rewritten.replace(f"rtk {match[0]}", match[0])
-    if "command rtk " in original:
-        return rewritten
-    for match in COMMAND_PREFIXED.finditer(original):
-        rewritten = rewritten.replace(f"command rtk {match[1]}", match[0])
-    # cat・head・tail は引数の形まで変わるので、上の置き換えでは戻らない。コマンド全体を元のまま通す
-    return original if "command rtk " in rewritten else rewritten
+        if long_head or match[0] in original or match["plain"] not in original:
+            return match[0]
+        return match["plain"]
+
+    rewritten = REWRITTEN_LISTING.sub(plain_listing, rewritten)
+    for match in REWRITTEN_COMMAND.finditer(rewritten):
+        # cat・head・tail は引数の形まで変わるので、rtk を外しても元に戻らない。コマンド全体を元のまま通す
+        if match[0] not in original and f"command {match['plain']}" not in original:
+            return original
+    return REWRITTEN_COMMAND.sub(
+        lambda match: match[0] if match[0] in original else f"command {match['plain']}", rewritten)
 
 
 def main() -> int:

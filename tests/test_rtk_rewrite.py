@@ -89,6 +89,9 @@ class RtkRewriteTests(unittest.TestCase):
             ("git status && ls docs | tail -1; cat a.md", "rtk git status && rtk ls docs | tail -1; rtk read a.md",
              "rtk git status && ls docs | tail -1; rtk read a.md"),
             ("ls docs; ls docs | head -2", "rtk ls docs; rtk ls docs | head -2", "rtk ls docs; ls docs | head -2"),
+            # 前半の文字列は、後半の先頭と一致する。41行以上の後半まで戻さない
+            ("ls docs | head -1; ls docs | head -100", "rtk ls docs | head -1; rtk ls docs | head -100",
+             "ls docs | head -1; rtk ls docs | head -100"),
         ])
 
     def test_plain_listing_and_other_commands_stay_rewritten(self):
@@ -115,6 +118,11 @@ class RtkRewriteTests(unittest.TestCase):
             ("command rtk grep x a; git status", "command rtk grep x a; rtk git status"),
             ("git commit -m 'rtk ls docs | tail -1 を直す'", "rtk git commit -m 'rtk ls docs | tail -1 を直す'"),
         )])
+        # エージェントが書いた rtk があっても、ほかのコマンドの書き換えは戻す
+        self.assert_final([
+            ("command rtk grep x a; command grep x b", "command rtk grep x a; command rtk grep x b",
+             "command rtk grep x a; command grep x b"),
+        ])
 
     def test_only_the_command_changes_in_the_output(self):
         original, rewritten = "git status; ls docs | tail -1", "rtk git status; rtk ls docs | tail -1"
