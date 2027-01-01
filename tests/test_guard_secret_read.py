@@ -974,6 +974,86 @@ class CommandFormTests(GuardSecretReadBase):
                        "H=/tmp; HOME=$H/.. bash setup.sh", "HOME=$UNKNOWN bash setup.sh")
 
 
+class RecursiveSearchTests(GuardSecretReadBase):
+    """再帰検索の範囲に deny の一覧に当たるファイルがあれば、名指ししていなくても止めること。"""
+
+    def setUp(self):
+        super().setUp()
+        # 権限では止まらないファイルにして、一覧に当たることだけで止まるのを確かめる
+        self.make_file(self.repo / ".env", 0o644, "PASSWORD=dummy")
+        self.make_file(self.repo / "api" / ".env.local", 0o644, "PASSWORD=dummy")
+        self.make_file(self.repo / "infra" / "terraform.tfstate", 0o644, "password: dummy")
+        self.make_file(self.repo / "src" / "app.py", 0o644, "password = None")
+        self.make_file(self.repo / "src" / ".env.example", 0o644, "PASSWORD=")
+
+    def check_all(self, expected, *commands):
+        for command in commands:
+            with self.subTest(command=command):
+                self.assert_exit(self.run_hook("Bash", {"command": command}), expected)
+
+    def test_grep_over_denied_file_blocked(self):
+        self.check_all(
+            BLOCK,
+            "grep -rn password .", "grep -rni password", "grep -R password .", "grep --recursive password .",
+            "egrep -rn 'a|b' .", "rtk grep -rn password .", "command grep -rn password .", "cd api && grep -rn password",
+            "grep -rn password api", "grep -rn password src infra", f"grep -rn password {self.repo}",
+            "grep -rn -A 3 password .", "grep -rn password . -A 3", "grep -rn -e password .", "grep -rne password .",
+            "grep -rn password . | head -5", "D=api; grep -rn password $D", "grep -rn password */",
+        )
+
+    def test_rg_and_git_grep_reaching_hidden_files_blocked(self):
+        self.check_all(
+            BLOCK,
+            "rg --hidden password", "rg -. password", "rg -uu password", "rg -uuu password src api", "rg -u -u password",
+            "rg -n --hidden -g '!.git' password .", "rg --hidden password --glob '!node_modules'",
+            "git grep --no-index password",
+        )
+
+    def test_search_without_denied_file_in_range_allowed(self):
+        self.check_all(
+            ALLOW,
+            "grep -rn password src", "grep -rn password src/app.py", "rg --hidden password src", "cd src && grep -rn password .",
+            "grep -n password src/app.py", "grep -rn password no-such-dir/",
+        )
+
+    def test_search_skipping_hidden_or_untracked_files_allowed(self):
+        self.check_all(ALLOW, "rg password", "rg -n password .", "rg -u password", "rg --no-ignore password", "git grep password")
+
+    def test_output_without_content_allowed(self):
+        self.check_all(
+            ALLOW,
+            "grep -rl password .", "grep -rln password .", "grep -rL password .", "grep -rc password .", "grep -rq password .",
+            "grep -r --files-with-matches password .", "rg --hidden -l password", "rg --hidden --files", "rg -uu --count password",
+        )
+
+    def test_option_values_are_not_mistaken_for_name_only_options(self):
+        # -e -l は「-l」という検索語、rg の -rl は「l に置き換える」、rg の -L は symlink を辿る指定
+        self.check_all(BLOCK, "grep -r -e -l .", "grep -rn -- -l .", "rg --hidden -rl password", "rg --hidden -L password")
+
+    def test_file_filters_decide_the_range(self):
+        self.check_all(
+            ALLOW,
+            "grep -rn --include='*.py' password .", "grep -rn --include '*.py' password .", "grep -rn --include=*.{py,rb} password .",
+            "grep -rn --exclude='.env*' --exclude='*.tfstate' password .", "grep -rn --exclude '.env*' --exclude '*.tfstate' password .",
+            "grep -rn --exclude=.env password . --exclude-dir=api --exclude-dir infra",
+            "rg --hidden -g '*.py' password", "rg --hidden -g '!.env*' --glob='!*.tfstate' password", "rg --hidden -tpy password",
+        )
+        self.check_all(
+            BLOCK,
+            "grep -rn --include='*.py' --include='.env*' password .", "grep -rn --include=*.{env,yml} password .",
+            "grep -rn --exclude='*.py' password .", "grep -rn --exclude=.env password .", "grep -rn --exclude-dir=api password .",
+            "rg --hidden -g '!*.py' password",
+        )
+
+    def test_reason_names_the_file_and_a_command_that_passes(self):
+        result = self.run_hook("Bash", {"command": "grep -rn password api"})
+        self.assert_exit(result, BLOCK)
+        self.assertIn("api/.env.local", result.stderr)
+        self.assertNotIn("dummy", result.stderr)
+        self.assertIn("--exclude='.env*'", result.stderr)
+        self.check_all(ALLOW, "grep -rn password api --exclude='.env*'", "rg password api")
+
+
 class GhTokenTests(GuardSecretReadBase):
     """gh が保存しているトークンを出力するコマンドを止めること。ファイルを読まないので、パスでは判定できない。"""
 
