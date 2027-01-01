@@ -917,6 +917,20 @@ class CommandFormTests(GuardSecretReadBase):
             "alias my-tool", "alias -L my-tool", "alias ll='ls -l' my-tool",
         )
 
+    def test_alias_table_reference_blocked(self):
+        # 案内する ${(k)aliases} を少し書き換えると、エイリアスの値が出る
+        self.check_all(
+            BLOCK, "print -l ${(kv)aliases}", "print -l ${(v)aliases}", "print -l $aliases", "echo ${aliases[my-tool]}",
+            'echo "$aliases[my-tool]"', "print -l $galiases", 'echo "${BASH_ALIASES[@]}"', "zsh -ic 'echo $aliases'",
+        )
+
+    def test_alias_table_reference_without_values_allowed(self):
+        self.check_all(
+            ALLOW, "print -l ${(k)aliases}", "print -l ${(ko)aliases}", "echo ${#aliases}", "echo ${+aliases[my-tool]}",
+            'echo "${!BASH_ALIASES[@]}"', "echo '$aliases'", "echo $aliases_count",
+            'aliases=$(git config --get-regexp alias); echo "$aliases"',
+        )
+
     def test_alias_definition_and_command_lookup_allowed(self):
         self.check_all(
             ALLOW, "alias ll='ls -l'", "alias -g G='| grep' H='| head'", "unalias ll", "which python3",

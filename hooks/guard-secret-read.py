@@ -85,6 +85,10 @@ DURATION = re.compile(r"^\d+(\.\d+)?[smhd]?$")
 CODE_LIKE = re.compile(r"[\s()'\";]")
 HOME_VARIABLE = re.compile(r"\$\{HOME\}|\$HOME(?![A-Za-z0-9_])")
 VARIABLE_REFERENCE = re.compile(r"\$\{?([A-Za-z_]\w*)")
+# エイリアスの値が入った変数（zsh の aliases など、bash の BASH_ALIASES）の参照。名前だけを出す ${(k)aliases} は除く
+ALIAS_TABLE_REFERENCE = re.compile(r"\$\{?(?!\(o?ko?\))(?:\([^)]*\))?((?:dis_)?[gs]?aliases|BASH_ALIASES)\b")
+ALIAS_VALUES_REASON = ("エイリアスの値を出すコマンドです。名前だけ見るなら、zsh は print -l ${(k)aliases}、"
+                       "bash は compgen -a を使って")
 # 名前にこれらの部分を含む環境変数は、値が secret でありうる
 SECRET_NAME_PARTS = frozenset({
     "TOKEN", "KEY", "SECRET", "PASSWORD", "PASSWD", "PASS", "CREDENTIAL", "CREDENTIALS", "AUTH", "PAT", "APIKEY",
@@ -999,6 +1003,7 @@ class BashChecker:
     def check(self, command: str):
         self.assigned.update(ASSIGNED_NAME.findall(command))
         self.assigned -= literal_variables(command)
+        own_names = set(ASSIGNED_NAME.findall(command))
         command, heredocs = strip_heredoc_bodies(command)
         # 区切り語を引用しない heredoc の本文は展開されるので、変数の参照と置換を判定する
         for body, quoted, _ in heredocs:
@@ -1030,9 +1035,13 @@ class BashChecker:
                 looks_guarded(expand_variables(command, self.home), self.home) or HOME_REFERENCES.search(command)):
             return "解析できないコマンド置換と、ホームを指す書き方が一緒に使われています"
         # インタプリタや envsubst・ssh などは単一引用符の中も後で展開しうるので、そのときは引用符の中も見る
-        variable = secret_variable(hide_existence_checks(command if runs_code else expandable_text(command)), self.assigned)
+        expanded = command if runs_code else expandable_text(command)
+        variable = secret_variable(hide_existence_checks(expanded), self.assigned)
         if variable:
             return f"環境変数 {variable} の値を出力しうるコマンドです"
+        # 同じコマンドで代入した aliases は、シェルの表ではなく、ただの変数である
+        if any(table not in own_names for table in ALIAS_TABLE_REFERENCE.findall(expanded)):
+            return ALIAS_VALUES_REASON
         return self.check_commands(split_simple_commands(command))
 
     def heredoc_reads_guarded(self, body: str, quoted: bool, to_python: bool) -> bool:
@@ -1151,8 +1160,7 @@ class BashChecker:
             # パイプの後段で名前だけに絞る形も止める。値が複数行だと、行ごとに切っても値の一部が出る
             return "環境変数を値ごと一覧で出すコマンドです。名前だけ見るなら awk 'BEGIN{for(k in ENVIRON) print k}' を使って"
         if shows_alias_values(strip_prefixes(tokens)):
-            return ("エイリアスの値を出すコマンドです。名前だけ見るなら、zsh は print -l ${(k)aliases}、"
-                    "bash は compgen -a を使って")
+            return ALIAS_VALUES_REASON
         reason = self.check_substitutions(tokens)
         if reason:
             return reason
