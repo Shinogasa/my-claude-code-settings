@@ -74,7 +74,7 @@ bash setup.sh --claude
 | `rules/` | `~/.claude/rules/` | 条件付きルール |
 | `agents/` | `~/.claude/agents/` | サブエージェント定義 |
 | `bin/` | `~/.claude/bin/` | 起動ラッパー。`ccp` と `cxp` は個人アカウントで起動し、`claude-headless` は親と同じプロファイルで `claude -p` を起動する。`persona` は応答の口調を切り替える |
-| `hooks/` | `~/.claude/hooks/` | 危険コマンドブロック等のhooksスクリプト（Claude向けrtkフックはsettings.json.template側で管理） |
+| `hooks/` | `~/.claude/hooks/` | 危険コマンドブロック等のhooksスクリプト（`rtk-rewrite.py` は、rtk の書き換えのうち結果が変わる形だけを元に戻す） |
 | `statusline.js` | `~/.claude/statusline.js` | ステータスライン表示スクリプト |
 
 - 所有権を確認できる管理対象は何度実行しても安全（冪等）

@@ -230,7 +230,7 @@ class WiringTests(unittest.TestCase):
     def test_bash_group_asks_for_review_before_pr_and_keeps_existing_hooks(self):
         self.assertEqual(commands("PreToolUse", "Bash"), [
             "~/.claude/hooks/guard-dangerous-bash.sh",
-            "rtk hook claude",
+            guarded("rtk-rewrite.py"),
             "~/.claude/hooks/warn-branch-behind-main.sh",
             guarded("jp-doc-review.py", " pre-tool-use-bash"),
             guarded("block-commit-on-merged-pr.py"),
