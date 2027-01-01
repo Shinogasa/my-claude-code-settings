@@ -158,6 +158,10 @@ PYTHON_HEAD = re.compile(r"^\s*(?:\S*/)?python[0-9.]*(?:\s+-[IuBE]+)*(?:\s+-(?:\
 ALWAYS_RECURSIVE = frozenset({"rg", "ag", "ack"})
 # 再帰検索の範囲を調べるときに入らないディレクトリ。数が多く、ここに置かれた .env は配布物の見本である
 UNSCANNED_DIRS = frozenset({".git", "node_modules"})
+# 再帰検索の場所が分からないときに、絞り込みで検索から外れるかを確かめる、deny の一覧に当たるファイル名の例
+DENIED_EXAMPLES = (".env", "terraform.tfstate")
+# 絞り込みのうち、どのファイルに当たるかを読み切らない書き方。rg の / を含む形は、探す場所ではなく作業ディレクトリが基準になる
+UNINTERPRETED_FILTER = re.compile(r"[/\[]")
 # 再帰検索の範囲を調べる時間の上限（秒）。フック全体の制限（10秒）に達すると、止めずに通ってしまう
 SCAN_SECONDS = 4
 
@@ -833,26 +837,24 @@ def expand_braces(pattern: str) -> list:
 
 
 def is_searched(relative: str, options: list) -> bool:
-    """検索の絞り込み（--include・--exclude・-g・-t など）を通って、このファイルが探されるか。"""
-    parts = relative.split(os.sep)
+    """検索の絞り込み（--include・--exclude・-g・-t など）を通って、このファイルが探されるか。読み切れない絞り込みでは外さない。"""
+    *directories, name = relative.split(os.sep)
+    targets_by_option = {"--include": [name], "--exclude": [name], "--exclude-dir": directories,
+                         **dict.fromkeys(("-g", "--glob", "--iglob"), [*directories, name])}
     included, excluded = [], False
     for option, value in options:
-        if option in ("--include", "--exclude"):
-            targets = parts[-1:]
-        elif option == "--exclude-dir":
-            targets = parts[:-1]
-        elif option in ("-g", "--glob", "--iglob"):
-            # / を含む形は探す場所からのパスに、含まない形はファイル名と途中のディレクトリ名に当てる
-            targets = [os.sep.join(parts[:end]) for end in range(1, len(parts) + 1)] if "/" in value.strip("!/") else parts
-        elif option in ("-t", "--type"):
+        if option in ("-t", "--type"):
             # rg の型の一覧に、deny の一覧に当たるファイル名は無い
             included.append(False)
+        if option not in targets_by_option:
             continue
+        excludes = option.startswith("--exclude") or value.startswith("!")
+        if UNINTERPRETED_FILTER.search(value):
+            matched = not excludes
         else:
-            continue
-        matched = any(re.match(glob_to_regex(pattern), target)
-                      for pattern in expand_braces(value.strip("!/")) for target in targets)
-        if option.startswith("--exclude") or value.startswith("!"):
+            matched = any(re.match(glob_to_regex(pattern), target)
+                          for pattern in expand_braces(value.lstrip("!")) for target in targets_by_option[option])
+        if excludes:
             excluded = excluded or matched
         else:
             included.append(matched)
@@ -1170,6 +1172,9 @@ class BashChecker:
         for target in targets:
             target = expand_variables(target, self.home, self.variables)
             if "$" in target or "__SUBST" in target or (self.cwd is None and not target.startswith(("/", "~"))):
+                if any(is_searched(example, options) for example in DENIED_EXAMPLES):
+                    return (f"{name} で探す場所がコマンドの文字列から分からず、.env などが入るかを確かめられません。"
+                            "場所を文字のまま書くか、--include などで探すファイルの種類を絞って")
                 continue
             path = expand(target, self.home, self.cwd or "/")
             for root in glob.glob(path) if GLOB_CHARS.search(target) else [path]:

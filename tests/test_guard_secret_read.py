@@ -1045,6 +1045,28 @@ class RecursiveSearchTests(GuardSecretReadBase):
             "rg --hidden -g '!*.py' password",
         )
 
+    def test_filters_with_uninterpreted_syntax_do_not_narrow_the_range(self):
+        # / と [] を含む絞り込みは、どのファイルに当たるかを読み切れないので、探されるものとして扱う
+        self.make_file(self.repo / "pkg" / "deep" / ".env", 0o644, "PASSWORD=dummy")
+        self.check_all(
+            BLOCK,
+            "rg --hidden -g '!/.env' password pkg", "rg --hidden -g '!deep/**' password pkg",
+            "rg --hidden -g 'pkg/**' password pkg", "grep -rn --include='.en[v]' password pkg",
+        )
+
+    def test_unknown_search_place_blocked_unless_filters_skip_denied_names(self):
+        self.check_all(
+            BLOCK,
+            "grep -rn password $(dirname src/app.py)", "cd $(mktemp -d) && grep -rn password .", 'grep -rn password "$NO_SUCH_DIR"',
+            "grep -rn --exclude='*.py' password $(dirname src/app.py)",
+        )
+        self.check_all(
+            ALLOW,
+            "grep -rn --include='*.go' password $(go env GOMODCACHE)", "grep -rl password $(dirname src/app.py)",
+            f"cd $(mktemp -d) && grep -rn password {self.repo}/src",
+            "grep -rn --exclude='.env*' --exclude='*.tfstate*' password $(dirname src/app.py)",
+        )
+
     def test_reason_names_the_file_and_a_command_that_passes(self):
         result = self.run_hook("Bash", {"command": "grep -rn password api"})
         self.assert_exit(result, BLOCK)
