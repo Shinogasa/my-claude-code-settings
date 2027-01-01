@@ -108,6 +108,13 @@ class TestGapSkillContract(unittest.TestCase):
             with self.subTest(mode=mode):
                 self.assertIn(f"`{mode}`", record)
 
+    def test_reply_step_looks_up_past_gaps_before_recording(self):
+        """同じ種類のずれに気づくのは、記録を引くAIの役目にする。本人に数えさせない。"""
+        reply = section(self.skill_text(), "## 本人の一言")
+        for marker in ("learning-store.py gaps --since", "> 前にも同じ種類: ", "15分", "無ければ、何も書かない"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, reply)
+
     def test_every_ask_template_starts_with_the_marker(self):
         skill = self.skill_text()
         for scene, marker in SCENE_MARKERS.items():

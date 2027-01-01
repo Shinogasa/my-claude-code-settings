@@ -682,6 +682,21 @@ class SetupCliTests(unittest.TestCase):
         self.assertNotIn("CODEX_HOME", output)
         self.assertEqual(codex_home, str(self.home / ".codex-personal"))
 
+    def test_warns_about_alias_with_literal_secret_without_failing(self):
+        (self.home / ".claude").mkdir()
+        (self.home / ".zshrc.local").write_text("alias my-tool='TOKEN=dummy-value-for-test deploy'\n", encoding="utf-8")
+        result = run_setup(self.repository, self.home, "--claude")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(result.stderr, r"注意: .*my-tool")
+        self.assertNotIn("dummy-value-for-test", result.stdout + result.stderr)
+
+    def test_says_so_when_aliases_cannot_be_checked(self):
+        (self.home / ".claude").mkdir()
+        (self.repository / "bin" / "find-alias-secrets.py").write_text("raise SystemExit(1)\n", encoding="utf-8")
+        result = run_setup(self.repository, self.home, "--claude")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(result.stderr, r"注意: .*エイリアス.*調べられませんでした")
+
     def test_learning_mode_skill_is_linked_and_code_learning_is_gone(self):
         # コード学習のskillとruleは ADR 0073 で退役した。学習モードのskillだけを両ホストへ配る
         (self.home / ".claude").mkdir()

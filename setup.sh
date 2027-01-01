@@ -996,6 +996,19 @@ setup_persona() {
   "$SCRIPT_DIR/bin/persona" --ensure || return 1
 }
 
+# エイリアスの値は alias の一覧とシェルの写しに残るので、秘密らしい値を直接書いたものを知らせる。
+# エラーの出力は、値を含みうるので捨てる
+warn_alias_secrets() {
+  local report line
+  if ! report="$(python3 "$SCRIPT_DIR/bin/find-alias-secrets.py" 2>/dev/null)"; then
+    yellow '秘密らしい値を書いたエイリアスがあるかを調べられませんでした。'
+    return 0
+  fi
+  while IFS= read -r line; do
+    [ -z "$line" ] || yellow "$line"
+  done <<<"$report"
+}
+
 print_claude_path_guidance() {
   case ":$PATH:" in
     *":$CLAUDE_DIR/bin:"*) green "$CLAUDE_DIR/bin は PATH に含まれています" ;;
@@ -1366,6 +1379,7 @@ if selected_codex; then
 fi
 if selected_claude; then
   check_personal_codex_home
+  warn_alias_secrets
   print_claude_path_guidance
 fi
 

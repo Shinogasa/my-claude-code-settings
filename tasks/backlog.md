@@ -297,6 +297,18 @@ Claude Code だけにある仕組みを広げるか:
 
 ## setup.sh と定期の棚卸し
 
+### P3: エイリアスの秘密の警告に残る、見落としと誤検知
+
+`bin/find-alias-secrets.py` は、変数名やオプション名が秘密らしいかどうかを `guard-secret-read.py` の `is_secret_name` で判定する。
+2027-01-01 のレビューで挙がった次の例は、実行して確かめた。1台の Mac のエイリアス8件では、どちらも起きていない。
+
+- **見落とす形**: `PGPASSWORD=値`・`MYSQL_PWD=値`・`SSHPASS=値`、`postgresql://<user>:<password>@host` と `curl -u user:値`、`github_pat_`・`glpat-` で始まる値、`--clientSecret=値`、
+  `--password "correct horse battery staple"` のように空白を含み、先頭の語が8文字未満の値
+- **秘密でないのに知らせる形**: `docker login --password-stdin <接続先>`、`--secret-id`・`--key-name`・`--sse-kms-key-id` に渡す名前、`docker build --secret id=…`
+
+**決めること**: 見落とす形を足すか。足すなら、`is_secret_name` を広げてガードの判定も変えるか、このスクリプトだけに足すか。
+誤検知は、実際のエイリアスで1回でも出たら直す（`-stdin`・`-id`・`-name` で終わる名前を除く案がある）
+
 ### 定期: hooks・skills・commands・agents・rules の棚卸し → 次回 2027-03
 
 資産は足すだけでは減らない。使っていないものがコンテキストを圧迫し、モデルの進歩で不要になるものも出る。

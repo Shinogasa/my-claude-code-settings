@@ -599,6 +599,7 @@ persona polite     # 切り替える。反映されるのは次に始めるセ�
 │   ├── persona                  #   応答の口調を切り替える（personas/ → rules/persona.md）
 │   ├── learning-store.py        #   専用学習storeを操作するCLI（実装は learning_store/）
 │   ├── setup-state.py           #   setup.sh の分類・退避・リンク適用
+│   ├── find-alias-secrets.py    #   秘密らしい値を直接書いたエイリアスを、名前だけ知らせる（setup.sh が最後に呼ぶ）
 │   ├── generate-codex-agents.py #   agents/*.md から codex/agents/*.toml を生成する
 │   ├── validate-codex-handoff.py #  モデル間handoffの検証
 │   ├── codex-model-switch.py    #   旧親モデル切替の診断・復旧
