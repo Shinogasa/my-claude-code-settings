@@ -23,8 +23,10 @@ import re
 import shlex
 import stat
 import sys
+import time
 import traceback
 from pathlib import Path
+from typing import NamedTuple
 
 # permissions.deny の正本。実機で、deny が Read ツールにしか効かず Bash の cat には効かないと分かった（2026-10-30）。
 # そのため同じ一覧をフックでも読み、Read・Grep・Bash のどれでも、権限に関係なく止める
@@ -154,6 +156,37 @@ PYTHON_RUNNERS = re.compile(r"^(?:subprocess|popen\w*|system|exec\w*|eval|compil
 PYTHON_HEAD = re.compile(r"^\s*(?:\S*/)?python[0-9.]*(?:\s+-[IuBE]+)*(?:\s+-(?:\s+[^<>]*)?)?\s*$")
 # パスを省くと作業ディレクトリを再帰的に走査するコマンド
 ALWAYS_RECURSIVE = frozenset({"rg", "ag", "ack"})
+# 再帰検索の範囲を調べるときに入らないディレクトリ。数が多く、ここに置かれた .env は配布物の見本である
+UNSCANNED_DIRS = frozenset({".git", "node_modules"})
+# 絞り込みのうち、どのファイルに当たるかを読み切らない書き方。rg の / を含む形は、探す場所ではなく作業ディレクトリが基準になる
+UNINTERPRETED_FILTER = re.compile(r"[/\[]")
+# 再帰検索の範囲を調べる時間の期限。フック全体の制限（10秒）に達すると、止めずに通ってしまう。
+# 1つのコマンドに検索がいくつあっても超えないよう、フックの起動から数える（フックは1回の判定ごとに起動し直される）
+SCAN_DEADLINE = time.monotonic() + 4
+
+
+class SearchSyntax(NamedTuple):
+    """検索コマンドのオプションのうち、値を取るものと、ファイルの中身を出さないもの。"""
+    value_letters: str
+    value_names: frozenset
+    names_only: frozenset
+
+
+GREP_SYNTAX = SearchSyntax(
+    "ABCDdefm",
+    frozenset({"--after-context", "--before-context", "--context", "--max-count", "--regexp", "--file", "--include",
+               "--exclude", "--exclude-dir", "--exclude-from", "--directories", "--devices", "--label"}),
+    frozenset({"-l", "-L", "-c", "-q", "--files-with-matches", "--files-without-match", "--count", "--quiet", "--silent"}),
+)
+RG_SYNTAX = SearchSyntax(
+    "ABCEMTdefgjmrt",
+    frozenset({"--after-context", "--before-context", "--context", "--max-count", "--regexp", "--file", "--glob", "--iglob",
+               "--type", "--type-not", "--type-add", "--type-clear", "--replace", "--max-depth", "--max-columns",
+               "--max-filesize", "--sort", "--sortr", "--threads", "--encoding", "--engine", "--color", "--colors",
+               "--ignore-file", "--pre", "--pre-glob", "--context-separator", "--path-separator"}),
+    frozenset({"-l", "-c", "-q", "--files-with-matches", "--files-without-match", "--count", "--count-matches", "--quiet",
+               "--files"}),
+)
 # heredoc の開始。<<EOF、<<-EOF、<<'EOF'、<<"EOF"、<<\EOF の形を受ける（<<< は here-string なので除く）
 HEREDOC_OPENER = re.compile(r"<<(?!<)(-?)\s*(\\?)(['\"]?)([^\s'\"<>;&|()]+)\3")
 # 文字列の中のパスが終わりうる文字
@@ -227,15 +260,17 @@ def glob_to_regex(pattern: str) -> str:
 
 
 @functools.lru_cache(maxsize=None)
+def deny_read_rules() -> tuple:
+    """テンプレートの deny のうち、Read(...) の括弧の中。"""
+    rules = json.loads(SETTINGS_TEMPLATE.read_text(encoding="utf-8"))["permissions"]["deny"]
+    return tuple(match.group(1) for match in map(DENY_READ_RULE.match, rules) if match)
+
+
+@functools.lru_cache(maxsize=None)
 def deny_patterns(home: str) -> tuple:
     """テンプレートの Read(...) の deny を、ホームを展開した正規表現にする。~/ と // の形だけを扱う。"""
-    rules = json.loads(SETTINGS_TEMPLATE.read_text(encoding="utf-8"))["permissions"]["deny"]
     patterns = []
-    for rule in rules:
-        match = DENY_READ_RULE.match(rule)
-        if not match:
-            continue
-        pattern = match.group(1)
+    for pattern in deny_read_rules():
         if pattern.startswith("~/"):
             pattern = home + pattern[1:]
         elif pattern.startswith("//"):
@@ -250,6 +285,17 @@ def is_denied(path: str, home: str) -> bool:
     """要求されたパスか、その実体が deny の一覧に当たるか。"""
     candidates = {os.path.normpath(path), real_path(path)}
     return any(p.match(c) for p in deny_patterns(home) for c in candidates)
+
+
+@functools.lru_cache(maxsize=None)
+def is_denied_anywhere(name: str, home: str) -> bool:
+    """どのディレクトリにあっても deny の一覧に当たるファイル名か（//**/.env など）。"""
+    return any(p.match("/" + name) for p in deny_patterns(home))
+
+
+def denied_examples() -> list:
+    """どのディレクトリにあっても deny の一覧に当たるファイル名の例。* には、実際によくある名前になる terraform を入れる。"""
+    return [os.path.basename(rule).replace("*", "terraform") for rule in deny_read_rules() if rule.startswith("//**/")]
 
 
 def is_owner_only_file(path: str) -> bool:
@@ -566,11 +612,14 @@ def is_separator(token: str) -> bool:
 
 
 def is_pipe(separator: str) -> bool:
-    return separator.strip("\n") in ("|", "|&")
+    return separator.strip("\n()") in ("|", "|&")
 
 
 def split_simple_commands(command: str) -> list:
-    """(直前の区切り, トークン) の並びに分ける。改行も区切りとして扱い、# はコメントとして扱わない。"""
+    """(直前の区切り, トークン) の並びに分ける。改行も区切りとして扱い、# はコメントとして扱わない。
+
+    区切りが続くときは最後の1つを使う。括弧は、サブシェルの出入りを追えるように、前の区切りの分も残す。
+    """
     lexer = shlex.shlex(command, posix=True, punctuation_chars="();<>|&\n")
     lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
@@ -580,7 +629,8 @@ def split_simple_commands(command: str) -> list:
         if is_separator(token):
             if current:
                 commands.append((separator, current))
-            current, separator = [], token
+                separator = ""
+            current, separator = [], "".join(c for c in separator if c in "()") + token
         else:
             current.append(token)
     if current:
@@ -606,10 +656,12 @@ def strip_prefixes(tokens: list) -> list:
 
 
 def split_redirects(tokens: list):
-    """(引数, 入力リダイレクトの読み取り元) に分ける。出力リダイレクトの書き込み先は捨てる。"""
+    """(引数, 入力リダイレクトの読み取り元) に分ける。出力リダイレクトの書き込み先と、2> の 2 は捨てる。"""
     args, sources = [], []
     iterator = iter(tokens)
     for token in iterator:
+        if (token == "<" or token in OUTPUT_REDIRECTS) and args and args[-1].isdigit():
+            args.pop()
         if token == "<":
             sources.append(next(iterator, ""))
         elif token in OUTPUT_REDIRECTS:
@@ -654,6 +706,11 @@ def without_search_patterns(args: list) -> list:
             kept.append(arg)
         elif arg == "--regexp" or PATTERN_NEXT_OPTION.fullmatch(arg):
             pattern_next = True
+        elif arg in ("--exclude", "--exclude-dir"):
+            # 検索から外す指定なので、次の語も読む対象にならない
+            pattern_next = True
+        elif arg.startswith(("--exclude=", "--exclude-dir=")):
+            continue
         elif not pattern_seen and not arg.startswith("-"):
             pattern_seen = True
         else:
@@ -735,6 +792,99 @@ def searches_cwd_recursively(name: str, args: list) -> bool:
     recursive = any(a in ("--recursive", "--dereference-recursive") or
                     (a.startswith("-") and not a.startswith("--") and ("r" in a or "R" in a)) for a in args)
     return name == "grep" and recursive and len(positional) <= 1
+
+
+def split_options(args: list, syntax: SearchSyntax):
+    """([(オプション, 値), ...], オプションでない引数) に分ける。-rn のようにまとめた形は、1文字ずつに分ける。"""
+    options, positional = [], []
+    rest = iter(args)
+    for arg in rest:
+        if arg == "--":
+            positional.extend(rest)
+        elif arg.startswith("--"):
+            option, has_value, value = arg.partition("=")
+            options.append((option, value if has_value or option not in syntax.value_names else next(rest, "")))
+        elif arg.startswith("-") and len(arg) > 1:
+            for index, letter in enumerate(arg[1:], start=2):
+                if letter in syntax.value_letters:
+                    options.append(("-" + letter, arg[index:] or next(rest, "")))
+                    break
+                options.append(("-" + letter, ""))
+        else:
+            positional.append(arg)
+    return options, positional
+
+
+def content_search(name: str, args: list):
+    """隠しファイルまで再帰的に探して中身を出す検索なら、(探す場所, オプション) を返す。ほかは None。"""
+    if name == "git" and args[:1] == ["grep"]:
+        args = args[1:]
+    elif name not in SEARCH_COMMANDS:
+        return None
+    syntax = RG_SYNTAX if name == "rg" else GREP_SYNTAX
+    options, positional = split_options(args, syntax)
+    flags = [option for option, _ in options]
+    if name == "rg":
+        # 素の rg は隠しファイルを見ない。-u は2つ重ねると見る
+        reaches = {"--hidden", "-."} & set(flags) or flags.count("-u") + flags.count("--unrestricted") >= 2
+    elif name == "git":
+        reaches = "--no-index" in flags
+    else:
+        reaches = ({"-r", "-R", "--recursive", "--dereference-recursive"} & set(flags)
+                   or {("-d", "recurse"), ("--directories", "recurse")} & set(options))
+    if not reaches or syntax.names_only & set(flags):
+        return None
+    if not {"-e", "-f", "--regexp", "--file"} & set(flags):
+        positional = positional[1:]
+    return positional or ["."], tuple(options)
+
+
+def expand_braces(pattern: str) -> list:
+    """*.{py,rb} を *.py と *.rb に開く。"""
+    group = re.search(r"\{([^{}]*,[^{}]*)\}", pattern)
+    if not group:
+        return [pattern]
+    return [expanded for choice in group.group(1).split(",")
+            for expanded in expand_braces(pattern[:group.start()] + choice + pattern[group.end():])]
+
+
+def is_searched(relative: str, options: tuple) -> bool:
+    """検索の絞り込み（--include・--exclude・-g・-t など）を通って、このファイルが探されるか。読み切れない絞り込みでは外さない。"""
+    *directories, name = relative.split(os.sep)
+    targets_by_option = {"--include": [name], "--exclude": [name], "--exclude-dir": directories,
+                         **dict.fromkeys(("-g", "--glob", "--iglob"), [*directories, name])}
+    included, excluded = [], False
+    for option, value in options:
+        if option in ("-t", "--type"):
+            # rg の型の一覧に、deny の一覧に当たるファイル名は無い
+            included.append(False)
+        if option not in targets_by_option:
+            continue
+        excludes = option.startswith("--exclude") or value.startswith("!")
+        if UNINTERPRETED_FILTER.search(value):
+            matched = not excludes
+        else:
+            matched = any(re.match(glob_to_regex(pattern), target)
+                          for pattern in expand_braces(value.lstrip("!")) for target in targets_by_option[option])
+        if excludes:
+            excluded = excluded or matched
+        else:
+            included.append(matched)
+    return not excluded and (not included or any(included))
+
+
+@functools.lru_cache(maxsize=None)
+def find_denied_file(root: str, home: str, options: tuple):
+    """root の下で探されるファイルのうち、deny の一覧に当たる最初の1つ。無ければ None。期限を過ぎたら TimeoutError を出す。"""
+    for directory, subdirectories, files in os.walk(root):
+        if time.monotonic() > SCAN_DEADLINE:
+            raise TimeoutError
+        subdirectories[:] = [d for d in subdirectories if d not in UNSCANNED_DIRS]
+        for file in files:
+            found = os.path.join(directory, file)
+            if is_denied_anywhere(file, home) and is_searched(os.path.relpath(found, root), options):
+                return found
+    return None
 
 
 def dumps_environment(tokens: list) -> bool:
@@ -830,6 +980,8 @@ class BashChecker:
         # 直前の find が対象範囲を走査したか。\\; で区切られた続きの動作（-exec・-print など）の判定に使う
         self.find_guarded = False
         self.loop_combinations = 1
+        # 開いているサブシェルの外側の作業ディレクトリ。分岐ごとの写しで共有しないよう、書き換えない組で持つ
+        self.outer_cwds = ()
         self.substitutions = list(substitutions or [])
         self.variables = dict(variables or {})
         # 同じコマンドで代入した名前。置換の中を判定する内側の BashChecker とも共有する
@@ -885,6 +1037,7 @@ class BashChecker:
     def check_commands(self, commands: list):
         for index, (separator, tokens) in enumerate(commands):
             rest = commands[index + 1:]
+            self.cross_subshells(separator)
             self.enter_groups(tokens)
             stripped = tokens
             while stripped and stripped[0] in SHELL_KEYWORDS:
@@ -898,6 +1051,15 @@ class BashChecker:
             if tokens[0] in GROUP_ENDS:
                 self.depth = max(0, self.depth - 1)
         return None
+
+    def cross_subshells(self, separator: str):
+        """( で作業ディレクトリを覚え、) で戻す。サブシェルの中の cd は、外のコマンドに効かない。"""
+        for char in separator:
+            if char == "(":
+                self.outer_cwds += ((self.cwd, self.cwd_guarded),)
+            elif char == ")" and self.outer_cwds:
+                *outer, (self.cwd, self.cwd_guarded) = self.outer_cwds
+                self.outer_cwds = tuple(outer)
 
     def enter_groups(self, tokens: list):
         for token in tokens:
@@ -1036,7 +1198,43 @@ class BashChecker:
         for candidate in candidates:
             if judge_arg(candidate, self.home, self.cwd, self.cwd_guarded, interpreter, variables=self.variables) == BLOCK:
                 return f"{name} が {candidate} を読もうとしています（secret を含みうる場所）"
+        return self.check_search_range(name, args)
+
+    def check_search_range(self, name: str, args: list):
+        """再帰検索の範囲に deny の一覧に当たるファイルがあれば、名指ししていなくても止める。権限は見ない。"""
+        search = content_search(name, args)
+        if search is None:
+            return None
+        targets, options = search
+        # 範囲を調べられないときに止めるか。一覧のファイルが絞り込みで外れるなら、調べられなくても通す
+        may_reach = any(is_searched(example, options) for example in denied_examples())
+        for target in [expanded for target in targets for expanded in expand_braces(target)]:
+            target = expand_variables(target, self.home, self.variables)
+            if "$" in target or "__SUBST" in target or (self.cwd is None and not target.startswith(("/", "~"))):
+                if may_reach:
+                    return (f"{name} で探す場所がコマンドの文字列から分からず、.env などが入るかを確かめられません。"
+                            "場所を文字のまま書くか、--include などで探すファイルの種類を絞って")
+                continue
+            path = expand(target, self.home, self.cwd or "/")
+            for root in glob.glob(path) if GLOB_CHARS.search(target) else [path]:
+                try:
+                    found = find_denied_file(root, self.home, options)
+                except TimeoutError:
+                    if may_reach:
+                        return (f"{name} で探す範囲が広く、{target} の中に .env などがあるかを調べきれませんでした。"
+                                "範囲を狭めるか、--include などで探すファイルの種類を絞って")
+                    continue
+                if found:
+                    return self.describe_denied_search(name, found)
         return None
+
+    def describe_denied_search(self, name: str, found: str) -> str:
+        file = os.path.basename(found)
+        excluded = ".env*" if file.startswith(".env") else file
+        option = f"-g '!{excluded}'" if name == "rg" else f"--exclude='{excluded}'"
+        shown = os.path.relpath(found, self.cwd) if self.cwd and found.startswith(self.cwd + os.sep) else found
+        hint = "git grep を --no-index なしで使って" if name == "git" else f"{option} を付けて検索して"
+        return f"{name} で探す範囲に {shown}（secret を含みうるファイル）があり、中身が出力に混ざりえます。{hint}"
 
     def change_directory(self, args: list):
         target = expand_variables(next((a for a in args if not a.startswith("-")), "~"), self.home, self.variables)
