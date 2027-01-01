@@ -118,7 +118,7 @@
           },
           {
             "type": "command",
-            "command": "rtk hook claude",
+            "command": "if [ -f ~/.claude/hooks/rtk-rewrite.py ]; then python3 ~/.claude/hooks/rtk-rewrite.py; else rtk hook claude; fi",
             "timeout": 60
           },
           {
