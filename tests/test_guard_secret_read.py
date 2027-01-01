@@ -931,6 +931,17 @@ class CommandFormTests(GuardSecretReadBase):
             'aliases=$(git config --get-regexp alias); echo "$aliases"',
         )
 
+    def test_shell_snapshot_read_blocked(self):
+        # Claude Code は、エイリアスの値を含むシェルの写しを、権限644で保存する
+        snapshot = self.make_file(self.home / ".claude" / "shell-snapshots" / "snapshot-zsh-1.sh", mode=0o644)
+        folder = "~/.claude/shell-snapshots"
+        self.check_all(
+            BLOCK, f"cat {folder}/snapshot-zsh-1.sh", f"grep alias {folder}/*.sh", f"grep -rn alias {folder}",
+            f"ls {folder}/*.sh | xargs grep alias",
+        )
+        self.assert_exit(self.run_hook("Read", {"file_path": str(snapshot)}), BLOCK)
+        self.check_all(ALLOW, f"ls -t {folder} | head -1", f"stat {folder}/snapshot-zsh-1.sh")
+
     def test_alias_definition_and_command_lookup_allowed(self):
         self.check_all(
             ALLOW, "alias ll='ls -l'", "alias -g G='| grep' H='| head'", "unalias ll", "which python3",

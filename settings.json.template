@@ -35,6 +35,7 @@
       "Read(~/.claude/settings.json.*)",
       "Read(~/.claude/.credentials.json)",
       "Read(~/.claude/backups/**)",
+      "Read(~/.claude/shell-snapshots/**)",
       "Read(~/.codex/config.toml)",
       "Read(~/.codex/config.toml.*)",
       "Read(~/.codex/*.bak)",
