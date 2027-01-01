@@ -1068,6 +1068,7 @@ class RecursiveSearchTests(GuardSecretReadBase):
             "grep -rn password $(dirname src/app.py)", "cd $(mktemp -d) && grep -rn password .", 'grep -rn password "$NO_SUCH_DIR"',
             "grep -rn --exclude='*.py' password $(dirname src/app.py)", "grep -rn --include='*.local' password $(dirname src/app.py)",
             "grep -rn --exclude=.env --exclude='*.tfstate' password $(dirname src/app.py)",
+            "grep -rn --include='terraform.*' password $(dirname src/app.py)",
         )
         self.check_all(
             ALLOW,
@@ -1089,6 +1090,7 @@ class RecursiveSearchTests(GuardSecretReadBase):
             BLOCK,
             "grep -rn password {src,infra}", "grep -rn password ./{src,api}",
             "(cd src && ls); grep -rn password .", "(cd src; (cd ../docs)); grep -rn password .",
+            "(cd src && ls) && grep -rn password .", "(cd src && ls) ; grep -rn password .", "( (cd src) ) && grep -rn password .",
         )
         self.check_all(ALLOW, "(cd src && grep -rn password .)", "cd src && (cd ../api); grep -rn password .")
 

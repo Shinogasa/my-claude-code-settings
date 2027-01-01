@@ -294,8 +294,8 @@ def is_denied_anywhere(name: str, home: str) -> bool:
 
 
 def denied_examples() -> list:
-    """どのディレクトリにあっても deny の一覧に当たるファイル名の例。*.tfstate は x.tfstate にする。"""
-    return [os.path.basename(rule).replace("*", "x") for rule in deny_read_rules() if rule.startswith("//**/")]
+    """どのディレクトリにあっても deny の一覧に当たるファイル名の例。* には、実際によくある名前になる terraform を入れる。"""
+    return [os.path.basename(rule).replace("*", "terraform") for rule in deny_read_rules() if rule.startswith("//**/")]
 
 
 def is_owner_only_file(path: str) -> bool:
@@ -612,11 +612,14 @@ def is_separator(token: str) -> bool:
 
 
 def is_pipe(separator: str) -> bool:
-    return separator.strip("\n") in ("|", "|&")
+    return separator.strip("\n()") in ("|", "|&")
 
 
 def split_simple_commands(command: str) -> list:
-    """(直前の区切り, トークン) の並びに分ける。改行も区切りとして扱い、# はコメントとして扱わない。"""
+    """(直前の区切り, トークン) の並びに分ける。改行も区切りとして扱い、# はコメントとして扱わない。
+
+    区切りが続くときは最後の1つを使う。括弧は、サブシェルの出入りを追えるように、前の区切りの分も残す。
+    """
     lexer = shlex.shlex(command, posix=True, punctuation_chars="();<>|&\n")
     lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
@@ -626,7 +629,8 @@ def split_simple_commands(command: str) -> list:
         if is_separator(token):
             if current:
                 commands.append((separator, current))
-            current, separator = [], token
+                separator = ""
+            current, separator = [], "".join(c for c in separator if c in "()") + token
         else:
             current.append(token)
     if current:
